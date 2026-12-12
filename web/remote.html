@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0d0e14">
+<title>PrivaTV · Comando</title>
+<style>
+  :root { --bg:#0d0e14; --panel:#181a26; --panel2:#232638; --accent:#7b5bf5; --text:#f2f2f5; --dim:#9a9cb0; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { min-height:100vh; display:flex; flex-direction:column; user-select:none; -webkit-user-select:none; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:14px 18px; }
+  header b { font-size:20px; letter-spacing:.5px; }
+  header b span { color:var(--accent); }
+  nav { display:flex; gap:6px; }
+  nav button { background:var(--panel); color:var(--dim); border:0; border-radius:20px; padding:8px 14px; font-size:14px; }
+  nav button.on { background:var(--accent); color:#fff; }
+  main { flex:1; padding:0 18px 24px; }
+  .hidden { display:none !important; }
+  .row { display:flex; justify-content:space-between; gap:12px; margin:14px 0; }
+  .btn { flex:1; background:var(--panel); color:var(--text); border:0; border-radius:16px; height:56px; font-size:20px; display:flex; align-items:center; justify-content:center; }
+  .btn:active, .pad button:active { background:var(--accent); transform:scale(.96); }
+  .btn small { font-size:13px; color:var(--dim); margin-left:6px; }
+  .pad { position:relative; width:min(78vw,320px); aspect-ratio:1; margin:22px auto; border-radius:50%; background:var(--panel); }
+  .pad button { position:absolute; border:0; background:transparent; color:var(--text); font-size:30px; width:33%; height:33%; border-radius:50%; }
+  .pad .u { top:0; left:33.5%; } .pad .d { bottom:0; left:33.5%; } .pad .l { left:0; top:33.5%; } .pad .r { right:0; top:33.5%; }
+  .pad .ok { top:33.5%; left:33.5%; background:var(--panel2); font-size:20px; font-weight:600; }
+  .touch { height:min(70vw,320px); border-radius:24px; background:var(--panel); display:flex; align-items:center; justify-content:center; color:var(--dim); text-align:center; margin:18px 0; touch-action:none; }
+  .type { display:flex; gap:8px; margin-top:16px; }
+  input, textarea { width:100%; background:var(--panel); color:var(--text); border:1px solid var(--panel2); border-radius:12px; padding:12px; font-size:16px; font-family:inherit; }
+  textarea { min-height:90px; resize:vertical; }
+  .send { background:var(--accent); color:#fff; border:0; border-radius:12px; padding:0 16px; font-size:16px; }
+  label { display:block; margin:18px 0 6px; color:var(--dim); font-size:14px; }
+  .addon { display:flex; align-items:center; justify-content:space-between; background:var(--panel); border-radius:12px; padding:10px 12px; margin:8px 0; }
+  .addon div { overflow:hidden; } .addon b { display:block; } .addon small { color:var(--dim); word-break:break-all; }
+  .addon button { background:var(--panel2); color:var(--text); border:0; border-radius:10px; padding:8px 12px; margin-left:8px; }
+  .save { width:100%; margin-top:22px; height:50px; }
+  #pinbox { max-width:320px; margin:20vh auto 0; text-align:center; }
+  #pinbox input { text-align:center; font-size:32px; letter-spacing:12px; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--panel2); padding:10px 18px; border-radius:20px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  #toast.on { opacity:1; }
+</style>
+</head>
+<body>
+<header>
+  <b>Priva<span>TV</span></b>
+  <nav id="tabs" class="hidden">
+    <button data-tab="remote" class="on">Comando</button>
+    <button data-tab="touch">Touchpad</button>
+    <button data-tab="config">Configurar</button>
+  </nav>
+</header>
+
+<main>
+  <section id="pinbox">
+    <p>Escreve o PIN que aparece na TV<br><small style="color:var(--dim)">(Definições → Comando no telemóvel)</small></p>
+    <input id="pin" inputmode="numeric" maxlength="4" autocomplete="off">
+    <button class="btn send save" id="pinok">Ligar</button>
+  </section>
+
+  <section id="remote" class="hidden">
+    <div class="row">
+      <button class="btn" data-k="back">↩<small>Voltar</small></button>
+      <button class="btn" data-k="home">⌂<small>Início</small></button>
+      <button class="btn" data-k="menu">☰<small>Menu</small></button>
+    </div>
+    <div class="pad">
+      <button class="u" data-k="up">▲</button>
+      <button class="l" data-k="left">◀</button>
+      <button class="ok" data-k="ok">OK</button>
+      <button class="r" data-k="right">▶</button>
+      <button class="d" data-k="down">▼</button>
+    </div>
+    <div class="row">
+      <button class="btn" data-k="rew">⏪</button>
+      <button class="btn" data-k="playpause">⏯</button>
+      <button class="btn" data-k="ff">⏩</button>
+    </div>
+    <div class="row">
+      <button class="btn" data-k="voldown">🔉</button>
+      <button class="btn" data-k="mute">🔇</button>
+      <button class="btn" data-k="volup">🔊</button>
+    </div>
+    <div class="row">
+      <button class="btn" data-k="chdown">CH −</button>
+      <button class="btn" data-k="search">🔍</button>
+      <button class="btn" data-k="chup">CH +</button>
+    </div>
+    <div class="type">
+      <input id="text" placeholder="Escrever na TV…" autocomplete="off">
+      <button class="send" id="sendText">Enviar</button>
+    </div>
+  </section>
+
+  <section id="touch" class="hidden">
+    <div class="touch" id="pad">Desliza para mover<br>Toca para OK</div>
+    <div class="row">
+      <button class="btn" data-k="back">↩<small>Voltar</small></button>
+      <button class="btn" data-k="playpause">⏯</button>
+      <button class="btn" data-k="menu">☰</button>
+    </div>
+  </section>
+
+  <section id="config" class="hidden">
+    <label>Instalar extensão (endereço do manifest.json, igual ao Stremio)</label>
+    <div class="type">
+      <input id="addonUrl" placeholder="https://…/manifest.json" autocomplete="off" autocapitalize="off">
+      <button class="send" id="install">Instalar</button>
+    </div>
+    <div id="addons"></div>
+
+    <label>Listas M3U (uma por linha)</label>
+    <textarea id="m3u" autocapitalize="off" spellcheck="false"></textarea>
+    <label>Guia de programação EPG (XMLTV) — vazio usa o da lista</label>
+    <input id="epg" autocapitalize="off" spellcheck="false">
+    <label>Chave da API do TMDB (capas, sinopses e trailers em português)</label>
+    <input id="tmdb" autocapitalize="off" spellcheck="false">
+    <label>Servidor de streaming para torrents</label>
+    <input id="server" autocapitalize="off" spellcheck="false">
+    <button class="btn send save" id="saveCfg">Guardar</button>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let pin = localStorage.getItem("privatv-pin") || "";
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 1800);
+}
+
+async function api(path, body) {
+  const opts = { method: body === undefined ? "GET" : "POST", headers: { "X-Pin": pin } };
+  if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers["Content-Type"] = "application/json"; }
+  const r = await fetch(path, opts);
+  if (r.status === 403) { showPin(); throw new Error("pin"); }
+  return r.json();
+}
+
+function key(k) {
+  if (navigator.vibrate) navigator.vibrate(12);
+  api("/api/key?k=" + k, {}).catch(() => {});
+}
+
+function showPin() {
+  $("pinbox").classList.remove("hidden");
+  $("tabs").classList.add("hidden");
+  ["remote", "touch", "config"].forEach(s => $(s).classList.add("hidden"));
+}
+
+function showTab(name) {
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  ["remote", "touch", "config"].forEach(s => $(s).classList.toggle("hidden", s !== name));
+  if (name === "config") loadConfig();
+}
+
+async function connect() {
+  try {
+    await api("/api/hello", {});
+    localStorage.setItem("privatv-pin", pin);
+    $("pinbox").classList.add("hidden");
+    $("tabs").classList.remove("hidden");
+    showTab("remote");
+  } catch (e) { if (e.message === "pin") toast("PIN errado"); else toast("Sem ligação à box"); }
+}
+
+$("pinok").onclick = () => { pin = $("pin").value.trim(); connect(); };
+$("pin").addEventListener("keydown", e => { if (e.key === "Enter") $("pinok").click(); });
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// Repeat while the button is held, like a real remote.
+document.querySelectorAll("[data-k]").forEach(b => {
+  let timer = null;
+  const start = (e) => {
+    e.preventDefault(); key(b.dataset.k);
+    if (["up", "down", "left", "right", "volup", "voldown"].includes(b.dataset.k))
+      timer = setTimeout(function rep() { key(b.dataset.k); timer = setTimeout(rep, 120); }, 450);
+  };
+  const stop = () => { clearTimeout(timer); timer = null; };
+  b.addEventListener("touchstart", start, { passive: false });
+  b.addEventListener("mousedown", start);
+  ["touchend", "touchcancel", "mouseup", "mouseleave"].forEach(ev => b.addEventListener(ev, stop));
+});
+
+$("sendText").onclick = () => {
+  const t = $("text").value;
+  if (!t) return;
+  api("/api/text", { text: t }).then(() => { $("text").value = ""; key("ok"); }).catch(() => {});
+};
+$("text").addEventListener("keydown", e => { if (e.key === "Enter") $("sendText").click(); });
+
+// Touchpad: swipe to move, tap for OK.
+(() => {
+  const pad = $("pad"); let sx = 0, sy = 0, moved = false;
+  pad.addEventListener("touchstart", e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; moved = false; e.preventDefault(); }, { passive: false });
+  pad.addEventListener("touchmove", e => {
+    const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 40) return;
+    key(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+    sx = t.clientX; sy = t.clientY; moved = true; e.preventDefault();
+  }, { passive: false });
+  pad.addEventListener("touchend", e => { if (!moved) key("ok"); e.preventDefault(); }, { passive: false });
+})();
+
+async function loadConfig() {
+  const c = await api("/api/config");
+  $("m3u").value = (c.m3uUrls || []).join("\n");
+  $("epg").value = c.epgUrl || "";
+  $("tmdb").value = c.tmdbKey || "";
+  $("server").value = c.streamingServer || "";
+  const box = $("addons"); box.innerHTML = "";
+  (c.addons || []).forEach(a => {
+    const row = document.createElement("div"); row.className = "addon";
+    const info = document.createElement("div");
+    const name = document.createElement("b"); name.textContent = a.name + (a.version ? " · " + a.version : "");
+    const url = document.createElement("small"); url.textContent = a.transportUrl;
+    info.append(name, url); row.append(info);
+    if (!a.protected) {
+      const rm = document.createElement("button"); rm.textContent = "Remover";
+      rm.onclick = async () => { await api("/api/addon/remove", { url: a.transportUrl }); loadConfig(); };
+      row.append(rm);
+    }
+    box.append(row);
+  });
+}
+
+$("install").onclick = async () => {
+  const url = $("addonUrl").value.trim();
+  if (!url) return;
+  toast("A instalar…");
+  const r = await api("/api/addon/install", { url });
+  toast(r.ok ? "Instalada: " + r.message : "Não foi possível instalar");
+  if (r.ok) { $("addonUrl").value = ""; loadConfig(); }
+};
+
+$("saveCfg").onclick = async () => {
+  await api("/api/config", {
+    m3uUrls: $("m3u").value.split(/\s+/).filter(Boolean),
+    epgUrl: $("epg").value, tmdbKey: $("tmdb").value, streamingServer: $("server").value,
+  });
+  toast("Guardado");
+};
+
+if (pin) connect(); else showPin();
+</script>
+</body>
+</html>

@@ -1,0 +1,540 @@
+import QtQuick
+import PrivaTV
+import PrivaTV.Core
+
+// Full-screen player (mpv). Works for movies, episodes, trailers and live
+// channels. Remote/keyboard:
+//   OK/Space play-pause · ←/→ seek · ↑/↓ change channel (TV) or show the
+//   controls · Menu/M audio and subtitles · Back exit.
+FocusScope {
+    id: page
+    readonly property bool isPlayer: true
+
+    property string url: ""
+    property var headers: []
+    property string title: ""
+    property string subtitle: ""
+    property var meta: ({})
+    property string videoId: ""
+    property string videoTitle: ""
+    property bool isTrailer: false
+    property var channels: []          // live TV: channel list for zapping
+    property int channelIndex: -1
+    readonly property bool isLive: channels.length > 0
+    readonly property var channel: isLive ? channels[channelIndex] : null
+
+    property bool controlsVisible: true
+    property bool menuOpen: false
+    property string errorText: ""
+    property bool subtitlesLoaded: false
+    property int volume: 100
+    property bool started: false
+
+    focus: true
+    Component.onCompleted: start()
+    Component.onDestruction: saveProgress()
+
+    function start() {
+        mpv.applySettings(Settings.values)
+        // H.264 up to 720p from YouTube: the easiest format for the box.
+        mpv.setProp("ytdl-format", "bv*[height<=720][vcodec^=avc1]+ba/b[height<=720]/b")
+        load(isLive ? channel.url : url, isLive ? channel.headers : headers)
+    }
+
+    function load(u, hdrs) {
+        errorText = ""
+        subtitlesLoaded = false
+        started = false
+        mpv.setProp("http-header-fields", (hdrs || []).join(","))
+        var startAt = (!isLive && !isTrailer) ? Library.progress(videoId) : 0
+        mpv.play(u, startAt)
+        showControls()
+    }
+
+    function saveProgress() {
+        if (isLive || isTrailer || !meta.id || mpv.duration <= 0) return
+        Library.saveProgress(meta, videoId, videoTitle, mpv.position, mpv.duration)
+    }
+
+    function exit() {
+        saveProgress()
+        mpv.stop()
+        Theme.nav.goBack()
+    }
+
+    function showControls() {
+        controlsVisible = true
+        hideTimer.restart()
+    }
+
+    function switchChannel(delta) {
+        if (!isLive) return
+        channelIndex = (channelIndex + delta + channels.length) % channels.length
+        load(channel.url, channel.headers)
+        channelBanner.restart()
+    }
+
+    function fmt(t) {
+        if (!(t > 0)) return "0:00"
+        t = Math.floor(t)
+        var h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60
+        return (h > 0 ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (s < 10 ? "0" : "") + s
+    }
+
+    function changeVolume(d) {
+        volume = Math.max(0, Math.min(130, volume + d))
+        mpv.setProp("volume", volume)
+        volumeOsd.show()
+    }
+
+    // Subtitles from add-ons (OpenSubtitles etc.) in the preferred languages.
+    function loadAddonSubtitles() {
+        if (subtitlesLoaded || isLive || isTrailer || !meta.type) return
+        subtitlesLoaded = true
+        Addons.loadSubtitles(meta.type, videoId, function(subs) {
+            var prefs = String(Settings.values.subLang || "").split(",").map(function(s) { return s.trim() }).filter(Boolean)
+            var picked = [], count = {}
+            for (var p = 0; p < prefs.length; ++p) {
+                for (var i = 0; i < subs.length; ++i) {
+                    var l = subs[i].lang
+                    if (l === prefs[p] && (count[l] || 0) < 3) {
+                        picked.push(subs[i]); count[l] = (count[l] || 0) + 1
+                    }
+                }
+            }
+            // A couple in English as a last resort.
+            for (var j = 0; j < subs.length && picked.length < 8; ++j)
+                if (subs[j].lang === "eng" && (count.eng || 0) < 2) { picked.push(subs[j]); count.eng = (count.eng || 0) + 1 }
+
+            var hasEmbedded = mpv.tracks.some(function(t) { return t.type === "sub" && t.selected })
+            for (var k = 0; k < picked.length; ++k) {
+                var auto = k === 0 && !hasEmbedded && Settings.values.autoSubs
+                mpv.command(["sub-add", picked[k].url, auto ? "select" : "auto",
+                             "Addon · " + picked[k].lang + " " + (k + 1), picked[k].lang])
+            }
+        })
+    }
+
+    // ------------------------------------------------------------ video
+
+    Rectangle { anchors.fill: parent; color: "black" }
+
+    MpvObject {
+        id: mpv
+        anchors.fill: parent
+        onFileLoaded: {
+            page.started = true
+            page.volume = Number(getProp("volume")) || 100
+            page.loadAddonSubtitles()
+        }
+        onEndOfFile: {
+            if (page.isLive) return
+            page.saveProgress()
+            page.exit()
+        }
+        onPlaybackError: (message) => {
+            page.errorText = I18n.s.playbackError + (message ? " (" + message + ")" : "")
+            page.showControls()
+        }
+    }
+
+    Timer {
+        interval: 10000
+        repeat: true
+        running: !page.isLive && !page.isTrailer && page.started
+        onTriggered: page.saveProgress()
+    }
+    Timer {
+        id: hideTimer
+        interval: 4000
+        onTriggered: if (!mpv.paused && !page.menuOpen && page.errorText === "") page.controlsVisible = false
+    }
+
+    // ------------------------------------------------------------ mouse
+
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: page.controlsVisible ? Qt.ArrowCursor : Qt.BlankCursor
+        onPositionChanged: page.showControls()
+        onClicked: { page.forceActiveFocus(); mpv.togglePause(); page.showControls() }
+        onDoubleClicked: Theme.nav.visibility = Theme.nav.visibility === 5 ? 2 : 5
+        onWheel: (wheel) => page.changeVolume(wheel.angleDelta.y > 0 ? 5 : -5)
+    }
+
+    // ------------------------------------------------------------ overlay
+
+    Item {
+        id: overlay
+        anchors.fill: parent
+        opacity: page.controlsVisible ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+
+        Rectangle {
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            height: Theme.px(200)
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#cc000000" }
+                GradientStop { position: 1.0; color: "#00000000" }
+            }
+        }
+        Rectangle {
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: Theme.px(300)
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#00000000" }
+                GradientStop { position: 1.0; color: "#e6000000" }
+            }
+        }
+
+        Row {
+            anchors { left: parent.left; top: parent.top; margins: Theme.px(50) }
+            spacing: Theme.px(24)
+            Image {
+                visible: page.isLive && status === Image.Ready
+                source: page.isLive ? (page.channel.logo || "") : ""
+                height: Theme.px(80); width: Theme.px(140)
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                sourceSize.height: Theme.px(80)
+            }
+            Column {
+                spacing: Theme.px(6)
+                Text {
+                    text: page.isLive ? page.channel.name : page.title
+                    color: "white"
+                    font.pixelSize: Theme.fontLarge
+                    font.bold: true
+                }
+                Text {
+                    visible: text !== ""
+                    text: page.isLive ? I18n.s.live : page.subtitle
+                    color: page.isLive ? Theme.danger : Theme.accent2
+                    font.pixelSize: Theme.fontNormal
+                    font.bold: page.isLive
+                }
+            }
+        }
+        Text {
+            id: clock
+            anchors { right: parent.right; top: parent.top; margins: Theme.px(50) }
+            color: "white"
+            font.pixelSize: Theme.fontLarge
+            Timer {
+                interval: 15000; repeat: true; triggeredOnStart: true
+                running: overlay.visible
+                onTriggered: clock.text = Qt.formatTime(new Date(), "hh:mm")
+            }
+        }
+
+        // Live: what is on now and next.
+        Column {
+            visible: page.isLive
+            anchors { left: parent.left; right: parent.right; bottom: buttonsRow.top; margins: Theme.px(50); bottomMargin: Theme.px(30) }
+            spacing: Theme.px(10)
+            property var nn: page.isLive && Iptv.epgLoaded ? Iptv.nowNext(page.channel.epgKey) : ({})
+            Text {
+                visible: !!parent.nn.now
+                text: parent.nn.now ? I18n.s.now + ":  " + parent.nn.now.title : ""
+                color: "white"; font.pixelSize: Theme.fontNormal; font.bold: true
+            }
+            Rectangle {
+                visible: !!parent.nn.now
+                width: parent.width; height: Theme.px(6); radius: height / 2; color: "#40ffffff"
+                Rectangle { width: parent.width * (parent.parent.nn.now ? parent.parent.nn.now.progress : 0); height: parent.height; radius: height / 2; color: Theme.accent }
+            }
+            Text {
+                visible: !!parent.nn.next
+                text: parent.nn.next ? I18n.s.next + " (" + Qt.formatTime(parent.nn.next.start, "hh:mm") + "):  " + parent.nn.next.title : ""
+                color: Theme.dim; font.pixelSize: Theme.fontSmall
+            }
+        }
+
+        // VOD: seek bar.
+        Item {
+            id: seekArea
+            visible: !page.isLive
+            anchors { left: parent.left; right: parent.right; bottom: buttonsRow.top; margins: Theme.px(50); bottomMargin: Theme.px(30) }
+            height: Theme.px(40)
+            Text {
+                id: posText
+                anchors { left: parent.left; verticalCenter: bar.verticalCenter }
+                text: page.fmt(mpv.position)
+                color: "white"; font.pixelSize: Theme.fontSmall
+            }
+            Text {
+                id: durText
+                anchors { right: parent.right; verticalCenter: bar.verticalCenter }
+                text: page.fmt(mpv.duration)
+                color: "white"; font.pixelSize: Theme.fontSmall
+            }
+            Rectangle {
+                id: bar
+                anchors { left: posText.right; right: durText.left; margins: Theme.px(24); verticalCenter: parent.verticalCenter }
+                height: barMouse.containsMouse ? Theme.px(12) : Theme.px(8)
+                radius: height / 2
+                color: "#40ffffff"
+                Rectangle {
+                    width: mpv.duration > 0 ? parent.width * Math.min(1, mpv.position / mpv.duration) : 0
+                    height: parent.height; radius: height / 2
+                    color: Theme.accent
+                }
+                MouseArea {
+                    id: barMouse
+                    anchors.fill: parent
+                    anchors.margins: -Theme.px(14)
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: (m) => { if (mpv.duration > 0) mpv.seekAbsolute(mpv.duration * Math.max(0, Math.min(1, (m.x - Theme.px(14)) / bar.width))) }
+                }
+            }
+        }
+
+        Row {
+            id: buttonsRow
+            anchors { left: parent.left; bottom: parent.bottom; margins: Theme.px(50) }
+            spacing: Theme.px(16)
+            TvButton {
+                id: playPauseBtn
+                icon: mpv.paused ? "▶" : "❚❚"
+                text: ""
+                implicitWidth: Theme.px(90)
+                onClicked: { mpv.togglePause(); page.showControls() }
+                KeyNavigation.right: tracksBtn
+            }
+            TvButton {
+                id: tracksBtn
+                text: I18n.s.audio + " / " + I18n.s.subtitles
+                onClicked: page.menuOpen = true
+                KeyNavigation.left: playPauseBtn
+            }
+            Keys.onUpPressed: page.forceActiveFocus()
+        }
+
+        Text {
+            anchors { right: parent.right; bottom: parent.bottom; margins: Theme.px(56) }
+            text: mpv.hwdecCurrent && mpv.hwdecCurrent !== "no" ? "HW · " + mpv.hwdecCurrent : "SW"
+            color: "#80ffffff"
+            font.pixelSize: Theme.px(16)
+        }
+    }
+
+    // Channel name when zapping, even with the controls hidden.
+    Rectangle {
+        id: banner
+        visible: opacity > 0
+        opacity: 0
+        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.px(40) }
+        width: bannerText.implicitWidth + Theme.px(60); height: Theme.px(80); radius: Theme.px(16)
+        color: "#cc161824"
+        Text {
+            id: bannerText
+            anchors.centerIn: parent
+            text: page.isLive ? (page.channelIndex + 1) + "  ·  " + page.channel.name : ""
+            color: "white"; font.pixelSize: Theme.fontLarge; font.bold: true
+        }
+        Timer { id: bannerTimer; interval: 2500; onTriggered: banner.opacity = 0 }
+    }
+    QtObject {
+        id: channelBanner
+        function restart() { banner.opacity = 1; bannerTimer.restart() }
+    }
+
+    // Loading / buffering / error in the middle.
+    Column {
+        anchors.centerIn: parent
+        spacing: Theme.px(16)
+        visible: page.errorText !== "" || !page.started || mpv.buffering
+        Rectangle {
+            id: spinner
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: page.errorText === ""
+            width: Theme.px(64); height: width; radius: width / 2
+            color: "transparent"
+            border.width: Theme.px(6)
+            border.color: "#40ffffff"
+            Rectangle {
+                width: Theme.px(14); height: width; radius: width / 2
+                color: Theme.accent
+                x: parent.width / 2 - width / 2; y: -Theme.px(4)
+            }
+            RotationAnimation on rotation {
+                running: spinner.visible && spinner.parent.visible
+                from: 0; to: 360; duration: 1000; loops: Animation.Infinite
+            }
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: page.errorText !== "" ? page.errorText
+                 : mpv.buffering ? I18n.s.buffering + " " + mpv.bufferingPercent + "%"
+                 : I18n.s.loading
+            color: "white"
+            font.pixelSize: Theme.fontNormal
+        }
+    }
+
+    // Volume indicator.
+    Rectangle {
+        id: volumeOsd
+        function show() { opacity = 1; volTimer.restart() }
+        opacity: 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+        anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: Theme.px(50) }
+        width: Theme.px(70); height: Theme.px(300); radius: Theme.px(16)
+        color: "#cc161824"
+        Rectangle {
+            anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: Theme.px(46) }
+            width: Theme.px(10); radius: width / 2
+            height: (parent.height - Theme.px(80)) * page.volume / 130
+            color: Theme.accent
+        }
+        Text {
+            anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: Theme.px(10) }
+            text: page.volume
+            color: "white"; font.pixelSize: Theme.px(20)
+        }
+        Timer { id: volTimer; interval: 1500; onTriggered: volumeOsd.opacity = 0 }
+    }
+
+    // ------------------------------------------------------------ tracks menu
+
+    Rectangle {
+        id: menu
+        visible: page.menuOpen
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        width: Theme.px(780)
+        color: "#f0101119"
+        onVisibleChanged: if (visible) audioList.forceActiveFocus()
+
+        readonly property var audioTracks: mpv.tracks.filter(function(t) { return t.type === "audio" })
+        readonly property var subTracks: [{ id: "no", title: I18n.s.none, selected: !mpv.tracks.some(function(t) { return t.type === "sub" && t.selected }) }]
+                                         .concat(mpv.tracks.filter(function(t) { return t.type === "sub" }))
+
+        function trackLabel(t) {
+            if (t.id === "no") return t.title
+            var parts = []
+            if (t.lang) parts.push(String(t.lang).toUpperCase())
+            if (t.title) parts.push(t.title)
+            if (t.codec) parts.push(t.codec)
+            if (t["demux-channel-count"]) parts.push(t["demux-channel-count"] + "ch")
+            return parts.join(" · ") || ("#" + t.id)
+        }
+
+        Text {
+            id: audioTitle
+            x: Theme.px(40); y: Theme.px(40)
+            text: I18n.s.audio; color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
+        }
+        Text {
+            x: menu.width / 2 + Theme.px(10); y: Theme.px(40)
+            text: I18n.s.subtitles; color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
+        }
+        TrackList {
+            id: audioList
+            kind: "aid"
+            model: menu.audioTracks
+            x: Theme.px(30)
+            KeyNavigation.right: subList
+        }
+        TrackList {
+            id: subList
+            kind: "sid"
+            model: menu.subTracks
+            x: menu.width / 2
+            KeyNavigation.left: audioList
+        }
+    }
+
+    component TrackList: ListView {
+        id: tl
+        property string kind: ""
+        y: Theme.px(110)
+        width: menu.width / 2 - Theme.px(40)
+        height: menu.height - Theme.px(150)
+        clip: true
+        spacing: Theme.px(6)
+        keyNavigationEnabled: true
+        delegate: Component {
+            Rectangle {
+                width: tl.width
+                height: Theme.px(70)
+                radius: Theme.px(12)
+                readonly property bool sel: ListView.isCurrentItem && tl.activeFocus
+                color: sel ? Theme.focus : (tm.containsMouse ? Theme.panel2 : "transparent")
+                Text {
+                    anchors { left: parent.left; right: parent.right; leftMargin: Theme.px(16); rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
+                    text: (modelData.selected ? "✓  " : "     ") + menu.trackLabel(modelData)
+                    color: parent.sel ? "#111" : (modelData.selected ? Theme.accent2 : Theme.text)
+                    font.pixelSize: Theme.fontSmall
+                    elide: Text.ElideRight
+                }
+                MouseArea {
+                    id: tm
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: { tl.currentIndex = index; mpv.setTrack(tl.kind, modelData.id) }
+                }
+            }
+        }
+        Keys.onReturnPressed: if (currentIndex >= 0) mpv.setTrack(kind, model[currentIndex].id)
+        Keys.onEnterPressed: if (currentIndex >= 0) mpv.setTrack(kind, model[currentIndex].id)
+    }
+
+    // ------------------------------------------------------------ keys
+
+    Keys.onPressed: (event) => {
+        const k = event.key
+        if (page.menuOpen) {
+            if (k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Backspace || k === Qt.Key_Menu || k === Qt.Key_M) {
+                page.menuOpen = false
+                page.forceActiveFocus()
+            }
+            event.accepted = true
+            return
+        }
+        switch (k) {
+        case Qt.Key_Escape: case Qt.Key_Back: case Qt.Key_Backspace:
+            if (buttonsRow.activeFocus) { page.forceActiveFocus(); page.controlsVisible = false }
+            else page.exit()
+            break
+        case Qt.Key_Space: case Qt.Key_MediaTogglePlayPause: case Qt.Key_MediaPlay: case Qt.Key_MediaPause: case Qt.Key_P:
+            mpv.togglePause(); page.showControls(); break
+        case Qt.Key_Return: case Qt.Key_Enter:
+            if (!page.controlsVisible) page.showControls()
+            else { mpv.togglePause(); page.showControls() }
+            break
+        case Qt.Key_Left: case Qt.Key_MediaPrevious: case Qt.Key_AudioRewind:
+            if (!page.isLive) mpv.seekRelative(-(Settings.values.seekStep || 10))
+            page.showControls(); break
+        case Qt.Key_Right: case Qt.Key_MediaNext: case Qt.Key_AudioForward:
+            if (!page.isLive) mpv.seekRelative(Settings.values.seekStep || 10)
+            page.showControls(); break
+        case Qt.Key_Up:
+            if (page.isLive) page.switchChannel(-1)
+            else page.showControls()
+            break
+        case Qt.Key_Down:
+            if (page.isLive && !page.controlsVisible) page.switchChannel(1)
+            else { page.showControls(); playPauseBtn.forceActiveFocus() }
+            break
+        case Qt.Key_PageUp: case Qt.Key_ChannelUp:
+            page.switchChannel(1); break
+        case Qt.Key_PageDown: case Qt.Key_ChannelDown:
+            page.switchChannel(-1); break
+        case Qt.Key_Menu: case Qt.Key_M: case Qt.Key_Info:
+            page.menuOpen = true; page.showControls(); break
+        case Qt.Key_VolumeUp: case Qt.Key_Plus:
+            page.changeVolume(5); break
+        case Qt.Key_VolumeDown: case Qt.Key_Minus:
+            page.changeVolume(-5); break
+        case Qt.Key_VolumeMute:
+            mpv.command(["cycle", "mute"]); break
+        default:
+            break
+        }
+        event.accepted = true
+    }
+}

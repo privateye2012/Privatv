@@ -1,0 +1,112 @@
+#!/bin/bash
+# PrivaTV installer for Armbian / Debian / Ubuntu (arm64 TV boxes and PCs).
+#
+#   sudo ./deploy/install.sh            build, install and start on boot
+#   sudo ./deploy/install.sh --no-service   only build and install
+#
+# Run it from the project folder. It can be run again to update.
+set -euo pipefail
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "Corre com sudo: sudo ./deploy/install.sh" >&2
+    exit 1
+fi
+
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+WITH_SERVICE=1
+[ "${1:-}" = "--no-service" ] && WITH_SERVICE=0
+
+echo "==> A instalar dependências"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends \
+    build-essential cmake pkg-config git ca-certificates curl python3 \
+    qt6-base-dev qt6-declarative-dev libqt6opengl6-dev qt6-qpa-plugins \
+    qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+    qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript \
+    libmpv-dev zlib1g-dev \
+    libgl1-mesa-dri libegl1 libgles2 libgbm1 \
+    alsa-utils fonts-dejavu-core fonts-noto-core
+
+# yt-dlp plays the trailers (YouTube). The distribution package goes out of
+# date quickly, so use the official release.
+echo "==> A instalar yt-dlp (trailers)"
+if curl -fsSL -o /usr/local/bin/yt-dlp.new https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp; then
+    mv /usr/local/bin/yt-dlp.new /usr/local/bin/yt-dlp
+    chmod 755 /usr/local/bin/yt-dlp
+else
+    echo "Aviso: não foi possível descarregar o yt-dlp; os trailers não vão funcionar." >&2
+fi
+
+echo "==> A compilar (pode demorar alguns minutos na box)"
+cmake -S "$SRC" -B "$SRC/build" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$SRC/build" -j"$(nproc)"
+install -m 755 "$SRC/build/privatv" /usr/local/bin/privatv
+
+if [ "$WITH_SERVICE" -eq 0 ]; then
+    echo "Instalado em /usr/local/bin/privatv"
+    exit 0
+fi
+
+echo "==> A configurar o arranque automático"
+# Find the DRM card that drives the HDMI output (on the H6 the GPU, Panfrost,
+# is a separate card without outputs).
+CARD=""
+for conn in /sys/class/drm/card*-HDMI-*; do
+    [ -e "$conn" ] || continue
+    CARD="/dev/dri/$(basename "$conn" | cut -d- -f1)"
+    break
+done
+[ -z "$CARD" ] && CARD="/dev/dri/card0"
+echo "    ecrã: $CARD"
+
+mkdir -p /etc/privatv
+cat > /etc/privatv/kms.json <<EOF
+{
+  "device": "$CARD",
+  "hwcursor": false,
+  "pbuffers": true
+}
+EOF
+
+cat > /etc/systemd/system/privatv.service <<'EOF'
+[Unit]
+Description=PrivaTV
+After=network-online.target sound.target systemd-user-sessions.service
+Wants=network-online.target
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+# Draw straight on the screen (no desktop needed): lightest option.
+Environment=QT_QPA_PLATFORM=eglfs
+Environment=QT_QPA_EGLFS_INTEGRATION=eglfs_kms
+Environment=QT_QPA_EGLFS_KMS_CONFIG=/etc/privatv/kms.json
+Environment=QT_QPA_EGLFS_ALWAYS_SET_MODE=1
+Environment=QT_QUICK_CONTROLS_STYLE=Basic
+Environment=XDG_RUNTIME_DIR=/run/privatv
+Environment=HOME=/root
+RuntimeDirectory=privatv
+ExecStart=/usr/local/bin/privatv
+Restart=always
+RestartSec=3
+TTYPath=/dev/tty1
+StandardInput=tty-force
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl disable --now getty@tty1.service 2>/dev/null || true
+systemctl enable privatv.service
+systemctl restart privatv.service
+
+IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+echo
+echo "PrivaTV instalada e a correr."
+echo "  Comando no telemóvel: http://${IP:-IP-da-box}:8080  (o PIN aparece na TV)"
+echo "  Ver registos:         journalctl -u privatv -f"
+echo "  Parar / arrancar:     systemctl stop privatv / systemctl start privatv"

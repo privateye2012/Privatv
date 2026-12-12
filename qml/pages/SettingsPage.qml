@@ -1,0 +1,276 @@
+import QtQuick
+import PrivaTV
+import PrivaTV.Core
+
+// All settings in one scrolling list. ↑/↓ move between rows, ←/→ change a
+// value, OK edits text. Everything is saved immediately.
+FocusScope {
+    id: page
+
+    function onOff() { return [{ value: true, label: I18n.s.on }, { value: false, label: I18n.s.off }] }
+    function langList() {
+        return I18n.languages.map(function(l) { return { value: l.code, label: l.name } })
+    }
+
+    property var rows: []
+    Component.onCompleted: {
+        var r = []
+        for (var i = 0; i < col.children.length; ++i)
+            if (col.children[i].objectName === "row") r.push(col.children[i])
+        rows = r
+        rows[0].forceActiveFocus()
+    }
+    function move(d) {
+        var vis = rows.filter(function(x) { return x.visible })
+        var i = 0
+        for (var k = 0; k < vis.length; ++k) if (vis[k].activeFocus) i = k
+        var n = Math.max(0, Math.min(vis.length - 1, i + d))
+        if (n === i) return false
+        vis[n].forceActiveFocus()
+        ensureVisible(vis[n])
+        return true
+    }
+    function ensureVisible(item) {
+        var y = item.mapToItem(col, 0, 0).y
+        var m = Theme.px(120)
+        if (y - m < flick.contentY) flick.contentY = Math.max(0, y - m)
+        else if (y + item.height + m > flick.contentY + flick.height)
+            flick.contentY = Math.min(flick.contentHeight - flick.height, y + item.height + m - flick.height)
+    }
+    Keys.onUpPressed: (event) => { event.accepted = move(-1) }
+    Keys.onDownPressed: (event) => { event.accepted = move(1) }
+
+    component Header: Text {
+        topPadding: Theme.px(36)
+        bottomPadding: Theme.px(10)
+        leftPadding: Theme.px(10)
+        color: Theme.accent2
+        font.pixelSize: Theme.fontLarge
+        font.bold: true
+    }
+    component Info: Text {
+        width: col.width
+        leftPadding: Theme.px(24)
+        rightPadding: Theme.px(24)
+        color: Theme.dim
+        font.pixelSize: Theme.fontSmall
+        wrapMode: Text.WordWrap
+    }
+    component ActionRow: FocusScope {
+        objectName: "row"
+        property alias text: btn.text
+        signal clicked()
+        width: col.width
+        height: Theme.px(90)
+        TvButton { id: btn; x: Theme.px(16); anchors.verticalCenter: parent.verticalCenter; focus: true; onClicked: parent.clicked() }
+    }
+
+    Text {
+        id: heading
+        x: Theme.px(60); y: Theme.px(50)
+        text: I18n.s.settings
+        color: Theme.text
+        font.pixelSize: Theme.fontTitle
+        font.bold: true
+    }
+
+    Flickable {
+        id: flick
+        anchors { top: heading.bottom; topMargin: Theme.px(20); left: parent.left; leftMargin: Theme.px(50); right: parent.right; rightMargin: Theme.px(80); bottom: parent.bottom }
+        contentHeight: col.height + Theme.px(80)
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        Behavior on contentY { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+
+        Column {
+            id: col
+            width: Math.min(flick.width, Theme.px(1300))
+            spacing: Theme.px(6)
+
+            Header { text: I18n.s.general }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.interfaceLanguage
+                options: page.langList()
+                value: Settings.values.language
+                onChosen: (v) => Settings.set("language", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.contentLanguage
+                options: [
+                    { value: "pt-PT", label: "Português (Portugal)" },
+                    { value: "pt-BR", label: "Português (Brasil)" },
+                    { value: "en-US", label: "English" },
+                    { value: "es-ES", label: "Español" },
+                    { value: "fr-FR", label: "Français" }
+                ]
+                value: Settings.values.contentLanguage
+                onChosen: (v) => Settings.set("contentLanguage", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.uiScale
+                options: [0.8, 0.9, 1.0, 1.1, 1.25, 1.4].map(function(x) { return { value: x, label: Math.round(x * 100) + "%" } })
+                value: Settings.values.uiScale
+                onChosen: (v) => Settings.set("uiScale", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.animations
+                options: page.onOff()
+                value: Settings.values.animations
+                onChosen: (v) => Settings.set("animations", v)
+            }
+
+            Header { text: I18n.s.player }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.hwdec
+                hint: I18n.s.hwdecHint
+                options: [
+                    { value: "auto-safe", label: I18n.s.auto },
+                    { value: "auto-copy-safe", label: I18n.s.hwdecCopy },
+                    { value: "drm-copy", label: I18n.s.hwdecDrm },
+                    { value: "no", label: I18n.s.off }
+                ]
+                value: Settings.values.hwdec
+                onChosen: (v) => Settings.set("hwdec", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.lowPower
+                hint: I18n.s.lowPowerHint
+                options: page.onOff()
+                value: Settings.values.lowPower
+                onChosen: (v) => Settings.set("lowPower", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.subScale
+                options: [0.7, 0.85, 1.0, 1.2, 1.4, 1.7, 2.0].map(function(x) { return { value: x, label: Math.round(x * 100) + "%" } })
+                value: Settings.values.subScale
+                onChosen: (v) => Settings.set("subScale", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.subColor
+                options: [{ value: "#FFFFFF", label: I18n.s.white }, { value: "#FFFF00", label: I18n.s.yellow }]
+                value: Settings.values.subColor
+                onChosen: (v) => Settings.set("subColor", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.audioLang
+                options: [
+                    { value: "por,pt,eng,en", label: "Português" },
+                    { value: "eng,en,por,pt", label: "English" },
+                    { value: "spa,es,eng,en", label: "Español" },
+                    { value: "fre,fra,fr,eng,en", label: "Français" }
+                ]
+                value: Settings.values.audioLang
+                onChosen: (v) => Settings.set("audioLang", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.subLang
+                options: [
+                    { value: "por,pt,pob,pb", label: "Português" },
+                    { value: "pob,pb,por,pt", label: "Português (Brasil)" },
+                    { value: "eng,en", label: "English" },
+                    { value: "spa,es", label: "Español" },
+                    { value: "fre,fra,fr", label: "Français" }
+                ]
+                value: Settings.values.subLang
+                onChosen: (v) => Settings.set("subLang", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.autoSubs
+                options: page.onOff()
+                value: Settings.values.autoSubs
+                onChosen: (v) => Settings.set("autoSubs", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.cacheSecs
+                options: [10, 20, 30, 60, 120].map(function(x) { return { value: x, label: x + " s" } })
+                value: Settings.values.cacheSecs
+                onChosen: (v) => Settings.set("cacheSecs", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.audioDevice
+                options: Settings.audioDevices().map(function(d) { return { value: d.value, label: d.value === "auto" ? I18n.s.audioAuto : d.label } })
+                value: Settings.values.audioDevice
+                onChosen: (v) => Settings.set("audioDevice", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.seekStep
+                options: [5, 10, 15, 30, 60].map(function(x) { return { value: x, label: x + " s" } })
+                value: Settings.values.seekStep
+                onChosen: (v) => Settings.set("seekStep", v)
+            }
+
+            Header { text: I18n.s.tvSection }
+            TextRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.m3uUrls
+                placeholder: "https://…/lista.m3u"
+                value: (Settings.values.m3uUrls || []).join(" ")
+                onSaved: (t) => { Settings.set("m3uUrls", t.split(/\s+/).filter(function(x) { return x.length > 0 })); Iptv.reload() }
+            }
+            TextRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.epgUrl
+                hint: I18n.s.epgHint
+                placeholder: "https://…/guide.xml.gz"
+                value: Settings.values.epgUrl
+                onSaved: (t) => { Settings.set("epgUrl", t.trim()); Iptv.reload() }
+            }
+            ActionRow { text: I18n.s.reloadLists; onClicked: { Iptv.reload(); Theme.nav.toast(I18n.s.loading) } }
+
+            Header { text: I18n.s.metadata }
+            TextRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.tmdbKey
+                hint: I18n.s.tmdbHint
+                value: Settings.values.tmdbKey
+                onSaved: (t) => Settings.set("tmdbKey", t.trim())
+            }
+
+            Header { text: I18n.s.streaming }
+            TextRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.streamingServer
+                hint: I18n.s.streamingHint
+                value: Settings.values.streamingServer
+                onSaved: (t) => Settings.set("streamingServer", t.trim())
+            }
+
+            Header { text: I18n.s.remote }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.remoteEnabled
+                options: page.onOff()
+                value: Settings.values.remoteEnabled
+                onChosen: (v) => Settings.set("remoteEnabled", v)
+            }
+            Info {
+                visible: Remote.running
+                text: I18n.s.remoteHint + "\n" + Remote.addresses.join("   ") + "      " + I18n.s.pin + ": " + Settings.values.remotePin
+                color: Theme.text
+                font.pixelSize: Theme.fontNormal
+            }
+
+            Header { text: I18n.s.account }
+            Info { text: I18n.s.accountLocal + "\n" + I18n.s.accountHint }
+
+            Header { text: I18n.s.about }
+            Info { text: "PrivaTV · " + I18n.s.version + " " + Qt.application.version }
+            ActionRow { text: I18n.s.resetDefaults; onClicked: Settings.resetToDefaults() }
+            ActionRow { text: I18n.s.quit; onClicked: Qt.quit() }
+        }
+    }
+}

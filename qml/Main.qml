@@ -1,0 +1,153 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import PrivaTV
+import PrivaTV.Core
+
+ApplicationWindow {
+    id: win
+    width: 1280
+    height: 720
+    visible: true
+    visibility: startWindowed ? Window.Windowed : Window.FullScreen
+    title: "PrivaTV"
+    color: Theme.bg
+
+    property string section: "home"
+    readonly property bool playing: stack.currentItem !== null && stack.currentItem.isPlayer === true
+
+    Binding {
+        target: Theme
+        property: "u"
+        value: Math.min(win.width / 1920, win.height / 1080) * (Settings.values.uiScale || 1)
+    }
+    Component.onCompleted: Theme.nav = win
+
+    // ------------------------------------------------------------ navigation
+
+    function pageFor(s) {
+        switch (s) {
+        case "movies": return moviesPage
+        case "series": return seriesPage
+        case "tv": return tvPage
+        case "search": return searchPage
+        case "addons": return addonsPage
+        case "settings": return settingsPage
+        default: return homePage
+        }
+    }
+    function selectSection(s, giveFocus) {
+        section = s
+        stack.clear(StackView.Immediate)
+        stack.push(pageFor(s), {}, StackView.Immediate)
+        if (giveFocus) focusContent()
+    }
+    function focusContent() {
+        if (stack.currentItem) stack.currentItem.forceActiveFocus()
+    }
+    function focusSidebar() {
+        if (!playing) sidebar.forceActiveFocus()
+    }
+    function openItem(item) {
+        stack.push(detailPage, { preview: item })
+    }
+    function openStreams(meta, videoId, videoTitle) {
+        stack.push(streamsPage, { meta: meta, videoId: videoId, videoTitle: videoTitle })
+    }
+    function play(params) {
+        stack.push(playerPage, params)
+    }
+    function goBack() {
+        if (sidebar.activeFocus) {
+            if (section !== "home") selectSection("home", false)
+            sidebar.forceActiveFocus()
+        } else if (stack.depth > 1) {
+            stack.pop()
+        } else {
+            focusSidebar()
+        }
+    }
+    function toast(message) { toastBox.show(message) }
+
+    // ------------------------------------------------------------ layout
+
+    Rectangle {
+        anchors.fill: parent
+        visible: !win.playing
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Theme.bgTop }
+            GradientStop { position: 0.6; color: Theme.bg }
+        }
+    }
+
+    FocusScope {
+        id: root
+        anchors.fill: parent
+        focus: true
+
+        StackView {
+            id: stack
+            anchors.fill: parent
+            anchors.leftMargin: win.playing ? 0 : Theme.px(100)
+            focus: true
+            initialItem: homePage
+
+            pushEnter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal } }
+            pushExit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.normal } }
+            popEnter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal } }
+            popExit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.normal } }
+            replaceEnter: pushEnter
+            replaceExit: pushExit
+
+            onCurrentItemChanged: if (currentItem && !sidebar.activeFocus) currentItem.forceActiveFocus()
+
+            // Left that no page used opens the menu.
+            Keys.onLeftPressed: win.focusSidebar()
+        }
+
+        SideBar {
+            id: sidebar
+            anchors { top: parent.top; bottom: parent.bottom; left: parent.left }
+            visible: !win.playing
+            current: win.section
+            z: 10
+            onSelected: (s) => win.selectSection(s, true)
+            Keys.onRightPressed: win.focusContent()
+        }
+
+        Keys.onEscapePressed: win.goBack()
+        Keys.onBackPressed: win.goBack()
+        Keys.onPressed: (event) => {
+            const typing = win.activeFocusItem && win.activeFocusItem.hasOwnProperty("cursorPosition")
+            if (event.key === Qt.Key_Backspace && !typing) {
+                win.goBack(); event.accepted = true
+            } else if (event.key === Qt.Key_HomePage) {
+                win.selectSection("home", true); event.accepted = true
+            } else if (event.key === Qt.Key_Search) {
+                win.selectSection("search", true); event.accepted = true
+            } else if (event.key === Qt.Key_F11) {
+                win.visibility = win.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+                event.accepted = true
+            }
+        }
+    }
+
+    Toast { id: toastBox }
+
+    Connections {
+        target: Remote
+        function onConnected() { win.toast("📱 " + I18n.s.remote) }
+    }
+
+    // ------------------------------------------------------------ pages
+
+    Component { id: homePage; HomePage { filterType: "" } }
+    Component { id: moviesPage; HomePage { filterType: "movie" } }
+    Component { id: seriesPage; HomePage { filterType: "series" } }
+    Component { id: tvPage; TvPage {} }
+    Component { id: searchPage; SearchPage {} }
+    Component { id: addonsPage; AddonsPage {} }
+    Component { id: settingsPage; SettingsPage {} }
+    Component { id: detailPage; DetailPage {} }
+    Component { id: streamsPage; StreamsPage {} }
+    Component { id: playerPage; PlayerPage {} }
+}

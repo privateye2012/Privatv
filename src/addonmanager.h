@@ -1,0 +1,69 @@
+#pragma once
+#include <QJSValue>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QObject>
+#include <QVariantList>
+#include <functional>
+
+class QJSEngine;
+class QNetworkAccessManager;
+class Settings;
+class Tmdb;
+
+// Client for Stremio add-ons. It speaks the same open protocol as Stremio
+// (manifest.json, catalog, meta, stream, subtitles), so any Stremio add-on
+// URL can be installed and works the same way here.
+class AddonManager : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantList addons READ addons NOTIFY addonsChanged)
+
+public:
+    AddonManager(Settings *settings, Tmdb *tmdb, QNetworkAccessManager *nam, QObject *parent = nullptr);
+    void setEngine(QJSEngine *engine) { m_engine = engine; }
+
+    QVariantList addons() const;
+
+    Q_INVOKABLE void install(const QString &url, const QJSValue &callback);
+    void install(const QString &url, std::function<void(bool, QString)> done);
+    Q_INVOKABLE void remove(const QString &transportUrl);
+    Q_INVOKABLE void move(const QString &transportUrl, int delta);
+    Q_INVOKABLE void refreshManifests();
+
+    // Catalogs that can be shown as rows (no required extra like search).
+    Q_INVOKABLE QVariantList boardCatalogs(const QString &type = QString()) const;
+    Q_INVOKABLE void loadCatalog(const QString &transportUrl, const QString &type, const QString &id,
+                                 int skip, const QJSValue &callback);
+    Q_INVOKABLE void search(const QString &query, const QJSValue &onGroup);
+    Q_INVOKABLE void loadMeta(const QString &type, const QString &id, const QJSValue &callback);
+    Q_INVOKABLE void loadStreams(const QString &type, const QString &videoId,
+                                 const QJSValue &onGroup, const QJSValue &onDone);
+    Q_INVOKABLE void loadSubtitles(const QString &type, const QString &videoId, const QJSValue &callback);
+
+signals:
+    void addonsChanged();
+
+private:
+    struct Addon {
+        QString transportUrl;
+        QJsonObject manifest;
+    };
+    static QString baseOf(const QString &transportUrl);
+    static QString normalizeUrl(QString url);
+    static bool supports(const QJsonObject &manifest, const QString &resource, const QString &type,
+                         const QString &id);
+    QString resourceUrl(const Addon &a, const QString &resource, const QString &type, const QString &id,
+                        const QString &extra = QString()) const;
+    void getJson(const QString &url, std::function<void(QJsonObject, QString)> done);
+    void call(QJSValue cb, const QVariantList &args);
+    QJsonObject toStream(const QJsonObject &s, const QString &addonName) const;
+    void load();
+    void save() const;
+
+    Settings *m_settings;
+    Tmdb *m_tmdb;
+    QNetworkAccessManager *m_nam;
+    QJSEngine *m_engine = nullptr;
+    QList<Addon> m_addons;
+};

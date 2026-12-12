@@ -1,0 +1,208 @@
+import QtQuick
+import PrivaTV
+import PrivaTV.Core
+
+// Home, Movies and Series: a large backdrop of the selected title on top
+// and catalog rows below, like Stremio's board.
+FocusScope {
+    id: page
+    property string filterType: ""     // "" = everything, "movie", "series"
+    property var rows: []
+    property var hero: null
+
+    Component.onCompleted: build()
+
+    function rowTitle(d) {
+        if (d.kind === "continue") return I18n.s.continueWatching
+        if (d.kind === "favorites") return I18n.s.favorites
+        var name = I18n.s["cat_" + d.name] || d.name
+        if (page.filterType !== "") return name
+        var type = d.type === "movie" ? I18n.s.movies : d.type === "series" ? I18n.s.series : d.type
+        return name + " · " + type
+    }
+
+    function build() {
+        var r = []
+        if (filterType === "" && Library.continueWatching.length > 0)
+            r.push({ kind: "continue" })
+        var cats = Addons.boardCatalogs(filterType)
+        for (var i = 0; i < cats.length; ++i) {
+            var c = cats[i]
+            r.push({ kind: "catalog", addon: c.addon, type: c.type, id: c.id, name: c.name })
+        }
+        if (filterType === "" && Library.favorites.length > 0)
+            r.push({ kind: "favorites" })
+        rows = r
+    }
+
+    Connections {
+        target: Addons
+        function onAddonsChanged() { page.build() }
+    }
+    Connections {
+        target: Library
+        // Rebuild only when a whole row appears or disappears.
+        function onChanged() {
+            var hasContinue = page.rows.length > 0 && page.rows[0].kind === "continue"
+            if (page.filterType === "" && hasContinue !== (Library.continueWatching.length > 0))
+                page.build()
+        }
+    }
+
+    // ------------------------------------------------------------ hero
+
+    property string pendingBackdrop: ""
+    property int front: 0
+    function setHero(item) {
+        hero = item
+        heroTimer.restart()
+    }
+    Timer {
+        id: heroTimer
+        interval: 280   // wait until the user stops moving before loading
+        onTriggered: {
+            var src = page.hero ? (page.hero.background || "") : ""
+            if (!src || src === page.pendingBackdrop) return
+            page.pendingBackdrop = src
+            if (page.front === 0) backB.source = src
+            else backA.source = src
+        }
+    }
+
+    Item {
+        id: heroArea
+        anchors { top: parent.top; left: parent.left; right: parent.right }
+        height: parent.height * 0.48
+
+        Image {
+            id: backA
+            anchors.fill: parent
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            sourceSize.width: 1280
+            opacity: page.front === 0 && status === Image.Ready ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+            onStatusChanged: if (status === Image.Ready && String(source) === page.pendingBackdrop) page.front = 0
+        }
+        Image {
+            id: backB
+            anchors.fill: parent
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            sourceSize.width: 1280
+            opacity: page.front === 1 && status === Image.Ready ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+            onStatusChanged: if (status === Image.Ready && String(source) === page.pendingBackdrop) page.front = 1
+        }
+        // Fades so the text is readable and the image melts into the page.
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "#f20c0d13" }
+                GradientStop { position: 0.55; color: "#800c0d13" }
+                GradientStop { position: 1.0; color: "#000c0d13" }
+            }
+        }
+        Rectangle {
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: parent.height * 0.6
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#000c0d13" }
+                GradientStop { position: 1.0; color: Theme.bg }
+            }
+        }
+
+        Column {
+            id: heroText
+            anchors { left: parent.left; leftMargin: Theme.px(70); top: parent.top; topMargin: Theme.px(70) }
+            width: parent.width * 0.5
+            spacing: Theme.px(14)
+            opacity: page.hero ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+
+            Text {
+                width: parent.width
+                text: page.hero ? (page.hero.name || "") : ""
+                color: Theme.text
+                font.pixelSize: Theme.fontTitle
+                font.bold: true
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+            }
+            Text {
+                text: {
+                    if (!page.hero) return ""
+                    var parts = []
+                    if (page.hero.releaseInfo) parts.push(page.hero.releaseInfo)
+                    if (page.hero.imdbRating) parts.push("★ " + page.hero.imdbRating)
+                    if (page.hero.type) parts.push(page.hero.type === "movie" ? I18n.s.movie : I18n.s.show)
+                    if (page.hero.videoTitle) parts.push(page.hero.videoTitle)
+                    return parts.join("   ·   ")
+                }
+                color: Theme.accent2
+                font.pixelSize: Theme.fontNormal
+            }
+            Text {
+                width: parent.width
+                text: page.hero ? (page.hero.description || "") : ""
+                color: "#d0d0dc"
+                font.pixelSize: Theme.fontNormal
+                wrapMode: Text.WordWrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+                lineHeight: 1.15
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ rows
+
+    ListView {
+        id: rowsView
+        anchors { top: heroArea.bottom; topMargin: -Theme.px(70); left: parent.left; leftMargin: Theme.px(60); right: parent.right; bottom: parent.bottom }
+        model: page.rows
+        focus: true
+        clip: true
+        spacing: Theme.px(8)
+        cacheBuffer: Theme.px(700)
+        boundsBehavior: Flickable.StopAtBounds
+        keyNavigationEnabled: true
+        highlightRangeMode: ListView.ApplyRange
+        preferredHighlightBegin: Theme.px(10)
+        preferredHighlightEnd: Theme.px(400)
+        highlightMoveDuration: Theme.normal
+        highlightMoveVelocity: -1
+        topMargin: Theme.px(20)
+
+        delegate: CatalogRow {
+            width: rowsView.width
+            descriptor: modelData
+            title: page.rowTitle(modelData)
+            focus: ListView.isCurrentItem
+            onItemFocused: (item) => page.setHero(item)
+        }
+
+        // Skip rows that turned out empty.
+        Keys.onDownPressed: (event) => {
+            var i = currentIndex + 1
+            while (i < count && itemAtIndex(i) && itemAtIndex(i).empty) i++
+            if (i < count) currentIndex = i
+        }
+        Keys.onUpPressed: (event) => {
+            var i = currentIndex - 1
+            while (i >= 0 && itemAtIndex(i) && itemAtIndex(i).empty) i--
+            if (i >= 0) currentIndex = i
+            else event.accepted = false
+        }
+    }
+
+    Text {
+        anchors.centerIn: parent
+        visible: page.rows.length === 0
+        text: I18n.s.noResults
+        color: Theme.dim
+        font.pixelSize: Theme.fontLarge
+    }
+}

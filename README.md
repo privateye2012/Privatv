@@ -1,0 +1,85 @@
+# PrivaTV
+
+Centro multimédia leve para TV boxes Linux (feito a pensar na **T95 mini com Allwinner H6**) e para qualquer PC.
+Filmes e séries com as **mesmas extensões do Stremio**, **TV em direto** com listas M3U e guia de programação, e um **comando no telemóvel**.
+
+## O que tem
+
+- **Extensões do Stremio**: cola o endereço `…/manifest.json` de qualquer extensão do Stremio e ela funciona igual (catálogos, detalhes, fontes, legendas). A Cinemeta e a OpenSubtitles v3 já vêm instaladas.
+- **Capas, títulos, sinopses e trailers em português** através do TMDB (pt-PT, depois pt-BR dobrado, depois inglês). Precisa de uma chave gratuita do TMDB.
+- **TV em direto**: listas M3U (várias), grupos, logótipos, guia "agora / a seguir" (XMLTV, incluindo `.gz`) e mudança de canal com ↑/↓ ou CH+/CH−.
+- **Reprodutor mpv** integrado, com aceleração por hardware quando existe, um modo "máquina fraca", legendas das extensões, escolha de faixas de áudio e legendas, e "continuar a ver".
+- **Comando no telemóvel**: abre `http://IP-da-box:8080` no telemóvel (na mesma rede) e escreve o PIN que aparece na TV. Tem comando com setas, touchpad, teclado e uma página para colar extensões, listas M3U e a chave do TMDB.
+- Funciona com **comando, teclado e rato** (clique, roda do rato, duplo clique para ecrã inteiro).
+- Interface em **português, inglês, espanhol e francês**, com tamanho ajustável e animações que se podem desligar.
+- **Sem login por agora**: todos os dados (definições, extensões, favoritos, progresso) ficam num perfil local, já organizado para receber contas mais tarde.
+
+## Instalar na box (Armbian)
+
+```bash
+git clone https://github.com/privateye2012/Privatv.git
+cd Privatv
+sudo ./deploy/install.sh
+```
+
+O script instala as dependências, compila, deteta a saída HDMI e põe a PrivaTV a arrancar sozinha com a box. Não precisa de ambiente gráfico.
+
+Para atualizar mais tarde:
+
+```bash
+sudo ./deploy/update.sh
+```
+
+Comandos úteis:
+
+```bash
+journalctl -u privatv -f        # ver o registo
+sudo systemctl restart privatv  # reiniciar a app
+sudo systemctl stop privatv     # parar (volta o terminal ao ecrã)
+```
+
+## Primeira configuração (pelo telemóvel)
+
+1. Na TV vai a **Definições** (ou abre o menu lateral) e vê o endereço e o PIN do **Comando no telemóvel**.
+2. No telemóvel abre esse endereço e escreve o PIN.
+3. No separador **Configurar**:
+   - cola a **chave do TMDB** (gratuita em themoviedb.org → Definições → API);
+   - cola as tuas **listas M3U** e, se quiseres, o endereço do **guia EPG**;
+   - instala as **extensões** que usas no Stremio.
+
+## Teclas
+
+| Tecla | No menu | No reprodutor |
+|---|---|---|
+| Setas | Navegar | ←/→ avançar ou recuar · ↑/↓ mudar de canal (TV) |
+| OK / Enter | Abrir | Pausa / mostrar controlos |
+| Voltar / Esc | Voltar atrás | Sair |
+| Menu / M | — | Áudio e legendas |
+| Espaço | — | Pausa |
+| F11 | Ecrã inteiro | Ecrã inteiro |
+
+## Torrents
+
+As fontes torrent das extensões precisam de um servidor de streaming (o mesmo do Stremio), no endereço indicado em Definições → Servidor de torrents (por defeito `http://127.0.0.1:11470`). As fontes com link direto (por exemplo, com serviços debrid) funcionam sem ele.
+
+## Testar num PC
+
+```bash
+sudo apt install qt6-base-dev qt6-declarative-dev libqt6opengl6-dev libmpv-dev cmake g++ \
+     qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+     qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript
+cmake -B build && cmake --build build -j
+./build/privatv --windowed
+```
+
+Para diagnosticar a reprodução: `PRIVATV_MPV_DEBUG=1 ./build/privatv --windowed`.
+
+## Estrutura
+
+```
+src/            núcleo em C++ (extensões, TMDB, IPTV, mpv, comando do telemóvel)
+qml/            interface (páginas e componentes)
+i18n/           traduções
+web/            página do comando do telemóvel
+deploy/         instalação e atualização na box
+```

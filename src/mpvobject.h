@@ -1,0 +1,78 @@
+#pragma once
+#include <QQuickFramebufferObject>
+#include <QVariant>
+#include <memory>
+
+struct mpv_handle;
+
+// Video item for QML backed by libmpv (the same engine Stremio uses on
+// desktop). mpv draws straight into the scene with OpenGL, so there is no
+// extra window and no extra copy of each frame.
+class MpvObject : public QQuickFramebufferObject
+{
+    Q_OBJECT
+    Q_PROPERTY(double position READ position NOTIFY positionChanged)
+    Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
+    Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
+    Q_PROPERTY(bool buffering READ buffering NOTIFY bufferingChanged)
+    Q_PROPERTY(int bufferingPercent READ bufferingPercent NOTIFY bufferingChanged)
+    Q_PROPERTY(bool idle READ idle NOTIFY idleChanged)
+    Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
+    Q_PROPERTY(QString hwdecCurrent READ hwdecCurrent NOTIFY hwdecCurrentChanged)
+
+public:
+    explicit MpvObject(QQuickItem *parent = nullptr);
+    ~MpvObject() override;
+
+    Renderer *createRenderer() const override;
+
+    double position() const { return m_position; }
+    double duration() const { return m_duration; }
+    bool paused() const { return m_paused; }
+    bool buffering() const { return m_buffering; }
+    int bufferingPercent() const { return m_bufferingPercent; }
+    bool idle() const { return m_idle; }
+    QVariantList tracks() const { return m_tracks; }
+    QString hwdecCurrent() const { return m_hwdecCurrent; }
+
+    Q_INVOKABLE void applySettings(const QVariantMap &s);
+    Q_INVOKABLE void play(const QString &url, double startSeconds = 0);
+    Q_INVOKABLE void stop();
+    Q_INVOKABLE void togglePause();
+    Q_INVOKABLE void seekRelative(double seconds);
+    Q_INVOKABLE void seekAbsolute(double seconds);
+    Q_INVOKABLE void addSubtitle(const QString &url, const QString &title, const QString &lang);
+    Q_INVOKABLE void setTrack(const QString &type, const QVariant &id); // type: aid|sid|vid
+    Q_INVOKABLE void command(const QStringList &args);
+    Q_INVOKABLE void setProp(const QString &name, const QVariant &value);
+    Q_INVOKABLE QVariant getProp(const QString &name) const;
+
+    std::shared_ptr<mpv_handle> handle() const { return m_mpv; }
+
+signals:
+    void positionChanged();
+    void durationChanged();
+    void pausedChanged();
+    void bufferingChanged();
+    void idleChanged();
+    void tracksChanged();
+    void hwdecCurrentChanged();
+    void fileLoaded();
+    void endOfFile();
+    void playbackError(const QString &message);
+
+private slots:
+    void processEvents();
+
+private:
+    std::shared_ptr<mpv_handle> m_mpv;
+    double m_position = 0;
+    double m_duration = 0;
+    bool m_paused = false;
+    bool m_buffering = false;
+    bool m_pausedForCache = false;
+    int m_bufferingPercent = 0;
+    bool m_idle = true;
+    QVariantList m_tracks;
+    QString m_hwdecCurrent;
+};

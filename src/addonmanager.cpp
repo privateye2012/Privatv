@@ -1,0 +1,494 @@
+#include "addonmanager.h"
+#include "paths.h"
+#include "settings.h"
+#include "tmdb.h"
+
+#include <QFile>
+#include <QJSEngine>
+#include <QJsonDocument>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QUrl>
+#include <memory>
+
+namespace {
+
+const char *kCinemeta = "https://v3-cinemeta.strem.io/manifest.json";
+const char *kOpenSubtitles = "https://opensubtitles-v3.strem.io/manifest.json";
+
+// Used until the real manifest has been downloaded, so the home screen has
+// rows to show on the very first start.
+const char *kCinemetaFallback = R"({
+  "id": "com.linvo.cinemeta", "version": "3.0.0", "name": "Cinemeta",
+  "description": "The official add-on for movie and series catalogs",
+  "resources": ["catalog", "meta"], "types": ["movie", "series"], "idPrefixes": ["tt"],
+  "catalogs": [
+    {"type": "movie", "id": "top", "name": "Popular", "extra": [{"name": "search"}, {"name": "skip"}]},
+    {"type": "series", "id": "top", "name": "Popular", "extra": [{"name": "search"}, {"name": "skip"}]},
+    {"type": "movie", "id": "imdbRating", "name": "Featured", "extra": [{"name": "skip"}]},
+    {"type": "series", "id": "imdbRating", "name": "Featured", "extra": [{"name": "skip"}]}
+  ]
+})";
+
+const char *kOpenSubtitlesFallback = R"({
+  "id": "org.stremio.opensubtitlesv3", "version": "1.0.0", "name": "OpenSubtitles v3",
+  "description": "Subtitles from OpenSubtitles",
+  "resources": ["subtitles"], "types": ["movie", "series"], "idPrefixes": ["tt"], "catalogs": []
+})";
+
+QStringList toStringList(const QJsonValue &v)
+{
+    QStringList out;
+    for (const QJsonValue &x : v.toArray())
+        out << x.toString();
+    return out;
+}
+
+} // namespace
+
+AddonManager::AddonManager(Settings *settings, Tmdb *tmdb, QNetworkAccessManager *nam, QObject *parent)
+    : QObject(parent), m_settings(settings), m_tmdb(tmdb), m_nam(nam)
+{
+    load();
+}
+
+QString AddonManager::normalizeUrl(QString url)
+{
+    url = url.trimmed();
+    if (url.startsWith(QLatin1String("stremio://")))
+        url = QStringLiteral("https://") + url.mid(10);
+    if (!url.startsWith(QLatin1String("http")))
+        url.prepend(QStringLiteral("https://"));
+    if (!url.endsWith(QLatin1String("manifest.json"))) {
+        if (!url.endsWith(QLatin1Char('/')))
+            url += QLatin1Char('/');
+        url += QStringLiteral("manifest.json");
+    }
+    return url;
+}
+
+QString AddonManager::baseOf(const QString &transportUrl)
+{
+    QString b = transportUrl;
+    if (b.endsWith(QLatin1String("/manifest.json")))
+        b.chop(int(strlen("/manifest.json")));
+    return b;
+}
+
+bool AddonManager::supports(const QJsonObject &m, const QString &resource, const QString &type,
+                            const QString &id)
+{
+    for (const QJsonValue &r : m["resources"].toArray()) {
+        QString name;
+        QStringList types, prefixes;
+        if (r.isString()) {
+            name = r.toString();
+            types = toStringList(m["types"]);
+            prefixes = toStringList(m["idPrefixes"]);
+        } else {
+            const QJsonObject o = r.toObject();
+            name = o["name"].toString();
+            types = toStringList(o.contains("types") ? o["types"] : m["types"]);
+            prefixes = toStringList(o.contains("idPrefixes") ? o["idPrefixes"] : m["idPrefixes"]);
+        }
+        if (name != resource)
+            continue;
+        if (!type.isEmpty() && !types.isEmpty() && !types.contains(type))
+            continue;
+        if (!id.isEmpty() && !prefixes.isEmpty()) {
+            bool ok = false;
+            for (const QString &p : prefixes)
+                ok = ok || id.startsWith(p);
+            if (!ok)
+                continue;
+        }
+        return true;
+    }
+    return false;
+}
+
+QString AddonManager::resourceUrl(const Addon &a, const QString &resource, const QString &type,
+                                  const QString &id, const QString &extra) const
+{
+    QString u = baseOf(a.transportUrl) + QLatin1Char('/') + resource + QLatin1Char('/') + type + QLatin1Char('/')
+                + QString::fromUtf8(QUrl::toPercentEncoding(id, ":"));
+    if (!extra.isEmpty())
+        u += QLatin1Char('/') + extra;
+    return u + QStringLiteral(".json");
+}
+
+void AddonManager::getJson(const QString &url, std::function<void(QJsonObject, QString)> done)
+{
+    QNetworkRequest req{QUrl(url)};
+    req.setTransferTimeout(20000);
+    req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferNetwork);
+    QNetworkReply *reply = m_nam->get(req);
+    connect(reply, &QNetworkReply::finished, this, [reply, done] {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            done({}, reply->errorString());
+            return;
+        }
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll(), &err);
+        if (!doc.isObject())
+            done({}, err.errorString());
+        else
+            done(doc.object(), QString());
+    });
+}
+
+void AddonManager::call(QJSValue cb, const QVariantList &args)
+{
+    if (!cb.isCallable() || !m_engine)
+        return;
+    QJSValueList jsArgs;
+    for (const QVariant &a : args)
+        jsArgs << m_engine->toScriptValue(a);
+    QJSValue r = cb.call(jsArgs);
+    if (r.isError())
+        qWarning("PrivaTV: QML callback error: %s", qPrintable(r.toString()));
+}
+
+// ---------------------------------------------------------------- storage
+
+void AddonManager::load()
+{
+    QFile f(Paths::profileDir() + QStringLiteral("/addons.json"));
+    if (f.open(QIODevice::ReadOnly)) {
+        for (const QJsonValue &v : QJsonDocument::fromJson(f.readAll()).array()) {
+            const QJsonObject o = v.toObject();
+            m_addons.append({o["transportUrl"].toString(), o["manifest"].toObject()});
+        }
+    }
+    if (m_addons.isEmpty()) {
+        m_addons.append({kCinemeta, QJsonDocument::fromJson(kCinemetaFallback).object()});
+        m_addons.append({kOpenSubtitles, QJsonDocument::fromJson(kOpenSubtitlesFallback).object()});
+        save();
+    }
+}
+
+void AddonManager::save() const
+{
+    QJsonArray arr;
+    for (const Addon &a : m_addons)
+        arr.append(QJsonObject{{"transportUrl", a.transportUrl}, {"manifest", a.manifest}});
+    QFile f(Paths::profileDir() + QStringLiteral("/addons.json"));
+    if (f.open(QIODevice::WriteOnly))
+        f.write(QJsonDocument(arr).toJson());
+}
+
+QVariantList AddonManager::addons() const
+{
+    QVariantList out;
+    for (const Addon &a : m_addons) {
+        const QJsonObject &m = a.manifest;
+        out.append(QVariantMap{
+            {"transportUrl", a.transportUrl},
+            {"id", m["id"].toString()},
+            {"name", m["name"].toString()},
+            {"description", m["description"].toString()},
+            {"version", m["version"].toString()},
+            {"logo", m["logo"].toString()},
+            {"types", toStringList(m["types"])},
+            {"protected", a.transportUrl == QLatin1String(kCinemeta)},
+        });
+    }
+    return out;
+}
+
+void AddonManager::install(const QString &url, const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    install(url, [this, cb](bool ok, QString message) { call(cb, {ok, message}); });
+}
+
+void AddonManager::install(const QString &url, std::function<void(bool, QString)> done)
+{
+    const QString transportUrl = normalizeUrl(url);
+    getJson(transportUrl, [this, transportUrl, done](QJsonObject m, QString err) {
+        if (!err.isEmpty() || m["id"].toString().isEmpty() || !m.contains("resources")) {
+            done(false, err.isEmpty() ? QStringLiteral("manifest") : err);
+            return;
+        }
+        bool replaced = false;
+        for (Addon &a : m_addons) {
+            if (a.transportUrl == transportUrl || a.manifest["id"] == m["id"]) {
+                a = {transportUrl, m};
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced)
+            m_addons.append({transportUrl, m});
+        save();
+        emit addonsChanged();
+        done(true, m["name"].toString());
+    });
+}
+
+void AddonManager::remove(const QString &transportUrl)
+{
+    for (int i = 0; i < m_addons.size(); ++i) {
+        if (m_addons[i].transportUrl == transportUrl && transportUrl != QLatin1String(kCinemeta)) {
+            m_addons.removeAt(i);
+            save();
+            emit addonsChanged();
+            return;
+        }
+    }
+}
+
+void AddonManager::move(const QString &transportUrl, int delta)
+{
+    for (int i = 0; i < m_addons.size(); ++i) {
+        if (m_addons[i].transportUrl != transportUrl)
+            continue;
+        const int j = qBound(0, i + delta, int(m_addons.size()) - 1);
+        if (i != j) {
+            m_addons.move(i, j);
+            save();
+            emit addonsChanged();
+        }
+        return;
+    }
+}
+
+void AddonManager::refreshManifests()
+{
+    for (const Addon &a : m_addons) {
+        const QString url = a.transportUrl;
+        getJson(url, [this, url](QJsonObject m, QString err) {
+            if (!err.isEmpty() || m["id"].toString().isEmpty())
+                return;
+            for (Addon &x : m_addons) {
+                if (x.transportUrl == url && x.manifest != m) {
+                    x.manifest = m;
+                    save();
+                    emit addonsChanged();
+                }
+            }
+        });
+    }
+}
+
+// ---------------------------------------------------------------- catalogs
+
+QVariantList AddonManager::boardCatalogs(const QString &type) const
+{
+    QVariantList out;
+    for (const Addon &a : m_addons) {
+        for (const QJsonValue &cv : a.manifest["catalogs"].toArray()) {
+            const QJsonObject c = cv.toObject();
+            if (!type.isEmpty() && c["type"].toString() != type)
+                continue;
+            bool required = false;
+            for (const QJsonValue &e : c["extra"].toArray())
+                required = required || e.toObject()["isRequired"].toBool();
+            for (const QJsonValue &e : c["extraRequired"].toArray())
+                required = required || !e.toString().isEmpty();
+            if (required)
+                continue;
+            out.append(QVariantMap{
+                {"addon", a.transportUrl},
+                {"addonName", a.manifest["name"].toString()},
+                {"type", c["type"].toString()},
+                {"id", c["id"].toString()},
+                {"name", c["name"].toString()},
+            });
+        }
+    }
+    return out;
+}
+
+void AddonManager::loadCatalog(const QString &transportUrl, const QString &type, const QString &id, int skip,
+                               const QJSValue &callback)
+{
+    for (const Addon &a : m_addons) {
+        if (a.transportUrl != transportUrl)
+            continue;
+        const QString extra = skip > 0 ? QStringLiteral("skip=%1").arg(skip) : QString();
+        QJSValue cb = callback;
+        getJson(resourceUrl(a, "catalog", type, id, extra), [this, cb, type](QJsonObject o, QString) {
+            QJsonArray metas = o["metas"].toArray();
+            for (int i = 0; i < metas.size(); ++i) {
+                QJsonObject m = metas[i].toObject();
+                if (m["type"].toString().isEmpty())
+                    m["type"] = type;
+                metas[i] = m;
+            }
+            m_tmdb->enrichList(metas, [this, cb](QJsonArray items) { call(cb, {QVariant(items.toVariantList())}); });
+        });
+        return;
+    }
+    call(callback, {QVariant(QVariantList())});
+}
+
+void AddonManager::search(const QString &query, const QJSValue &onGroup)
+{
+    const QString q = query.trimmed();
+    if (q.isEmpty())
+        return;
+    for (const Addon &a : m_addons) {
+        for (const QJsonValue &cv : a.manifest["catalogs"].toArray()) {
+            const QJsonObject c = cv.toObject();
+            bool searchable = false;
+            for (const QJsonValue &e : c["extra"].toArray())
+                searchable = searchable || e.toObject()["name"].toString() == QLatin1String("search");
+            for (const QJsonValue &e : c["extraSupported"].toArray())
+                searchable = searchable || e.toString() == QLatin1String("search");
+            if (!searchable)
+                continue;
+            const QString type = c["type"].toString();
+            const QString name = c["name"].toString();
+            const QString addonName = a.manifest["name"].toString();
+            const QString extra = QStringLiteral("search=") + QString::fromUtf8(QUrl::toPercentEncoding(q));
+            QJSValue cb = onGroup;
+            getJson(resourceUrl(a, "catalog", type, c["id"].toString(), extra),
+                    [this, cb, type, name, addonName](QJsonObject o, QString) {
+                        QJsonArray metas = o["metas"].toArray();
+                        if (metas.isEmpty())
+                            return;
+                        for (int i = 0; i < metas.size(); ++i) {
+                            QJsonObject m = metas[i].toObject();
+                            if (m["type"].toString().isEmpty())
+                                m["type"] = type;
+                            metas[i] = m;
+                        }
+                        m_tmdb->enrichList(metas, [=](QJsonArray items) {
+                            call(cb, {QVariantMap{{"type", type}, {"name", name}, {"addonName", addonName},
+                                                  {"items", items.toVariantList()}}});
+                        });
+                    });
+        }
+    }
+}
+
+// ---------------------------------------------------------------- meta
+
+void AddonManager::loadMeta(const QString &type, const QString &id, const QJSValue &callback)
+{
+    // Ask each add-on that handles this id in order; the first answer wins.
+    auto candidates = std::make_shared<QList<Addon>>();
+    for (const Addon &a : m_addons)
+        if (supports(a.manifest, "meta", type, id))
+            candidates->append(a);
+
+    auto tryNext = std::make_shared<std::function<void(int)>>();
+    QJSValue cb = callback;
+    *tryNext = [this, candidates, tryNext, cb, type, id](int i) {
+        if (i >= candidates->size()) {
+            call(cb, {QVariant()});
+            *tryNext = nullptr; // break the reference cycle
+            return;
+        }
+        getJson(resourceUrl(candidates->at(i), "meta", type, id), [=](QJsonObject o, QString) {
+            const QJsonObject meta = o["meta"].toObject();
+            if (meta.isEmpty()) {
+                (*tryNext)(i + 1);
+                return;
+            }
+            m_tmdb->enrichOne(meta, [=](QJsonObject m) {
+                call(cb, {m.toVariantMap()});
+                *tryNext = nullptr;
+            });
+        });
+    };
+    (*tryNext)(0);
+}
+
+// ---------------------------------------------------------------- streams
+
+QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonName) const
+{
+    QString url, kind;
+    if (s.contains("url")) {
+        url = s["url"].toString();
+        kind = QStringLiteral("url");
+    } else if (s.contains("infoHash")) {
+        QString server = m_settings->value("streamingServer").toString().trimmed();
+        while (server.endsWith(QLatin1Char('/')))
+            server.chop(1);
+        if (server.isEmpty())
+            return {};
+        const int idx = s.contains("fileIdx") ? s["fileIdx"].toInt() : 0;
+        url = server + QLatin1Char('/') + s["infoHash"].toString().toLower() + QLatin1Char('/') + QString::number(idx);
+        kind = QStringLiteral("torrent");
+    } else if (s.contains("ytId")) {
+        url = QStringLiteral("https://www.youtube.com/watch?v=") + s["ytId"].toString();
+        kind = QStringLiteral("youtube");
+    } else {
+        return {}; // externalUrl and others cannot be played here
+    }
+
+    QStringList headers;
+    const QJsonObject req = s["behaviorHints"].toObject()["proxyHeaders"].toObject()["request"].toObject();
+    for (auto it = req.begin(); it != req.end(); ++it)
+        headers << it.key() + QStringLiteral(": ") + it.value().toString();
+
+    QString title = s["title"].toString();
+    if (title.isEmpty())
+        title = s["description"].toString();
+    return {
+        {"addonName", addonName},
+        {"name", s["name"].toString().isEmpty() ? addonName : s["name"].toString()},
+        {"title", title},
+        {"url", url},
+        {"kind", kind},
+        {"headers", QJsonArray::fromStringList(headers)},
+    };
+}
+
+void AddonManager::loadStreams(const QString &type, const QString &videoId, const QJSValue &onGroup,
+                               const QJSValue &onDone)
+{
+    auto pending = std::make_shared<int>(0);
+    QJSValue groupCb = onGroup, doneCb = onDone;
+    for (const Addon &a : m_addons) {
+        if (!supports(a.manifest, "stream", type, videoId))
+            continue;
+        ++*pending;
+        const QString addonName = a.manifest["name"].toString();
+        getJson(resourceUrl(a, "stream", type, videoId), [=](QJsonObject o, QString) {
+            QVariantList streams;
+            for (const QJsonValue &v : o["streams"].toArray()) {
+                const QJsonObject s = toStream(v.toObject(), addonName);
+                if (!s.isEmpty())
+                    streams.append(s.toVariantMap());
+            }
+            if (!streams.isEmpty())
+                call(groupCb, {QVariantMap{{"addonName", addonName}, {"streams", streams}}});
+            if (--*pending == 0)
+                call(doneCb, {});
+        });
+    }
+    if (*pending == 0)
+        call(doneCb, {});
+}
+
+void AddonManager::loadSubtitles(const QString &type, const QString &videoId, const QJSValue &callback)
+{
+    struct State {
+        int pending = 0;
+        QVariantList subs;
+    };
+    auto st = std::make_shared<State>();
+    QJSValue cb = callback;
+    for (const Addon &a : m_addons) {
+        if (!supports(a.manifest, "subtitles", type, videoId))
+            continue;
+        ++st->pending;
+        getJson(resourceUrl(a, "subtitles", type, videoId), [=](QJsonObject o, QString) {
+            for (const QJsonValue &v : o["subtitles"].toArray()) {
+                const QJsonObject s = v.toObject();
+                if (!s["url"].toString().isEmpty())
+                    st->subs.append(QVariantMap{{"url", s["url"].toString()}, {"lang", s["lang"].toString()},
+                                                {"id", s["id"].toString()}});
+            }
+            if (--st->pending == 0)
+                call(cb, {QVariant(st->subs)});
+        });
+    }
+    if (st->pending == 0)
+        call(cb, {QVariant(QVariantList())});
+}

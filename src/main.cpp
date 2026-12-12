@@ -1,0 +1,88 @@
+#include <QCommandLineParser>
+#include <QGuiApplication>
+#include <QNetworkAccessManager>
+#include <QNetworkDiskCache>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickWindow>
+#include <clocale>
+
+#include "accounts.h"
+#include "addonmanager.h"
+#include "i18n.h"
+#include "iptv.h"
+#include "library.h"
+#include "mpvobject.h"
+#include "netfactory.h"
+#include "paths.h"
+#include "remoteserver.h"
+#include "settings.h"
+#include "tmdb.h"
+
+int main(int argc, char *argv[])
+{
+    // mpv draws through OpenGL inside the Qt Quick scene.
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+
+    QGuiApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("PrivaTV"));
+    app.setApplicationVersion(QStringLiteral(PRIVATV_VERSION));
+
+    // libmpv needs C number formatting (decimal point, not comma).
+    std::setlocale(LC_NUMERIC, "C");
+
+    QCommandLineParser cli;
+    cli.addHelpOption();
+    cli.addVersionOption();
+    QCommandLineOption windowed(QStringLiteral("windowed"), QStringLiteral("Run in a 1280x720 window (for testing on a PC)."));
+    cli.addOption(windowed);
+    cli.process(app);
+
+    // One network manager for add-ons, TMDB and playlists, with a disk
+    // cache so catalogs open instantly the second time.
+    auto *nam = new QNetworkAccessManager(&app);
+    auto *apiCache = new QNetworkDiskCache(nam);
+    apiCache->setCacheDirectory(Paths::cacheDir() + QStringLiteral("/http"));
+    apiCache->setMaximumCacheSize(50 * 1024 * 1024);
+    nam->setCache(apiCache);
+
+    auto *settings = new Settings(&app);
+    auto *i18n = new I18n(&app);
+    i18n->setLanguage(settings->value("language").toString());
+    QObject::connect(settings, &Settings::valueChanged, i18n, [i18n](const QString &key, const QVariant &v) {
+        if (key == QLatin1String("language"))
+            i18n->setLanguage(v.toString());
+    });
+
+    auto *tmdb = new Tmdb(settings, nam, &app);
+    auto *addons = new AddonManager(settings, tmdb, nam, &app);
+    auto *iptv = new Iptv(settings, nam, &app);
+    auto *library = new Library(&app);
+    auto *accounts = new Accounts(&app);
+    auto *remote = new RemoteServer(settings, addons, iptv, &app);
+
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Settings", settings);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "I18n", i18n);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Addons", addons);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Iptv", iptv);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Library", library);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Accounts", accounts);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Remote", remote);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Tmdb", tmdb);
+    qmlRegisterType<MpvObject>("PrivaTV.Core", 1, 0, "MpvObject");
+
+    QQmlApplicationEngine engine;
+    engine.setNetworkAccessManagerFactory(new CachedNamFactory);
+    addons->setEngine(&engine);
+    tmdb->setEngine(&engine);
+    engine.rootContext()->setContextProperty(QStringLiteral("startWindowed"), cli.isSet(windowed));
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
+                     [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    engine.addImportPath(QStringLiteral("qrc:/"));
+    engine.load(QUrl(QStringLiteral("qrc:/PrivaTV/qml/Main.qml")));
+
+    addons->refreshManifests();
+    iptv->reload();
+
+    return app.exec();
+}

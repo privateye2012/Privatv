@@ -1,0 +1,367 @@
+#include "mpvobject.h"
+
+#include <QOpenGLContext>
+#include <QOpenGLFramebufferObject>
+#include <QPointer>
+#include <QQuickWindow>
+#include <mpv/client.h>
+#include <mpv/render_gl.h>
+
+namespace {
+
+enum ObservedProp : uint64_t {
+    PropTimePos = 1,
+    PropDuration,
+    PropPause,
+    PropPausedForCache,
+    PropCacheState,
+    PropIdle,
+    PropTrackList,
+    PropHwdec,
+};
+
+QVariant nodeToVariant(const mpv_node *n)
+{
+    switch (n->format) {
+    case MPV_FORMAT_STRING:
+        return QString::fromUtf8(n->u.string);
+    case MPV_FORMAT_FLAG:
+        return n->u.flag != 0;
+    case MPV_FORMAT_INT64:
+        return QVariant::fromValue<qlonglong>(n->u.int64);
+    case MPV_FORMAT_DOUBLE:
+        return n->u.double_;
+    case MPV_FORMAT_NODE_ARRAY: {
+        QVariantList list;
+        for (int i = 0; i < n->u.list->num; ++i)
+            list.append(nodeToVariant(&n->u.list->values[i]));
+        return list;
+    }
+    case MPV_FORMAT_NODE_MAP: {
+        QVariantMap map;
+        for (int i = 0; i < n->u.list->num; ++i)
+            map.insert(QString::fromUtf8(n->u.list->keys[i]), nodeToVariant(&n->u.list->values[i]));
+        return map;
+    }
+    default:
+        return {};
+    }
+}
+
+void *getProcAddress(void *, const char *name)
+{
+    QOpenGLContext *ctx = QOpenGLContext::currentContext();
+    return ctx ? reinterpret_cast<void *>(ctx->getProcAddress(QByteArray(name))) : nullptr;
+}
+
+class MpvRenderer : public QQuickFramebufferObject::Renderer
+{
+public:
+    explicit MpvRenderer(MpvObject *item) : m_item(item), m_mpv(item->handle()) {}
+
+    ~MpvRenderer() override
+    {
+        // The render context must go before the mpv core; m_mpv keeps the
+        // core alive until this point even if the item is already gone.
+        if (m_ctx)
+            mpv_render_context_free(m_ctx);
+    }
+
+    QOpenGLFramebufferObject *createFramebufferObject(const QSize &size) override
+    {
+        if (!m_ctx) {
+            mpv_opengl_init_params gl{getProcAddress, nullptr};
+            mpv_render_param params[] = {
+                {MPV_RENDER_PARAM_API_TYPE, const_cast<char *>(MPV_RENDER_API_TYPE_OPENGL)},
+                {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &gl},
+                {MPV_RENDER_PARAM_INVALID, nullptr},
+            };
+            if (mpv_render_context_create(&m_ctx, m_mpv.get(), params) < 0) {
+                qWarning("PrivaTV: could not create the mpv render context");
+                m_ctx = nullptr;
+            } else {
+                mpv_render_context_set_update_callback(m_ctx, &MpvRenderer::onUpdate, this);
+            }
+        }
+        return QQuickFramebufferObject::Renderer::createFramebufferObject(size);
+    }
+
+    void render() override
+    {
+        if (!m_ctx)
+            return;
+        QQuickWindow *win = m_item ? m_item->window() : nullptr;
+        if (win)
+            win->beginExternalCommands();
+        QOpenGLFramebufferObject *fbo = framebufferObject();
+        mpv_opengl_fbo mpfbo{static_cast<int>(fbo->handle()), fbo->width(), fbo->height(), 0};
+        int flipY = 0;
+        mpv_render_param params[] = {
+            {MPV_RENDER_PARAM_OPENGL_FBO, &mpfbo},
+            {MPV_RENDER_PARAM_FLIP_Y, &flipY},
+            {MPV_RENDER_PARAM_INVALID, nullptr},
+        };
+        mpv_render_context_render(m_ctx, params);
+        if (win)
+            win->endExternalCommands();
+    }
+
+private:
+    static void onUpdate(void *ctx)
+    {
+        auto *self = static_cast<MpvRenderer *>(ctx);
+        QMetaObject::invokeMethod(self->m_item.data(), "update", Qt::QueuedConnection);
+    }
+
+    QPointer<MpvObject> m_item;
+    std::shared_ptr<mpv_handle> m_mpv;
+    mpv_render_context *m_ctx = nullptr;
+};
+
+} // namespace
+
+MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
+{
+    mpv_handle *h = mpv_create();
+    if (!h)
+        qFatal("PrivaTV: mpv_create failed");
+    m_mpv.reset(h, [](mpv_handle *p) { mpv_terminate_destroy(p); });
+
+    mpv_set_option_string(h, "vo", "libmpv");
+    // PRIVATV_MPV_DEBUG=1 prints mpv's own log, to diagnose playback.
+    const bool debug = qEnvironmentVariableIsSet("PRIVATV_MPV_DEBUG");
+    mpv_set_option_string(h, "terminal", debug ? "yes" : "no");
+    mpv_set_option_string(h, "msg-level", debug ? "all=v" : "all=warn");
+    mpv_set_option_string(h, "osc", "no");
+    mpv_set_option_string(h, "input-default-bindings", "no");
+    mpv_set_option_string(h, "input-vo-keyboard", "no");
+    mpv_set_option_string(h, "keep-open", "no");
+    mpv_set_option_string(h, "network-timeout", "20");
+    // Keep RAM use low on a 2 GB box.
+    mpv_set_option_string(h, "demuxer-max-bytes", "64MiB");
+    mpv_set_option_string(h, "demuxer-max-back-bytes", "16MiB");
+    mpv_set_option_string(h, "cache", "yes");
+
+    if (mpv_initialize(h) < 0)
+        qFatal("PrivaTV: mpv_initialize failed");
+
+    mpv_observe_property(h, PropTimePos, "time-pos", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(h, PropDuration, "duration", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(h, PropPause, "pause", MPV_FORMAT_FLAG);
+    mpv_observe_property(h, PropPausedForCache, "paused-for-cache", MPV_FORMAT_FLAG);
+    mpv_observe_property(h, PropCacheState, "cache-buffering-state", MPV_FORMAT_INT64);
+    mpv_observe_property(h, PropIdle, "idle-active", MPV_FORMAT_FLAG);
+    mpv_observe_property(h, PropTrackList, "track-list", MPV_FORMAT_NODE);
+    mpv_observe_property(h, PropHwdec, "hwdec-current", MPV_FORMAT_STRING);
+
+    mpv_set_wakeup_callback(h, [](void *ctx) {
+        QMetaObject::invokeMethod(static_cast<MpvObject *>(ctx), "processEvents", Qt::QueuedConnection);
+    }, this);
+
+}
+
+MpvObject::~MpvObject()
+{
+    // Stop callbacks into this object; the core itself is released when the
+    // renderer lets go of its reference.
+    mpv_set_wakeup_callback(m_mpv.get(), nullptr, nullptr);
+    command({"stop"});
+}
+
+QQuickFramebufferObject::Renderer *MpvObject::createRenderer() const
+{
+    return new MpvRenderer(const_cast<MpvObject *>(this));
+}
+
+void MpvObject::processEvents()
+{
+    while (true) {
+        mpv_event *ev = mpv_wait_event(m_mpv.get(), 0);
+        if (ev->event_id == MPV_EVENT_NONE)
+            break;
+        switch (ev->event_id) {
+        case MPV_EVENT_PROPERTY_CHANGE: {
+            auto *p = static_cast<mpv_event_property *>(ev->data);
+            const bool has = p->format != MPV_FORMAT_NONE && p->data;
+            switch (ev->reply_userdata) {
+            case PropTimePos:
+                m_position = has ? *static_cast<double *>(p->data) : 0;
+                emit positionChanged();
+                break;
+            case PropDuration:
+                m_duration = has ? *static_cast<double *>(p->data) : 0;
+                emit durationChanged();
+                break;
+            case PropPause:
+                m_paused = has && *static_cast<int *>(p->data);
+                emit pausedChanged();
+                break;
+            case PropPausedForCache:
+                m_pausedForCache = has && *static_cast<int *>(p->data);
+                m_buffering = m_pausedForCache;
+                emit bufferingChanged();
+                break;
+            case PropCacheState:
+                m_bufferingPercent = has ? int(*static_cast<int64_t *>(p->data)) : 0;
+                emit bufferingChanged();
+                break;
+            case PropIdle:
+                m_idle = has && *static_cast<int *>(p->data);
+                emit idleChanged();
+                break;
+            case PropTrackList:
+                m_tracks = has ? nodeToVariant(static_cast<mpv_node *>(p->data)).toList() : QVariantList();
+                emit tracksChanged();
+                break;
+            case PropHwdec:
+                m_hwdecCurrent = has ? QString::fromUtf8(*static_cast<char **>(p->data)) : QString();
+                emit hwdecCurrentChanged();
+                break;
+            }
+            break;
+        }
+        case MPV_EVENT_FILE_LOADED:
+            emit fileLoaded();
+            break;
+        case MPV_EVENT_END_FILE: {
+            auto *e = static_cast<mpv_event_end_file *>(ev->data);
+            if (e->reason == MPV_END_FILE_REASON_EOF)
+                emit endOfFile();
+            else if (e->reason == MPV_END_FILE_REASON_ERROR)
+                emit playbackError(QString::fromUtf8(mpv_error_string(e->error)));
+            break;
+        }
+        default:
+            break;
+        }
+    }
+}
+
+void MpvObject::applySettings(const QVariantMap &s)
+{
+    auto set = [this](const char *name, const QString &v) {
+        mpv_set_property_string(m_mpv.get(), name, v.toUtf8().constData());
+    };
+    set("hwdec", s.value("hwdec", "auto-safe").toString());
+    set("alang", s.value("audioLang").toString());
+    set("slang", s.value("subLang").toString());
+    set("sid", s.value("autoSubs", true).toBool() ? "auto" : "no");
+    set("sub-scale", QString::number(s.value("subScale", 1.0).toDouble()));
+    set("sub-color", s.value("subColor", "#FFFFFF").toString());
+    const QString secs = QString::number(s.value("cacheSecs", 30).toInt());
+    set("cache-secs", secs);
+    set("demuxer-readahead-secs", secs);
+    set("audio-device", s.value("audioDevice", "auto").toString());
+
+    if (s.value("lowPower", true).toBool()) {
+        // Settings that make the biggest difference on a weak CPU/GPU.
+        set("scale", "bilinear");
+        set("dscale", "bilinear");
+        set("cscale", "bilinear");
+        set("dither-depth", "no");
+        set("correct-downscaling", "no");
+        set("linear-downscaling", "no");
+        set("sigmoid-upscaling", "no");
+        set("deband", "no");
+        set("hdr-compute-peak", "no");
+        set("vd-lavc-fast", "yes");
+        set("vd-lavc-skiploopfilter", "all");
+        set("framedrop", "decoder+vo");
+    } else {
+        set("scale", "spline36");
+        set("dscale", "mitchell");
+        set("cscale", "spline36");
+        set("dither-depth", "auto");
+        set("correct-downscaling", "yes");
+        set("linear-downscaling", "yes");
+        set("vd-lavc-fast", "no");
+        set("vd-lavc-skiploopfilter", "default");
+        set("framedrop", "vo");
+    }
+}
+
+void MpvObject::play(const QString &url, double startSeconds)
+{
+    mpv_set_property_string(m_mpv.get(), "start",
+                            startSeconds > 1 ? QByteArray::number(startSeconds, 'f', 1).constData() : "none");
+    command({"loadfile", url, "replace"});
+    mpv_set_property_string(m_mpv.get(), "pause", "no");
+}
+
+void MpvObject::stop()
+{
+    command({"stop"});
+}
+
+void MpvObject::togglePause()
+{
+    command({"cycle", "pause"});
+}
+
+void MpvObject::seekRelative(double seconds)
+{
+    command({"seek", QString::number(seconds), "relative"});
+}
+
+void MpvObject::seekAbsolute(double seconds)
+{
+    command({"seek", QString::number(seconds), "absolute"});
+}
+
+void MpvObject::addSubtitle(const QString &url, const QString &title, const QString &lang)
+{
+    command({"sub-add", url, "auto", title, lang});
+}
+
+void MpvObject::setTrack(const QString &type, const QVariant &id)
+{
+    setProp(type, id.toString());
+}
+
+void MpvObject::command(const QStringList &args)
+{
+    QList<QByteArray> bytes;
+    bytes.reserve(args.size());
+    for (const QString &a : args)
+        bytes.append(a.toUtf8());
+    std::vector<const char *> argv;
+    for (const QByteArray &b : bytes)
+        argv.push_back(b.constData());
+    argv.push_back(nullptr);
+    mpv_command_async(m_mpv.get(), 0, argv.data());
+}
+
+void MpvObject::setProp(const QString &name, const QVariant &value)
+{
+    const QByteArray n = name.toUtf8();
+    switch (value.metaType().id()) {
+    case QMetaType::Bool: {
+        int flag = value.toBool();
+        mpv_set_property(m_mpv.get(), n.constData(), MPV_FORMAT_FLAG, &flag);
+        break;
+    }
+    case QMetaType::Int:
+    case QMetaType::LongLong: {
+        int64_t v = value.toLongLong();
+        mpv_set_property(m_mpv.get(), n.constData(), MPV_FORMAT_INT64, &v);
+        break;
+    }
+    case QMetaType::Double: {
+        double v = value.toDouble();
+        mpv_set_property(m_mpv.get(), n.constData(), MPV_FORMAT_DOUBLE, &v);
+        break;
+    }
+    default:
+        mpv_set_property_string(m_mpv.get(), n.constData(), value.toString().toUtf8().constData());
+    }
+}
+
+QVariant MpvObject::getProp(const QString &name) const
+{
+    mpv_node node;
+    if (mpv_get_property(m_mpv.get(), name.toUtf8().constData(), MPV_FORMAT_NODE, &node) < 0)
+        return {};
+    QVariant v = nodeToVariant(&node);
+    mpv_free_node_contents(&node);
+    return v;
+}
