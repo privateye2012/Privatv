@@ -13,6 +13,8 @@
 #include <QXmlStreamReader>
 #include <zlib.h>
 
+static void tidyChannel(Iptv::Channel &c);
+
 Iptv::Iptv(Settings *settings, QNetworkAccessManager *nam, QObject *parent)
     : QObject(parent), m_settings(settings), m_nam(nam)
 {
@@ -91,6 +93,10 @@ QVector<Iptv::Channel> Iptv::parseM3u(const QByteArray &data, QString *epgUrl)
                     cur.group = v;
                 else if (k == QLatin1String("tvg-name") && cur.name.isEmpty())
                     cur.name = v;
+                else if (k == QLatin1String("http-user-agent"))
+                    cur.headers << QStringLiteral("User-Agent: ") + v;
+                else if (k == QLatin1String("http-referrer"))
+                    cur.headers << QStringLiteral("Referer: ") + v;
             }
         } else if (line.startsWith(QLatin1String("#EXTGRP:"))) {
             extGroup = line.mid(8).trimmed();
@@ -108,6 +114,7 @@ QVector<Iptv::Channel> Iptv::parseM3u(const QByteArray &data, QString *epgUrl)
                 cur.group = extGroup;
             if (cur.name.isEmpty())
                 cur.name = QUrl(line).fileName();
+            tidyChannel(cur);
             out.append(cur);
             cur = Channel();
             haveInfo = false;
@@ -115,6 +122,68 @@ QVector<Iptv::Channel> Iptv::parseM3u(const QByteArray &data, QString *epgUrl)
         }
     }
     return out;
+}
+
+// "RTP 1" and "rtp1" are the same channel for the guide.
+static QString normName(const QString &name)
+{
+    QString out;
+    for (const QChar c : name.toLower())
+        if (c.isLetterOrNumber())
+            out += c;
+    return out;
+}
+
+// Tidy what public lists put in names and groups: "RTP 1 (720p) [Not 24/7]"
+// becomes "RTP 1", "News;General" becomes "Notícias".
+static void tidyChannel(Iptv::Channel &c)
+{
+    static const QRegularExpression tags(QStringLiteral("\\s*(\\(\\d{3,4}[pi]\\)|\\(portugal\\)|\\[[^\\]]*\\])"),
+                                          QRegularExpression::CaseInsensitiveOption);
+    c.name = c.name.replace(tags, QString()).trimmed();
+    c.tvgId = c.tvgId.section(QLatin1Char('@'), 0, 0); // "RTP1.pt@SD" -> "RTP1.pt"
+    QString g = c.group.section(QLatin1Char(';'), 0, 0).trimmed();
+    static const QHash<QString, QString> pt = {
+        {"General", "Generalistas"}, {"News", "Notícias"}, {"Sports", "Desporto"},
+        {"Movies", "Filmes"}, {"Series", "Séries"}, {"Kids", "Infantil"},
+        {"Animation", "Infantil"}, {"Entertainment", "Entretenimento"}, {"Music", "Música"},
+        {"Lifestyle", "Estilo de vida"}, {"Comedy", "Comédia"}, {"Documentary", "Documentários"},
+        {"Religious", "Religião"}, {"Legislative", "Parlamento"}, {"Culture", "Cultura"},
+        {"Education", "Educação"}, {"Undefined", "Outros"},
+    };
+    c.group = pt.value(g, g.isEmpty() ? QStringLiteral("Outros") : g);
+    c.headers.removeDuplicates();
+}
+
+// The main Portuguese channels first, in the usual remote-control order.
+static int channelRank(const QString &name)
+{
+    static const QStringList order = {"rtp 1", "rtp 2", "sic", "tvi", "cnn portugal", "sic noticias",
+                                      "sic notícias", "rtp noticias", "rtp notícias", "porto canal",
+                                      "rtp memoria", "rtp memória", "artv", "rtp acores", "rtp açores",
+                                      "rtp madeira"};
+    const int i = order.indexOf(name.toLower());
+    return i < 0 ? 1000 : i;
+}
+
+static int groupRank(const QString &g)
+{
+    static const QStringList order = {"Generalistas", "Notícias", "Desporto", "Filmes", "Séries",
+                                      "Infantil", "Entretenimento", "Documentários", "Música"};
+    const int i = order.indexOf(g);
+    return i < 0 ? 100 : i;
+}
+
+// Pay-TV brands that turn up in public lists: those links are not the
+// channels' own and stop working, so the preset list leaves them out.
+static bool isPayTv(const QString &name)
+{
+    static const QRegularExpression re(
+        QStringLiteral("^(sport ?tv|dazn|eurosport|axn|star (channel|comedy|crime|life|movies)|disney|"
+                       "nickelodeon|cartoon network|sic (mulher|radical)|tvi (ficcao|ficção|reality)|"
+                       "v\\+ tvi|mcm)"),
+        QRegularExpression::CaseInsensitiveOption);
+    return re.match(name).hasMatch();
 }
 
 static qint64 parseXmltvTime(const QString &s)
@@ -154,7 +223,7 @@ QHash<QString, QVector<Iptv::Programme>> Iptv::parseXmltv(const QByteArray &xml,
                 keys << channelId;
             while (r.readNextStartElement()) {
                 if (r.name() == QLatin1String("display-name")) {
-                    const QString n = r.readElementText().trimmed().toLower();
+                    const QString n = normName(r.readElementText());
                     if (wanted.contains(n) && !keys.contains(n))
                         keys << n;
                 } else {
@@ -246,18 +315,26 @@ void Iptv::reload()
     emit loadingChanged();
 
     for (int i = 0; i < urls.size(); ++i) {
-        fetch(urls[i], [this, gen, i, results, epgFromList](QByteArray data, QString err) {
+        const bool preset = urls[i] == QLatin1String(Settings::kPtChannels);
+        fetch(urls[i], [this, gen, i, preset, results, epgFromList](QByteArray data, QString err) {
             if (gen != m_generation)
                 return;
-            if (!err.isEmpty())
+            if (!err.isEmpty()) {
                 m_error = err;
-            else
+            } else {
                 (*results)[i] = parseM3u(maybeGunzip(data), epgFromList.get());
+                if (preset)
+                    (*results)[i].removeIf([](const Channel &c) { return isPayTv(c.name); });
+            }
             if (--m_pending > 0)
                 return;
             // Keep the playlists in the order they were added.
             for (const auto &list : *results)
                 m_channels += list;
+            std::stable_sort(m_channels.begin(), m_channels.end(), [](const Channel &a, const Channel &b) {
+                const int ga = groupRank(a.group), gb = groupRank(b.group);
+                return ga != gb ? ga < gb : channelRank(a.name) < channelRank(b.name);
+            });
             emit channelsChanged();
             emit loadingChanged();
             QString epg = m_settings->value("epgUrl").toString().trimmed();
@@ -273,20 +350,27 @@ void Iptv::loadEpg(const QString &url)
 {
     const int gen = m_generation;
     QSet<QString> wanted;
+    QVector<QPair<QString, QString>> aliases; // tvg-id -> name key
     for (const Channel &c : m_channels) {
-        if (!c.tvgId.isEmpty())
+        if (!c.tvgId.isEmpty()) {
             wanted.insert(c.tvgId);
-        wanted.insert(c.name.toLower());
+            aliases.append({c.tvgId, normName(c.name)});
+        }
+        wanted.insert(normName(c.name));
     }
-    fetch(url, [this, gen, wanted](QByteArray data, QString err) {
+    fetch(url, [this, gen, wanted, aliases](QByteArray data, QString err) {
         if (gen != m_generation || !err.isEmpty())
             return;
         // Parsing a big guide takes a few seconds on the box: do it off the
         // UI thread so the interface stays responsive.
         QPointer<Iptv> self(this);
-        QThread *t = QThread::create([self, gen, wanted, data] {
+        QThread *t = QThread::create([self, gen, wanted, aliases, data] {
             const qint64 now = QDateTime::currentMSecsSinceEpoch();
             auto epg = parseXmltv(maybeGunzip(data), wanted, now - 3 * 3600 * 1000LL, now + 36 * 3600 * 1000LL);
+            // Guides that use other ids still match by channel name.
+            for (const auto &a : aliases)
+                if (!epg.contains(a.first) && epg.contains(a.second))
+                    epg.insert(a.first, epg.value(a.second));
             QMetaObject::invokeMethod(self, [self, gen, epg] {
                 if (!self || gen != self->m_generation)
                     return;
@@ -320,7 +404,7 @@ QVariantMap Iptv::toVariant(const Channel &c) const
 {
     return {
         {"name", c.name}, {"url", c.url}, {"logo", c.logo}, {"group", c.group},
-        {"epgKey", c.tvgId.isEmpty() ? c.name.toLower() : c.tvgId},
+        {"epgKey", c.tvgId.isEmpty() ? normName(c.name) : c.tvgId},
         {"headers", c.headers},
     };
 }
@@ -341,7 +425,7 @@ static QVector<Iptv::Programme> findProgrammes(const QHash<QString, QVector<Iptv
     auto it = epg.constFind(key);
     if (it != epg.constEnd())
         return *it;
-    return epg.value(key.toLower());
+    return epg.value(normName(key));
 }
 
 QVariantMap Iptv::nowNext(const QString &key) const

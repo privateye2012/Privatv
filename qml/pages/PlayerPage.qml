@@ -106,11 +106,17 @@ FocusScope {
             for (var j = 0; j < subs.length && picked.length < 8; ++j)
                 if (subs[j].lang === "eng" && (count.eng || 0) < 2) { picked.push(subs[j]); count.eng = (count.eng || 0) + 1 }
 
-            var hasEmbedded = mpv.tracks.some(function(t) { return t.type === "sub" && t.selected })
+            // Keep a subtitle already in the video only if its language is
+            // as good as the best add-on one (e.g. PT-PT beats PT-BR).
+            function rank(l) { var r = prefs.indexOf(String(l || "")); return r < 0 ? 99 : r }
+            var best = picked.length ? rank(picked[0].lang) : 99
+            var keepEmbedded = mpv.tracks.some(function(t) { return t.type === "sub" && t.selected && rank(t.lang) <= best })
+            var names = { por: "Português (PT)", pt: "Português (PT)", pob: "Português (BR)", pb: "Português (BR)",
+                          eng: "English", spa: "Español", fre: "Français" }
             for (var k = 0; k < picked.length; ++k) {
-                var auto = k === 0 && !hasEmbedded && Settings.values.autoSubs
+                var auto = k === 0 && !keepEmbedded && Settings.values.autoSubs
                 mpv.command(["sub-add", picked[k].url, auto ? "select" : "auto",
-                             "Addon · " + picked[k].lang + " " + (k + 1), picked[k].lang])
+                             (names[picked[k].lang] || picked[k].lang) + " · " + (k + 1), picked[k].lang])
             }
         })
     }

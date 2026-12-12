@@ -19,6 +19,9 @@ public:
     Q_INVOKABLE void set(const QString &key, const QVariant &value);
     Q_INVOKABLE void resetToDefaults();
     static QVariantMap defaults();
+    // Preset TV list: Portuguese channels from iptv-org (public links only).
+    static constexpr const char *kPtChannels = "https://iptv-org.github.io/iptv/countries/pt.m3u";
+    static constexpr const char *kPtGuide = "https://epgshare01.online/epgshare01/epg_ripper_PT1.xml.gz";
 
     // ALSA outputs found on this machine, as [{value, label}].
     Q_INVOKABLE QVariantList audioDevices() const;

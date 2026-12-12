@@ -163,7 +163,7 @@ FocusScope {
                 objectName: "row"; width: col.width
                 label: I18n.s.audioLang
                 options: [
-                    { value: "por,pt,eng,en", label: "Português" },
+                    { value: "por,pt,eng,en", label: "Português (Portugal)" },
                     { value: "eng,en,por,pt", label: "English" },
                     { value: "spa,es,eng,en", label: "Español" },
                     { value: "fre,fra,fr,eng,en", label: "Français" }
@@ -175,7 +175,7 @@ FocusScope {
                 objectName: "row"; width: col.width
                 label: I18n.s.subLang
                 options: [
-                    { value: "por,pt,pob,pb", label: "Português" },
+                    { value: "por,pt,pt-PT,pob,pb", label: "Português (Portugal)" },
                     { value: "pob,pb,por,pt", label: "Português (Brasil)" },
                     { value: "eng,en", label: "English" },
                     { value: "spa,es", label: "Español" },

@@ -1,5 +1,6 @@
 #include <QCommandLineParser>
 #include <QGuiApplication>
+#include <QLocale>
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
 #include <QQmlApplicationEngine>
@@ -49,9 +50,13 @@ int main(int argc, char *argv[])
     auto *settings = new Settings(&app);
     auto *i18n = new I18n(&app);
     i18n->setLanguage(settings->value("language").toString());
+    // Dates and day names (TV guide) in the interface language.
+    QLocale::setDefault(QLocale(settings->value("language").toString()));
     QObject::connect(settings, &Settings::valueChanged, i18n, [i18n](const QString &key, const QVariant &v) {
-        if (key == QLatin1String("language"))
+        if (key == QLatin1String("language")) {
             i18n->setLanguage(v.toString());
+            QLocale::setDefault(QLocale(v.toString()));
+        }
     });
 
     auto *tmdb = new Tmdb(settings, nam, &app);

@@ -22,6 +22,18 @@ Settings::Settings(QObject *parent)
         }
         m_values.insert(it.key(), v);
     }
+    // Installs made before the preset existed: add the Portuguese channels
+    // once, unless the user already has lists of their own.
+    if (!m_store.value("tvPreset").toBool()) {
+        if (m_values.value("m3uUrls").toStringList().join(QString()).trimmed().isEmpty())
+            set("m3uUrls", QStringList{QString::fromLatin1(kPtChannels)});
+        if (m_values.value("epgUrl").toString().trimmed().isEmpty())
+            set("epgUrl", QString::fromLatin1(kPtGuide));
+        m_store.setValue("tvPreset", true);
+        m_store.sync();
+    }
+    if (m_values.value("subLang").toString() == QLatin1String("por,pt,pob,pb"))
+        set("subLang", QStringLiteral("por,pt,pt-PT,pob,pb"));
     // A PIN so that only people who can see the TV can use the phone remote.
     if (m_values.value("remotePin").toString().isEmpty())
         set("remotePin", QString::number(QRandomGenerator::global()->bounded(1000, 10000)));
@@ -60,14 +72,14 @@ QVariantMap Settings::defaults()
         {"subScale", 1.0},
         {"subColor", "#FFFFFF"},
         {"audioLang", "por,pt,eng,en"},
-        {"subLang", "por,pt,pob,pb"},
+        {"subLang", "por,pt,pt-PT,pob,pb"},  // Portugal first, Brazil only as fallback
         {"autoSubs", true},
         {"cacheSecs", 30},
         {"audioDevice", "auto"},
         {"seekStep", 10},
         // TV
-        {"m3uUrls", QStringList()},
-        {"epgUrl", ""},
+        {"m3uUrls", QStringList{QString::fromLatin1(kPtChannels)}},
+        {"epgUrl", QString::fromLatin1(kPtGuide)},
         // Metadata / streaming
         {"tmdbKey", ""},
         {"streamingServer", "http://127.0.0.1:11470"},
