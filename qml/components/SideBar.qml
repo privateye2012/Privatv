@@ -27,6 +27,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
+        visible: bar.open
         gradient: Gradient {
             orientation: Gradient.Horizontal
             GradientStop { position: 0.0; color: "#f2090a10" }

@@ -8,7 +8,6 @@ Item {
     property real progress: -1          // 0..1 for "continue watching"
     property bool landscape: false
     signal activated()
-    signal hovered()
 
     readonly property bool lit: activeFocus || mouse.containsMouse
 
@@ -20,7 +19,7 @@ Item {
         id: frame
         width: parent.width
         height: card.landscape ? width * 9 / 16 : width * 1.5
-        scale: card.activeFocus ? 1.08 : (mouse.containsMouse ? 1.03 : 1.0)
+        scale: card.activeFocus ? 1.06 : 1.0
         transformOrigin: Item.Bottom
         Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
 
@@ -96,7 +95,6 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onEntered: card.hovered()
         onClicked: card.activated()
     }
 }

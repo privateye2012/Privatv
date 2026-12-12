@@ -69,6 +69,17 @@ cat > /etc/privatv/kms.json <<EOF
 }
 EOF
 
+# Local overrides for the screen (one VAR=value per line).
+if [ ! -f /etc/privatv/env ]; then
+cat > /etc/privatv/env <<'ENVEOF'
+# PrivaTV: opções do ecrã. Depois de mudar: sudo systemctl restart privatv
+# Desenha tudo numa só thread (evita tremer/piscar em GPUs Mali fracas):
+QSG_RENDER_LOOP=basic
+# Se ainda tremer, experimenta tirar o # da linha seguinte:
+#QT_QPA_EGLFS_KMS_ATOMIC=1
+ENVEOF
+fi
+
 cat > /etc/systemd/system/privatv.service <<'EOF'
 [Unit]
 Description=PrivaTV
@@ -86,7 +97,10 @@ Environment=QT_QPA_EGLFS_ALWAYS_SET_MODE=1
 Environment=QT_QUICK_CONTROLS_STYLE=Basic
 Environment=XDG_RUNTIME_DIR=/run/privatv
 Environment=HOME=/root
+EnvironmentFile=-/etc/privatv/env
 RuntimeDirectory=privatv
+# Hide the text console cursor and stop it blanking or echoing keys under the app.
+ExecStartPre=-/bin/sh -c 'setterm --cursor off --blank 0 --powersave off > /dev/tty1 < /dev/tty1; stty -echo < /dev/tty1'
 ExecStart=/usr/local/bin/privatv
 Restart=always
 RestartSec=3

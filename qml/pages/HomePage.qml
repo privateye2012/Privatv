@@ -53,14 +53,17 @@ FocusScope {
 
     property string pendingBackdrop: ""
     property int front: 0
+    property var focused: null
     function setHero(item) {
-        hero = item
+        focused = item
+        if (!hero) hero = item
         heroTimer.restart()
     }
     Timer {
         id: heroTimer
-        interval: 280   // wait until the user stops moving before loading
+        interval: 650   // change only after the user stops moving
         onTriggered: {
+            page.hero = page.focused
             var src = page.hero ? (page.hero.background || "") : ""
             if (!src || src === page.pendingBackdrop) return
             page.pendingBackdrop = src
@@ -81,7 +84,7 @@ FocusScope {
             asynchronous: true
             sourceSize.width: 1280
             opacity: page.front === 0 && status === Image.Ready ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
             onStatusChanged: if (status === Image.Ready && String(source) === page.pendingBackdrop) page.front = 0
         }
         Image {
@@ -91,7 +94,7 @@ FocusScope {
             asynchronous: true
             sourceSize.width: 1280
             opacity: page.front === 1 && status === Image.Ready ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
             onStatusChanged: if (status === Image.Ready && String(source) === page.pendingBackdrop) page.front = 1
         }
         // Fades so the text is readable and the image melts into the page.

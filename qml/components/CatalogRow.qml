@@ -100,7 +100,6 @@ FocusScope {
             landscape: row.landscape
             focus: ListView.isCurrentItem
             progress: row.landscape && modelData.duration > 0 ? modelData.position / modelData.duration : -1
-            onHovered: row.itemFocused(modelData)
             onActivated: {
                 list.currentIndex = index
                 Theme.nav.openItem(modelData)

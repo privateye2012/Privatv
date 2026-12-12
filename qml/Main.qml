@@ -70,15 +70,6 @@ ApplicationWindow {
 
     // ------------------------------------------------------------ layout
 
-    Rectangle {
-        anchors.fill: parent
-        visible: !win.playing
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.bgTop }
-            GradientStop { position: 0.6; color: Theme.bg }
-        }
-    }
-
     FocusScope {
         id: root
         anchors.fill: parent
