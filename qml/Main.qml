@@ -9,7 +9,7 @@ ApplicationWindow {
     height: 720
     visible: true
     visibility: startWindowed ? Window.Windowed : Window.FullScreen
-    title: "PrivaTV"
+    title: "JIMMY"
     color: Theme.bg
 
     property string section: "home"
@@ -127,6 +127,14 @@ ApplicationWindow {
     Connections {
         target: Remote
         function onConnected() { win.toast("📱 " + I18n.s.remote) }
+        // Sent from the phone: play here (replacing a video already playing).
+        function onPlayRequested(params) {
+            var cur = stack.currentItem
+            if (cur && cur.hasOwnProperty("isTrailer"))
+                stack.replace(playerPage, params)
+            else
+                win.play(params)
+        }
     }
 
     // ------------------------------------------------------------ pages

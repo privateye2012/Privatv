@@ -1,4 +1,8 @@
-# PrivaTV
+# JIMMY
+
+<img src="assets/jimmy-logo.png" width="120" alt="JIMMY">
+
+O melhor amigo dos filmes e séries.
 
 Centro multimédia leve para TV boxes Linux (feito a pensar na **T95 mini com Allwinner H6**) e para qualquer PC.
 Filmes e séries com as **mesmas extensões do Stremio**, **TV em direto** com listas M3U e guia de programação, e um **comando no telemóvel**.
@@ -83,3 +87,18 @@ i18n/           traduções
 web/            página do comando do telemóvel
 deploy/         instalação e atualização na box
 ```
+
+## Ver em TVs sem a app (Hisense, Samsung, LG...)
+
+A box (ou um PC com o JIMMY) funciona como servidor na rede de casa:
+
+- **Browser da TV**: abre `http://IP-da-box:8080/tv`. Navega-se com o comando da TV; os vídeos são
+  reempacotados para a TV sem perder qualidade (sem re-codificar a imagem) e as legendas em PT são
+  desenhadas pela página.
+- **Recetor**: com a página `/tv` aberta, a TV aparece no telemóvel em **Ver → Ver onde?**, como um Chromecast.
+- **DLNA**: a maioria das smart TVs aparece sozinha na mesma lista e usa o leitor da própria TV.
+
+## Torrents sem serviços pagos
+
+O JIMMY tem um motor de streaming de torrents integrado (porta 11470, compatível com o do Stremio):
+descarrega só a parte que estás a ver e apaga tudo uns minutos depois de parares. Não precisa de Real-Debrid.

@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#0d0e14">
-<title>PrivaTV · Comando</title>
+<title>JIMMY · Comando</title>
+<link rel="icon" href="/logo.png">
+<link rel="apple-touch-icon" href="/logo.png">
 <style>
   :root { --bg:#0d0e14; --panel:#181a26; --panel2:#232638; --accent:#7b5bf5; --text:#f2f2f5; --dim:#9a9cb0; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -13,6 +15,9 @@
   header { display:flex; align-items:center; justify-content:space-between; padding:14px 18px; }
   header b { font-size:20px; letter-spacing:.5px; }
   header b span { color:var(--accent); }
+  .brand { display:flex; align-items:center; gap:8px; letter-spacing:1.5px; flex:0 0 auto; margin-right:10px; }
+  .brand img { width:34px; height:34px; }
+  nav { overflow-x:auto; scrollbar-width:none; } nav button { flex:0 0 auto; }
   nav { display:flex; gap:6px; }
   nav button { background:var(--panel); color:var(--dim); border:0; border-radius:20px; padding:8px 14px; font-size:14px; }
   nav button.on { background:var(--accent); color:#fff; }
@@ -38,14 +43,32 @@
   .save { width:100%; margin-top:22px; height:50px; }
   #pinbox { max-width:320px; margin:20vh auto 0; text-align:center; }
   #pinbox input { text-align:center; font-size:32px; letter-spacing:12px; }
+  .wrow h3 { font-size:15px; margin:18px 0 8px; }
+  .strip { display:flex; gap:10px; overflow-x:auto; padding-bottom:6px; scrollbar-width:none; }
+  .poster { flex:0 0 108px; height:162px; border-radius:10px; background:var(--panel) center/cover; position:relative; }
+  .poster span { position:absolute; left:6px; right:6px; bottom:6px; font-size:12px; text-shadow:0 0 4px #000; }
+  #sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:20; display:flex; align-items:flex-end; }
+  #sheetIn { background:var(--bg); width:100%; max-height:88vh; overflow-y:auto; border-radius:20px 20px 0 0; padding:18px; }
+  #sheetIn .hero { height:180px; border-radius:14px; background:var(--panel) center/cover; margin-bottom:12px; }
+  #sheetIn h2 { margin:6px 0; } #sheetIn p { color:#d0d1dc; font-size:14px; line-height:1.45; }
+  .item { background:var(--panel); border-radius:12px; padding:12px; margin:8px 0; white-space:pre-line; font-size:14px; }
+  .item small { color:var(--dim); } .item:active { background:var(--accent); }
+  .seasons { display:flex; gap:8px; overflow-x:auto; margin:10px 0; }
+  .seasons button { background:var(--panel); color:var(--text); border:0; border-radius:16px; padding:8px 14px; white-space:nowrap; }
+  .seasons button.on { background:var(--accent); }
+  #now { position:fixed; left:10px; right:10px; bottom:10px; background:var(--panel2); border-radius:16px; padding:12px; z-index:15; }
+  #nowTitle { font-size:14px; margin-bottom:8px; } #nowBar { height:4px; background:#444; border-radius:2px; }
+  #nowFill { height:4px; background:var(--accent); width:0; border-radius:2px; }
+  #now .btn { height:44px; font-size:16px; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--panel2); padding:10px 18px; border-radius:20px; opacity:0; transition:opacity .2s; pointer-events:none; }
   #toast.on { opacity:1; }
 </style>
 </head>
 <body>
 <header>
-  <b>Priva<span>TV</span></b>
+  <b class="brand"><img src="/logo.svg" alt="">JIMMY</b>
   <nav id="tabs" class="hidden">
+    <button data-tab="watch">Ver</button>
     <button data-tab="remote" class="on">Comando</button>
     <button data-tab="touch">Touchpad</button>
     <button data-tab="config">Configurar</button>
@@ -102,6 +125,23 @@
     </div>
   </section>
 
+  <section id="watch" class="hidden">
+    <div class="type"><input id="wq" placeholder="Procurar filmes e séries…" enterkeyhint="search"><button class="send" id="wgo">🔍</button></div>
+    <div id="wrows"></div>
+  </section>
+
+  <div id="sheet" class="hidden"><div id="sheetIn"></div></div>
+  <div id="now" class="hidden">
+    <div id="nowTitle"></div>
+    <div id="nowBar"><div id="nowFill"></div></div>
+    <div class="row" style="margin:8px 0 0">
+      <button class="btn" data-c="back30">-30s</button>
+      <button class="btn" data-c="toggle">⏯</button>
+      <button class="btn" data-c="fwd30">+30s</button>
+      <button class="btn" data-c="stop">⏹</button>
+    </div>
+  </div>
+
   <section id="config" class="hidden">
     <label>Instalar extensão (endereço do manifest.json, igual ao Stremio)</label>
     <div class="type">
@@ -148,13 +188,14 @@ function key(k) {
 function showPin() {
   $("pinbox").classList.remove("hidden");
   $("tabs").classList.add("hidden");
-  ["remote", "touch", "config"].forEach(s => $(s).classList.add("hidden"));
+  ["remote", "touch", "config", "watch"].forEach(s => $(s).classList.add("hidden"));
 }
 
 function showTab(name) {
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
-  ["remote", "touch", "config"].forEach(s => $(s).classList.toggle("hidden", s !== name));
+  ["remote", "touch", "config", "watch"].forEach(s => $(s).classList.toggle("hidden", s !== name));
   if (name === "config") loadConfig();
+  if (name === "watch" && !$("wrows").children.length) loadHome();
 }
 
 async function connect() {
@@ -243,6 +284,105 @@ $("saveCfg").onclick = async () => {
   });
   toast("Guardado");
 };
+
+// ------------------------------------------------------------ watch: phone as the sender
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const posterHtml = it => `<div class="poster" data-id="${esc(it.id)}" data-type="${esc(it.type)}" style="background-image:url('${esc(it.poster || "")}')">${it.poster ? "" : "<span>" + esc(it.name) + "</span>"}</div>`;
+let items = {};
+function renderRows(rows) {
+  items = {};
+  $("wrows").innerHTML = rows.map(r => {
+    r.items.forEach(it => items[it.type + ":" + it.id] = it);
+    return `<div class="wrow"><h3>${esc(r.name)}</h3><div class="strip">${r.items.map(posterHtml).join("")}</div></div>`;
+  }).join("") || "<p style='color:var(--dim)'>Nada encontrado.</p>";
+  document.querySelectorAll(".poster").forEach(p => p.onclick = () => openDetail(items[p.dataset.type + ":" + p.dataset.id]));
+}
+async function loadHome() {
+  $("wrows").innerHTML = "<p style='color:var(--dim)'>A carregar…</p>";
+  const rows = await api("/api/home");
+  const names = { Popular: "Populares", Featured: "Em destaque", New: "Novidades" };
+  renderRows(rows.map(r => ({ name: (names[r.name] || r.name) + " · " + (r.type === "movie" ? "Filmes" : r.type === "series" ? "Séries" : r.type), items: r.items })));
+}
+async function doSearch() {
+  const q = $("wq").value.trim(); if (!q) return loadHome();
+  $("wrows").innerHTML = "<p style='color:var(--dim)'>A procurar…</p>";
+  const res = await api("/api/search?q=" + encodeURIComponent(q));
+  renderRows([{ name: "Filmes", items: res.filter(i => i.type === "movie") }, { name: "Séries", items: res.filter(i => i.type === "series") }].filter(r => r.items.length));
+}
+$("wgo").onclick = doSearch;
+$("wq").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
+
+const sheet = html => { $("sheetIn").innerHTML = html; $("sheet").classList.remove("hidden"); $("sheetIn").scrollTop = 0; };
+$("sheet").onclick = e => { if (e.target.id === "sheet") $("sheet").classList.add("hidden"); };
+let cur = null;
+async function openDetail(it) {
+  cur = { meta: it };
+  sheet(`<div class="hero" style="background-image:url('${esc(it.background || it.poster || "")}')"></div><h2>${esc(it.name)}</h2>
+    <small style="color:var(--dim)">${esc([it.releaseInfo || it.year, it.imdbRating && "★ " + it.imdbRating].filter(Boolean).join(" · "))}</small>
+    <p>${esc(it.description || "")}</p><div id="dmore"><div class="item">A carregar…</div></div>`);
+  const m = await api(`/api/meta?type=${encodeURIComponent(it.type)}&id=${encodeURIComponent(it.id)}`);
+  const eps = (m.videos || []).filter(v => v.season);
+  if (!eps.length) { $("dmore").innerHTML = `<button class="btn send save" id="seeSources">▶ Ver fontes</button>`; $("seeSources").onclick = () => openStreams(it.id, it.name); return; }
+  const seasons = [...new Set(eps.map(e => e.season))].sort((a, b) => a - b);
+  const show = s => {
+    $("dmore").innerHTML = `<div class="seasons">${seasons.map(n => `<button data-s="${n}" class="${n === s ? "on" : ""}">T${n}</button>`).join("")}</div>` +
+      eps.filter(e => e.season === s).sort((a, b) => a.episode - b.episode).map(e => `<div class="item" data-v="${esc(e.id)}" data-t="${esc(it.name + " · T" + s + "E" + e.episode)}"><b>${e.episode}. ${esc(e.title || "Episódio " + e.episode)}</b></div>`).join("");
+    document.querySelectorAll(".seasons button").forEach(b => b.onclick = () => show(+b.dataset.s));
+    document.querySelectorAll("#dmore .item").forEach(d => d.onclick = () => openStreams(d.dataset.v, d.dataset.t));
+  };
+  show(seasons[0]);
+}
+async function openStreams(videoId, title) {
+  cur.videoId = videoId; cur.title = title;
+  sheet(`<h2>${esc(title)}</h2><div class="item">A procurar fontes… (pode demorar alguns segundos)</div>`);
+  const groups = await api(`/api/streams?type=${encodeURIComponent(cur.meta.type)}&id=${encodeURIComponent(videoId)}`);
+  const list = groups.flatMap(g => g.streams);
+  cur.streams = list;
+  sheet(`<h2>${esc(title)}</h2>` + (list.length ? list.map((s, i) => `<div class="item" data-i="${i}"><b>${esc((s.name || s.addonName).replace(/\n/g, " "))}</b><br><small>${esc(s.title || "")}</small></div>`).join("")
+    : `<div class="item">Sem fontes. Instala add-ons de streams em <b>Configurar</b>.</div>`));
+  document.querySelectorAll("#sheetIn .item[data-i]").forEach(d => d.onclick = () => chooseTarget(list[+d.dataset.i]));
+}
+async function chooseTarget(stream) {
+  sheet(`<h2>Ver onde?</h2><div class="item">À procura de TVs na rede…</div>`);
+  const targets = await api("/api/targets");
+  const icon = { box: "📦", web: "🌐", dlna: "📺" };
+  const all = targets.concat([{ id: "phone", name: "Este telemóvel", kind: "phone" }]);
+  sheet(`<h2>Ver onde?</h2>` + all.map((t, i) => `<div class="item" data-i="${i}"><b>${icon[t.kind] || "📱"} ${esc(t.name)}</b>${t.model ? "<br><small>" + esc(t.model) + "</small>" : ""}${t.kind === "web" ? "<br><small>TV com a página /tv aberta</small>" : ""}${t.kind === "dlna" ? "<br><small>Leitor da própria TV (DLNA)</small>" : ""}</div>`).join("") +
+    `<p style="color:var(--dim)">A tua TV não aparece? Abre no browser da TV: <b>${location.origin}/tv</b></p>`);
+  document.querySelectorAll("#sheetIn .item[data-i]").forEach(d => d.onclick = () => send(all[+d.dataset.i], stream));
+}
+let nowTarget = null, nowTimer = null;
+async function send(target, stream) {
+  $("sheet").classList.add("hidden");
+  if (target.kind === "phone") { window.open(stream.lanUrl || stream.url, "_blank"); return; }
+  toast("A enviar…");
+  let subtitle = null;
+  if (target.kind === "dlna") {
+    const subs = await api(`/api/subtitles?type=${encodeURIComponent(cur.meta.type)}&id=${encodeURIComponent(cur.videoId)}`).catch(() => []);
+    subtitle = subs[0] || null;
+  }
+  const r = await api("/api/play", { target: target.id, stream, meta: cur.meta, videoId: cur.videoId, videoTitle: cur.title, title: cur.title, subtitle });
+  if (!r.ok) { toast("A TV recusou: " + (r.message || "erro")); return; }
+  toast("A reproduzir em " + target.name);
+  if (target.kind === "box") return;
+  nowTarget = target; $("now").classList.remove("hidden"); $("nowTitle").textContent = "▶ " + cur.title + " · " + target.name;
+  clearInterval(nowTimer); nowTimer = setInterval(pollNow, 2000);
+}
+let nowPos = 0;
+async function pollNow() {
+  if (!nowTarget) return;
+  const s = await api("/api/cast/status?target=" + encodeURIComponent(nowTarget.id)).catch(() => null);
+  if (!s) return;
+  nowPos = s.position || 0;
+  $("nowFill").style.width = (s.duration ? Math.min(100, nowPos / s.duration * 100) : 0) + "%";
+}
+document.querySelectorAll("[data-c]").forEach(b => b.onclick = async () => {
+  if (!nowTarget) return;
+  const c = b.dataset.c, t = nowTarget.id;
+  if (c === "stop") { await api("/api/cast/control", { target: t, action: "stop" }); nowTarget = null; clearInterval(nowTimer); $("now").classList.add("hidden"); return; }
+  if (c === "toggle") return api("/api/cast/control", { target: t, action: nowTarget.kind === "web" ? "toggle" : (b._paused = !b._paused) ? "pause" : "play" });
+  return api("/api/cast/control", { target: t, action: "seek", value: Math.max(0, nowPos + (c === "fwd30" ? 30 : -30)) });
+});
 
 if (pin) connect(); else showPin();
 </script>

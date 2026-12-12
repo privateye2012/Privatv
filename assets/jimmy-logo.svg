@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- JIMMY: a black-and-tan dog, best friend of movies and series. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8a6cff"/><stop offset="1" stop-color="#5a3fd6"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2420"/><stop offset="1" stop-color="#14100e"/>
+    </linearGradient>
+    <linearGradient id="tan" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9964f"/><stop offset="1" stop-color="#b8743a"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="16" y="16" width="480" height="480" rx="112"/></clipPath>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <g clip-path="url(#card)">
+  <!-- chest -->
+  <path d="M136 520 C146 410 196 372 256 372 C316 372 366 410 376 520 Z" fill="url(#tan)"/>
+  <!-- ears -->
+  <path d="M150 150 C96 150 66 210 78 290 C86 340 118 352 140 330 C160 300 170 240 176 190 Z" fill="#14100e"/>
+  <path d="M362 150 C416 150 446 210 434 290 C426 340 394 352 372 330 C352 300 342 240 336 190 Z" fill="#14100e"/>
+  <!-- head -->
+  <path d="M256 104 C336 104 372 160 372 230 C372 300 334 380 256 386 C178 380 140 300 140 230 C140 160 176 104 256 104 Z" fill="url(#fur)"/>
+  <!-- tan eyebrows -->
+  <ellipse cx="208" cy="196" rx="20" ry="13" fill="url(#tan)"/>
+  <ellipse cx="304" cy="196" rx="20" ry="13" fill="url(#tan)"/>
+  <!-- tan cheeks and muzzle -->
+  <path d="M256 250 C312 250 340 290 336 330 C330 368 296 386 256 386 C216 386 182 368 176 330 C172 290 200 250 256 250 Z" fill="url(#tan)"/>
+  <!-- eyes -->
+  <circle cx="210" cy="232" r="17" fill="#3a2414"/>
+  <circle cx="302" cy="232" r="17" fill="#3a2414"/>
+  <circle cx="210" cy="232" r="10" fill="#0a0706"/>
+  <circle cx="302" cy="232" r="10" fill="#0a0706"/>
+  <circle cx="215" cy="226" r="5" fill="#ffffff"/>
+  <circle cx="307" cy="226" r="5" fill="#ffffff"/>
+  <!-- nose -->
+  <path d="M256 296 C282 296 296 302 294 312 C291 326 270 338 256 338 C242 338 221 326 218 312 C216 302 230 296 256 296 Z" fill="#0a0706"/>
+  <ellipse cx="246" cy="305" rx="9" ry="4" fill="#4a3a33"/>
+  <!-- mouth -->
+  <path d="M256 338 L256 352 M256 352 C246 364 230 364 222 354 M256 352 C266 364 282 364 290 354" stroke="#0a0706" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <path d="M244 360 C246 378 266 378 268 360 Z" fill="#ef6f86"/>
+  <!-- collar with a play tag -->
+  <path d="M176 392 C220 412 292 412 336 392 L344 414 C296 438 216 438 168 414 Z" fill="#e8384f"/>
+  <circle cx="256" cy="440" r="30" fill="#ffd34d" stroke="#e0a800" stroke-width="5"/>
+  <path d="M247 425 L247 455 L272 440 Z" fill="#5a3fd6"/>
+  </g>
+</svg>

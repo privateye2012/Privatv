@@ -1,7 +1,14 @@
 #include "remoteserver.h"
 #include "addonmanager.h"
+#include "dlna.h"
 #include "iptv.h"
+#include "lan.h"
 #include "settings.h"
+#include "torrentengine.h"
+
+#include <QDateTime>
+#include <QFileInfo>
+#include <QTimer>
 
 #include <QFile>
 #include <QGuiApplication>
@@ -18,8 +25,9 @@
 
 static const qsizetype kMaxRequest = 256 * 1024;
 
-RemoteServer::RemoteServer(Settings *settings, AddonManager *addons, Iptv *iptv, QObject *parent)
-    : QObject(parent), m_settings(settings), m_addons(addons), m_iptv(iptv)
+RemoteServer::RemoteServer(Settings *settings, AddonManager *addons, Iptv *iptv, TorrentEngine *engine, Dlna *dlna,
+                           QObject *parent)
+    : QObject(parent), m_settings(settings), m_addons(addons), m_iptv(iptv), m_engine(engine), m_dlna(dlna)
 {
     connect(settings, &Settings::valueChanged, this, [this](const QString &key) {
         if (key == QLatin1String("remoteEnabled") || key == QLatin1String("remotePort"))
@@ -122,12 +130,23 @@ void RemoteServer::reply(QTcpSocket *s, int status, const QByteArray &body, cons
 
 void RemoteServer::handle(QTcpSocket *s, const Request &r)
 {
-    if (r.method == "GET" && (r.path == "/" || r.path == "/index.html")) {
-        QFile f(QStringLiteral(":/PrivaTV/web/remote.html"));
+    if (r.method == "GET" && (r.path == "/" || r.path == "/index.html" || r.path == "/tv")) {
+        QFile f(r.path == "/tv" ? QStringLiteral(":/PrivaTV/web/tv.html") : QStringLiteral(":/PrivaTV/web/remote.html"));
         f.open(QIODevice::ReadOnly);
         reply(s, 200, f.readAll(), "text/html; charset=utf-8");
         return;
     }
+    if (r.method == "GET" && (r.path == "/logo.svg" || r.path == "/logo.png" || r.path == "/favicon.ico")) {
+        const bool svg = r.path == "/logo.svg";
+        QFile f(svg ? QStringLiteral(":/PrivaTV/assets/jimmy-logo.svg") : QStringLiteral(":/PrivaTV/assets/jimmy-logo.png"));
+        f.open(QIODevice::ReadOnly);
+        reply(s, 200, f.readAll(), svg ? "image/svg+xml" : "image/png");
+        return;
+    }
+    // Browsing works without the PIN (the TV page has no keyboard to type
+    // it comfortably); anything that changes the box needs it.
+    if (handleOpen(s, r))
+        return;
     if (!r.path.startsWith("/api/")) {
         reply(s, 404, "{}");
         return;
@@ -192,9 +211,320 @@ void RemoteServer::handle(QTcpSocket *s, const Request &r)
     } else if (r.path == "/api/addon/remove") {
         m_addons->remove(body["url"].toString());
         reply(s, 200, R"({"ok":true})");
+    } else if (handleCast(s, r, body)) {
+        // done
     } else {
         reply(s, 404, "{}");
     }
+}
+
+void RemoteServer::replyJson(QTcpSocket *s, const QJsonValue &v)
+{
+    const QByteArray out = v.isArray() ? QJsonDocument(v.toArray()).toJson(QJsonDocument::Compact)
+                                       : QJsonDocument(v.toObject()).toJson(QJsonDocument::Compact);
+    reply(s, 200, out);
+}
+
+namespace {
+
+// Only what the pages show: keeps answers small for phones and TVs.
+QJsonObject slimItem(const QVariantMap &m)
+{
+    QJsonObject o;
+    for (const char *k : {"id", "type", "name", "poster", "background", "logo", "description", "releaseInfo",
+                          "imdbRating", "year", "runtime", "genres", "trailers"})
+        if (m.contains(k))
+            o.insert(k, QJsonValue::fromVariant(m.value(k)));
+    return o;
+}
+
+QString mimeGuess(const QString &text)
+{
+    const QString t = text.toLower();
+    if (t.contains(QLatin1String(".mp4")) || t.contains(QLatin1String("mp4")))
+        return QStringLiteral("video/mp4");
+    if (t.contains(QLatin1String(".avi")))
+        return QStringLiteral("video/x-msvideo");
+    if (t.contains(QLatin1String(".m3u8")))
+        return QStringLiteral("application/vnd.apple.mpegurl");
+    return QStringLiteral("video/x-matroska");
+}
+
+} // namespace
+
+void RemoteServer::pushToReceiver(const QString &id, const QJsonObject &cmd)
+{
+    auto it = m_receivers.find(id);
+    if (it == m_receivers.end())
+        return;
+    if (it->waiting) {
+        QTcpSocket *w = it->waiting;
+        it->waiting = nullptr;
+        replyJson(w, cmd);
+    } else {
+        it->queue.append(cmd);
+    }
+}
+
+bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
+{
+    QPointer<QTcpSocket> sock(s);
+    if (r.path == "/api/receiver/wait") {
+        const QString id = QString::fromUtf8(r.query.value("id")).left(40);
+        if (id.isEmpty()) {
+            reply(s, 400, "{}");
+            return true;
+        }
+        Receiver &rc = m_receivers[id];
+        rc.name = QString::fromUtf8(r.query.value("name")).left(60);
+        rc.lastSeen = QDateTime::currentMSecsSinceEpoch();
+        if (!rc.queue.isEmpty()) {
+            replyJson(s, rc.queue.takeFirst());
+            return true;
+        }
+        if (rc.waiting)
+            replyJson(rc.waiting, QJsonObject());
+        rc.waiting = s;
+        QTimer::singleShot(25000, this, [this, sock, id] {
+            auto it = m_receivers.find(id);
+            if (sock && it != m_receivers.end() && it->waiting == sock) {
+                it->waiting = nullptr;
+                it->lastSeen = QDateTime::currentMSecsSinceEpoch();
+                replyJson(sock, QJsonObject());
+            }
+        });
+        return true;
+    }
+    if (r.path == "/api/receiver/status") {
+        const QJsonObject b = QJsonDocument::fromJson(r.body).object();
+        auto it = m_receivers.find(b["id"].toString());
+        if (it != m_receivers.end()) {
+            it->status = b;
+            it->lastSeen = QDateTime::currentMSecsSinceEpoch();
+        }
+        reply(s, 200, R"({"ok":true})");
+        return true;
+    }
+    if (r.path == "/api/media") {
+        replyJson(s, QJsonObject{{"base", QStringLiteral("http://%1:%2").arg(Lan::address()).arg(m_engine->port())},
+                                 {"token", QString::fromLatin1(m_engine->token())},
+                                 {"running", m_engine->running()}});
+        return true;
+    }
+    if (r.path == "/api/home") {
+        // The first rows of the home screen, loaded in parallel.
+        const QVariantList cats = m_addons->boardCatalogs(QString::fromUtf8(r.query.value("type")));
+        const int n = qMin<int>(cats.size(), 8);
+        auto rows = std::make_shared<QJsonArray>();
+        auto results = std::make_shared<QVector<QJsonObject>>(n);
+        auto pending = std::make_shared<int>(n);
+        if (n == 0) {
+            replyJson(s, QJsonArray());
+            return true;
+        }
+        for (int i = 0; i < n; ++i) {
+            const QVariantMap c = cats[i].toMap();
+            m_addons->loadCatalog(c["addon"].toString(), c["type"].toString(), c["id"].toString(), 0,
+                                  std::function<void(QVariantList)>([=](QVariantList items) {
+                QJsonArray arr;
+                for (const QVariant &v : items)
+                    arr.append(slimItem(v.toMap()));
+                (*results)[i] = QJsonObject{{"name", c["name"].toString()}, {"type", c["type"].toString()},
+                                            {"items", arr}};
+                if (--*pending == 0 && sock) {
+                    QJsonArray out;
+                    for (const QJsonObject &o : *results)
+                        if (!o["items"].toArray().isEmpty())
+                            out.append(o);
+                    replyJson(sock, out);
+                }
+            }));
+        }
+        return true;
+    }
+    if (r.path == "/api/search") {
+        auto out = std::make_shared<QJsonArray>();
+        m_addons->search(QString::fromUtf8(r.query.value("q")), [out](QVariantMap g) {
+            for (const QVariant &v : g["items"].toList())
+                out->append(slimItem(v.toMap()));
+        });
+        // Search answers arrive one catalog at a time: collect for a moment.
+        QTimer::singleShot(3500, this, [this, sock, out] {
+            if (sock)
+                replyJson(sock, *out);
+        });
+        return true;
+    }
+    if (r.path == "/api/meta") {
+        m_addons->loadMeta(QString::fromUtf8(r.query.value("type")), QString::fromUtf8(r.query.value("id")),
+                           std::function<void(QVariant)>([this, sock](QVariant m) {
+            if (!sock)
+                return;
+            const QVariantMap meta = m.toMap();
+            QJsonObject o = slimItem(meta);
+            QJsonArray videos;
+            for (const QVariant &v : meta.value("videos").toList()) {
+                const QVariantMap e = v.toMap();
+                videos.append(QJsonObject{{"id", e["id"].toString()}, {"title", e.value("title", e["name"]).toString()},
+                                          {"season", e["season"].toInt()}, {"episode", e.value("episode", e["number"]).toInt()},
+                                          {"thumbnail", e["thumbnail"].toString()}});
+            }
+            o["videos"] = videos;
+            replyJson(sock, o);
+        }));
+        return true;
+    }
+    if (r.path == "/api/streams") {
+        auto groups = std::make_shared<QJsonArray>();
+        auto replied = std::make_shared<bool>(false);
+        auto finish = [this, sock, groups, replied] {
+            if (*replied || !sock)
+                return;
+            *replied = true;
+            replyJson(sock, *groups);
+        };
+        m_addons->loadStreams(QString::fromUtf8(r.query.value("type")), QString::fromUtf8(r.query.value("id")),
+                              [this, groups](QVariantMap g) {
+            QJsonArray streams;
+            for (const QVariant &v : g["streams"].toList()) {
+                QVariantMap st = v.toMap();
+                QJsonObject o = QJsonObject::fromVariantMap(st);
+                o["lanUrl"] = m_engine->lanUrl(st["url"].toString(), st["headers"].toStringList());
+                streams.append(o);
+            }
+            groups->append(QJsonObject{{"addonName", g["addonName"].toString()}, {"streams", streams}});
+        }, finish);
+        QTimer::singleShot(20000, this, finish); // slow add-ons do not hold the page
+        return true;
+    }
+    if (r.path == "/api/subtitles") {
+        m_addons->loadSubtitles(QString::fromUtf8(r.query.value("type")), QString::fromUtf8(r.query.value("id")),
+                                std::function<void(QVariantList)>([this, sock](QVariantList subs) {
+            if (!sock)
+                return;
+            // Preferred languages first (PT-PT before PT-BR).
+            const QStringList prefs = m_settings->value("subLang").toString().split(QLatin1Char(','));
+            auto rank = [&prefs](const QVariant &v) {
+                const qsizetype i = prefs.indexOf(v.toMap()["lang"].toString());
+                return i < 0 ? 99 : int(i);
+            };
+            std::stable_sort(subs.begin(), subs.end(), [&](const QVariant &a, const QVariant &b) { return rank(a) < rank(b); });
+            QJsonArray out;
+            for (const QVariant &v : subs.mid(0, 40))
+                out.append(QJsonObject::fromVariantMap(v.toMap()));
+            replyJson(sock, out);
+        }));
+        return true;
+    }
+    return false;
+}
+
+bool RemoteServer::handleCast(QTcpSocket *s, const Request &r, const QJsonObject &body)
+{
+    QPointer<QTcpSocket> sock(s);
+    auto done = [this, sock](bool ok, QString msg) {
+        if (sock)
+            replyJson(sock, QJsonObject{{"ok", ok}, {"message", msg}});
+    };
+    if (r.path == "/api/targets") {
+        m_dlna->discover();
+        // Give the TVs a moment to answer.
+        QTimer::singleShot(r.query.value("wait") == "0" ? 0 : 2500, this, [this, sock] {
+            if (!sock)
+                return;
+            QJsonArray out{QJsonObject{{"id", "box"}, {"name", QStringLiteral("Esta box (JIMMY)")}, {"kind", "box"}}};
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            for (auto it = m_receivers.cbegin(); it != m_receivers.cend(); ++it)
+                if (now - it->lastSeen < 40000)
+                    out.append(QJsonObject{{"id", QStringLiteral("web:") + it.key()},
+                                           {"name", it->name.isEmpty() ? QStringLiteral("TV (browser)") : it->name},
+                                           {"kind", "web"}});
+            for (const QVariant &v : m_dlna->devices()) {
+                const QVariantMap d = v.toMap();
+                out.append(QJsonObject{{"id", QStringLiteral("dlna:") + d["id"].toString()},
+                                       {"name", d["name"].toString()}, {"model", d["model"].toString()}, {"kind", "dlna"}});
+            }
+            replyJson(sock, out);
+        });
+        return true;
+    }
+    if (r.path == "/api/play") {
+        const QString target = body["target"].toString();
+        const QJsonObject st = body["stream"].toObject();
+        const QJsonObject meta = body["meta"].toObject();
+        QStringList headers;
+        for (const QJsonValue &v : st["headers"].toArray())
+            headers << v.toString();
+        const QString url = st["url"].toString();
+        if (url.isEmpty()) {
+            done(false, QStringLiteral("sem link"));
+            return true;
+        }
+        const QString title = body["title"].toString(meta["name"].toString());
+        if (target == QLatin1String("box")) {
+            emit playRequested(QVariantMap{{"url", url}, {"headers", headers}, {"title", meta["name"].toString()},
+                                           {"subtitle", body["videoTitle"].toString()},
+                                           {"meta", meta.toVariantMap()}, {"videoId", body["videoId"].toString()},
+                                           {"videoTitle", body["videoTitle"].toString()}});
+            done(true, QString());
+            return true;
+        }
+        if (target.startsWith(QLatin1String("web:"))) {
+            QJsonObject cmd = body;
+            cmd["action"] = "play";
+            QJsonObject st2 = st;
+            st2["lanUrl"] = m_engine->lanUrl(url, headers);
+            cmd["stream"] = st2;
+            pushToReceiver(target.mid(4), cmd);
+            done(m_receivers.contains(target.mid(4)), QString());
+            return true;
+        }
+        if (target.startsWith(QLatin1String("dlna:"))) {
+            QString lan = m_engine->lanUrl(url, headers);
+            QString subUrl;
+            const QString sub = body["subtitle"].toObject()["url"].toString();
+            if (!sub.isEmpty()) {
+                QUrlQuery q;
+                q.addQueryItem("u", QString::fromUtf8(QUrl::toPercentEncoding(sub)));
+                q.addQueryItem("fmt", "srt");
+                q.addQueryItem("t", QString::fromLatin1(m_engine->token()));
+                subUrl = QStringLiteral("http://%1:%2/sub?%3").arg(Lan::address()).arg(m_engine->port())
+                             .arg(q.toString(QUrl::FullyEncoded));
+                // Samsung reads the subtitle from a header on the video.
+                if (QUrl(lan).port() == m_engine->port())
+                    lan += (lan.contains(QLatin1Char('?')) ? QStringLiteral("&sub=") : QStringLiteral("?sub="))
+                           + QString::fromUtf8(QUrl::toPercentEncoding(subUrl));
+            }
+            m_dlna->cast(target.mid(5), lan, title, mimeGuess(st["title"].toString() + QLatin1Char(' ') + url), subUrl,
+                         done);
+            return true;
+        }
+        done(false, QStringLiteral("destino desconhecido"));
+        return true;
+    }
+    if (r.path == "/api/cast/control") {
+        const QString target = body["target"].toString();
+        if (target.startsWith(QLatin1String("web:"))) {
+            pushToReceiver(target.mid(4), QJsonObject{{"action", body["action"]}, {"value", body["value"]}});
+            done(true, QString());
+            return true;
+        }
+        m_dlna->control(target.mid(5), body["action"].toString(), body["value"].toDouble(), done);
+        return true;
+    }
+    if (r.path == "/api/cast/status" && r.query.value("target").startsWith("web:")) {
+        const QJsonObject st = m_receivers.value(QString::fromUtf8(r.query.value("target").mid(4))).status;
+        replyJson(s, QJsonObject{{"position", st["position"]}, {"duration", st["duration"]}, {"state", st["state"]}});
+        return true;
+    }
+    if (r.path == "/api/cast/status") {
+        m_dlna->position(QString::fromUtf8(r.query.value("target")).mid(5), [sock, this](double pos, double dur, QString state) {
+            if (sock)
+                replyJson(sock, QJsonObject{{"position", pos}, {"duration", dur}, {"state", state}});
+        });
+        return true;
+    }
+    return false;
 }
 
 void RemoteServer::sendKey(const QByteArray &name)

@@ -11,6 +11,7 @@ endif()
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network Qml Quick OpenGL)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
+pkg_check_modules(TORRENT REQUIRED IMPORTED_TARGET libtorrent-rasterbar)
 find_package(ZLIB REQUIRED)
 
 qt_standard_project_setup()
@@ -27,6 +28,9 @@ qt_add_executable(privatv
     src/library.h src/library.cpp
     src/accounts.h src/accounts.cpp
     src/remoteserver.h src/remoteserver.cpp
+    src/torrentengine.h src/torrentengine.cpp
+    src/lan.h
+    src/dlna.h src/dlna.cpp
     src/netfactory.h
 )
 
@@ -59,11 +63,14 @@ qt_add_qml_module(privatv
         i18n/es.json
         i18n/fr.json
         web/remote.html
+        web/tv.html
+        assets/jimmy-logo.svg
+        assets/jimmy-logo.png
 )
 
 target_link_libraries(privatv PRIVATE
     Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::OpenGL
-    PkgConfig::MPV ZLIB::ZLIB)
+    PkgConfig::MPV PkgConfig::TORRENT ZLIB::ZLIB)
 
 target_compile_definitions(privatv PRIVATE PRIVATV_VERSION="${PROJECT_VERSION}")
 

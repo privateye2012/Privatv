@@ -41,6 +41,15 @@ public:
                                  const QJSValue &onGroup, const QJSValue &onDone);
     Q_INVOKABLE void loadSubtitles(const QString &type, const QString &videoId, const QJSValue &callback);
 
+    // The same calls for C++ (the phone page uses them).
+    void loadCatalog(const QString &transportUrl, const QString &type, const QString &id, int skip,
+                     std::function<void(QVariantList)> done);
+    void search(const QString &query, std::function<void(QVariantMap)> onGroup);
+    void loadMeta(const QString &type, const QString &id, std::function<void(QVariant)> done);
+    void loadStreams(const QString &type, const QString &videoId, std::function<void(QVariantMap)> onGroup,
+                     std::function<void()> onDone);
+    void loadSubtitles(const QString &type, const QString &videoId, std::function<void(QVariantList)> done);
+
 signals:
     void addonsChanged();
 

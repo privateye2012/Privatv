@@ -1,5 +1,6 @@
 #include <QCommandLineParser>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QLocale>
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
@@ -19,6 +20,8 @@
 #include "remoteserver.h"
 #include "settings.h"
 #include "tmdb.h"
+#include "torrentengine.h"
+#include "dlna.h"
 
 int main(int argc, char *argv[])
 {
@@ -26,7 +29,8 @@ int main(int argc, char *argv[])
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 
     QGuiApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("PrivaTV"));
+    app.setApplicationName(QStringLiteral("PrivaTV")); // keeps the data folders of existing installs
+    app.setApplicationDisplayName(QStringLiteral("JIMMY"));
     app.setApplicationVersion(QStringLiteral(PRIVATV_VERSION));
 
     // libmpv needs C number formatting (decimal point, not comma).
@@ -47,6 +51,7 @@ int main(int argc, char *argv[])
     apiCache->setMaximumCacheSize(50 * 1024 * 1024);
     nam->setCache(apiCache);
 
+    app.setWindowIcon(QIcon(QStringLiteral(":/PrivaTV/assets/jimmy-logo.png")));
     auto *settings = new Settings(&app);
     auto *i18n = new I18n(&app);
     i18n->setLanguage(settings->value("language").toString());
@@ -64,7 +69,9 @@ int main(int argc, char *argv[])
     auto *iptv = new Iptv(settings, nam, &app);
     auto *library = new Library(&app);
     auto *accounts = new Accounts(&app);
-    auto *remote = new RemoteServer(settings, addons, iptv, &app);
+    auto *torrents = new TorrentEngine(settings, &app);
+    auto *dlna = new Dlna(&app);
+    auto *remote = new RemoteServer(settings, addons, iptv, torrents, dlna, &app);
 
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Settings", settings);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "I18n", i18n);
@@ -74,6 +81,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Accounts", accounts);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Remote", remote);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Tmdb", tmdb);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Torrents", torrents);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Dlna", dlna);
     qmlRegisterType<MpvObject>("PrivaTV.Core", 1, 0, "MpvObject");
 
     QQmlApplicationEngine engine;

@@ -35,15 +35,31 @@ FocusScope {
         }
     }
 
-    Text {
+    // JIMMY, the black-and-tan dog: best friend of movies and series.
+    Item {
         id: logo
-        x: Theme.px(30)
-        y: Theme.px(36)
-        text: bar.open ? "Priva<font color='" + Theme.accent2 + "'>TV</font>" : "<font color='" + Theme.accent2 + "'>P</font>"
-        textFormat: Text.StyledText
-        color: Theme.text
-        font.pixelSize: Theme.px(40)
-        font.bold: true
+        x: Theme.px(22)
+        y: Theme.px(28)
+        width: logoImg.width + (bar.open ? logoText.implicitWidth + Theme.px(14) : 0)
+        height: logoImg.height
+        Image {
+            id: logoImg
+            source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+            width: Theme.px(60); height: width
+            sourceSize.width: 128; sourceSize.height: 128
+            smooth: true
+            mipmap: true
+        }
+        Text {
+            id: logoText
+            visible: bar.open
+            anchors { left: logoImg.right; leftMargin: Theme.px(14); verticalCenter: logoImg.verticalCenter }
+            text: "JIMMY"
+            color: Theme.text
+            font.pixelSize: Theme.px(36)
+            font.bold: true
+            font.letterSpacing: Theme.px(3)
+        }
     }
 
     ListView {

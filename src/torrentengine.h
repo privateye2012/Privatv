@@ -1,0 +1,74 @@
+#pragma once
+#include <QHash>
+#include <QObject>
+#include <QStringList>
+#include <QVariantMap>
+#include <memory>
+
+#include <libtorrent/torrent_handle.hpp>
+
+namespace libtorrent { class session; }
+class QNetworkAccessManager;
+class QTcpServer;
+class QTcpSocket;
+class Settings;
+
+// Built-in streaming server: plays torrents from add-ons while they
+// download, so no external server and no debrid service is needed.
+//
+// It speaks the same URLs as Stremio's streaming server
+// (http://<box>:11470/<infoHash>/<fileIdx>), supports byte ranges (seeking)
+// and only downloads the part of the file being watched plus a window ahead,
+// so it works on a box with little storage. Downloads are deleted a couple
+// of minutes after playback stops.
+//
+// It also proxies plain http(s) links (/proxy) so smart TVs that cannot do
+// HTTPS or custom headers can still play them (DLNA casting).
+class TorrentEngine : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool running READ running NOTIFY runningChanged)
+
+public:
+    TorrentEngine(Settings *settings, QObject *parent = nullptr);
+    ~TorrentEngine() override;
+
+    bool running() const;
+    quint16 port() const;
+
+    // A URL other devices on the network can play: torrent URLs get the
+    // box's address; other links go through the proxy (with their headers).
+    QString lanUrl(const QString &url, const QStringList &headers = {}) const;
+
+    // Peers, speed and progress for the player's loading screen.
+    Q_INVOKABLE QVariantMap stats(const QString &url) const;
+
+    // Used by the streaming connections.
+    struct Torrent {
+        libtorrent::torrent_handle handle;
+        int streams = 0;
+        qint64 lastUse = 0;
+        bool prioritised = false;
+    };
+    std::shared_ptr<Torrent> torrent(const QString &infoHash, const QStringList &trackers,
+                                     const QStringList &peers = {});
+    void release(const QString &infoHash);
+    QNetworkAccessManager *nam() const { return m_nam; }
+    QByteArray token() const { return m_token; }
+
+signals:
+    void runningChanged();
+
+private:
+    void onConnection(QTcpSocket *s);
+    void ensureSession();
+    void housekeeping();
+
+    Settings *m_settings;
+    QTcpServer *m_server = nullptr;
+    QNetworkAccessManager *m_nam = nullptr;
+    std::unique_ptr<libtorrent::session> m_session;
+    QHash<QString, std::shared_ptr<Torrent>> m_torrents;
+    QString m_dir;
+    QByteArray m_token;
+};

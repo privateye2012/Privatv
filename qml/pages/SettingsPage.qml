@@ -268,7 +268,7 @@ FocusScope {
             Info { text: I18n.s.accountLocal + "\n" + I18n.s.accountHint }
 
             Header { text: I18n.s.about }
-            Info { text: "PrivaTV · " + I18n.s.version + " " + Qt.application.version }
+            Info { text: "JIMMY · " + I18n.s.version + " " + Qt.application.version }
             ActionRow { text: I18n.s.resetDefaults; onClicked: Settings.resetToDefaults() }
             ActionRow { text: I18n.s.quit; onClicked: Qt.quit() }
         }

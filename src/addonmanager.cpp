@@ -304,11 +304,19 @@ QVariantList AddonManager::boardCatalogs(const QString &type) const
 void AddonManager::loadCatalog(const QString &transportUrl, const QString &type, const QString &id, int skip,
                                const QJSValue &callback)
 {
+    QJSValue cb = callback;
+    loadCatalog(transportUrl, type, id, skip, std::function<void(QVariantList)>([this, cb](QVariantList items) {
+        call(cb, {QVariant(items)});
+    }));
+}
+
+void AddonManager::loadCatalog(const QString &transportUrl, const QString &type, const QString &id, int skip,
+                               std::function<void(QVariantList)> cb)
+{
     for (const Addon &a : m_addons) {
         if (a.transportUrl != transportUrl)
             continue;
         const QString extra = skip > 0 ? QStringLiteral("skip=%1").arg(skip) : QString();
-        QJSValue cb = callback;
         getJson(resourceUrl(a, "catalog", type, id, extra), [this, cb, type](QJsonObject o, QString) {
             QJsonArray metas = o["metas"].toArray();
             for (int i = 0; i < metas.size(); ++i) {
@@ -317,14 +325,20 @@ void AddonManager::loadCatalog(const QString &transportUrl, const QString &type,
                     m["type"] = type;
                 metas[i] = m;
             }
-            m_tmdb->enrichList(metas, [this, cb](QJsonArray items) { call(cb, {QVariant(items.toVariantList())}); });
+            m_tmdb->enrichList(metas, [cb](QJsonArray items) { cb(items.toVariantList()); });
         });
         return;
     }
-    call(callback, {QVariant(QVariantList())});
+    cb(QVariantList());
 }
 
 void AddonManager::search(const QString &query, const QJSValue &onGroup)
+{
+    QJSValue cb = onGroup;
+    search(query, std::function<void(QVariantMap)>([this, cb](QVariantMap g) { call(cb, {g}); }));
+}
+
+void AddonManager::search(const QString &query, std::function<void(QVariantMap)> onGroup)
 {
     const QString q = query.trimmed();
     if (q.isEmpty())
@@ -343,7 +357,7 @@ void AddonManager::search(const QString &query, const QJSValue &onGroup)
             const QString name = c["name"].toString();
             const QString addonName = a.manifest["name"].toString();
             const QString extra = QStringLiteral("search=") + QString::fromUtf8(QUrl::toPercentEncoding(q));
-            QJSValue cb = onGroup;
+            auto cb = onGroup;
             getJson(resourceUrl(a, "catalog", type, c["id"].toString(), extra),
                     [this, cb, type, name, addonName](QJsonObject o, QString) {
                         QJsonArray metas = o["metas"].toArray();
@@ -356,8 +370,8 @@ void AddonManager::search(const QString &query, const QJSValue &onGroup)
                             metas[i] = m;
                         }
                         m_tmdb->enrichList(metas, [=](QJsonArray items) {
-                            call(cb, {QVariantMap{{"type", type}, {"name", name}, {"addonName", addonName},
-                                                  {"items", items.toVariantList()}}});
+                            cb(QVariantMap{{"type", type}, {"name", name}, {"addonName", addonName},
+                                           {"items", items.toVariantList()}});
                         });
                     });
         }
@@ -368,6 +382,12 @@ void AddonManager::search(const QString &query, const QJSValue &onGroup)
 
 void AddonManager::loadMeta(const QString &type, const QString &id, const QJSValue &callback)
 {
+    QJSValue cb = callback;
+    loadMeta(type, id, std::function<void(QVariant)>([this, cb](QVariant m) { call(cb, {m}); }));
+}
+
+void AddonManager::loadMeta(const QString &type, const QString &id, std::function<void(QVariant)> cb)
+{
     // Ask each add-on that handles this id in order; the first answer wins.
     auto candidates = std::make_shared<QList<Addon>>();
     for (const Addon &a : m_addons)
@@ -375,10 +395,9 @@ void AddonManager::loadMeta(const QString &type, const QString &id, const QJSVal
             candidates->append(a);
 
     auto tryNext = std::make_shared<std::function<void(int)>>();
-    QJSValue cb = callback;
     *tryNext = [this, candidates, tryNext, cb, type, id](int i) {
         if (i >= candidates->size()) {
-            call(cb, {QVariant()});
+            cb(QVariant());
             *tryNext = nullptr; // break the reference cycle
             return;
         }
@@ -389,7 +408,7 @@ void AddonManager::loadMeta(const QString &type, const QString &id, const QJSVal
                 return;
             }
             m_tmdb->enrichOne(meta, [=](QJsonObject m) {
-                call(cb, {m.toVariantMap()});
+                cb(m.toVariantMap());
                 *tryNext = nullptr;
             });
         });
@@ -411,8 +430,17 @@ QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonNam
             server.chop(1);
         if (server.isEmpty())
             return {};
-        const int idx = s.contains("fileIdx") ? s["fileIdx"].toInt() : 0;
+        // -1: no file given, the engine picks the biggest video file.
+        const int idx = s.contains("fileIdx") && !s["fileIdx"].isNull() ? s["fileIdx"].toInt() : -1;
         url = server + QLatin1Char('/') + s["infoHash"].toString().toLower() + QLatin1Char('/') + QString::number(idx);
+        QStringList trackers;
+        for (const QJsonValue &v : s["sources"].toArray()) {
+            const QString src = v.toString();
+            if (src.startsWith(QLatin1String("tracker:")))
+                trackers << QStringLiteral("tr=") + QString::fromUtf8(QUrl::toPercentEncoding(src.mid(8)));
+        }
+        if (!trackers.isEmpty())
+            url += QLatin1Char('?') + trackers.mid(0, 20).join(QLatin1Char('&'));
         kind = QStringLiteral("torrent");
     } else if (s.contains("ytId")) {
         url = QStringLiteral("https://www.youtube.com/watch?v=") + s["ytId"].toString();
@@ -442,8 +470,15 @@ QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonNam
 void AddonManager::loadStreams(const QString &type, const QString &videoId, const QJSValue &onGroup,
                                const QJSValue &onDone)
 {
+    QJSValue g = onGroup, d = onDone;
+    loadStreams(type, videoId, std::function<void(QVariantMap)>([this, g](QVariantMap m) { call(g, {m}); }),
+                std::function<void()>([this, d] { call(d, {}); }));
+}
+
+void AddonManager::loadStreams(const QString &type, const QString &videoId, std::function<void(QVariantMap)> groupCb,
+                               std::function<void()> doneCb)
+{
     auto pending = std::make_shared<int>(0);
-    QJSValue groupCb = onGroup, doneCb = onDone;
     for (const Addon &a : m_addons) {
         if (!supports(a.manifest, "stream", type, videoId))
             continue;
@@ -457,23 +492,28 @@ void AddonManager::loadStreams(const QString &type, const QString &videoId, cons
                     streams.append(s.toVariantMap());
             }
             if (!streams.isEmpty())
-                call(groupCb, {QVariantMap{{"addonName", addonName}, {"streams", streams}}});
+                groupCb(QVariantMap{{"addonName", addonName}, {"streams", streams}});
             if (--*pending == 0)
-                call(doneCb, {});
+                doneCb();
         });
     }
     if (*pending == 0)
-        call(doneCb, {});
+        doneCb();
 }
 
 void AddonManager::loadSubtitles(const QString &type, const QString &videoId, const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    loadSubtitles(type, videoId, std::function<void(QVariantList)>([this, cb](QVariantList l) { call(cb, {QVariant(l)}); }));
+}
+
+void AddonManager::loadSubtitles(const QString &type, const QString &videoId, std::function<void(QVariantList)> cb)
 {
     struct State {
         int pending = 0;
         QVariantList subs;
     };
     auto st = std::make_shared<State>();
-    QJSValue cb = callback;
     for (const Addon &a : m_addons) {
         if (!supports(a.manifest, "subtitles", type, videoId))
             continue;
@@ -486,9 +526,9 @@ void AddonManager::loadSubtitles(const QString &type, const QString &videoId, co
                                                 {"id", s["id"].toString()}});
             }
             if (--st->pending == 0)
-                call(cb, {QVariant(st->subs)});
+                cb(st->subs);
         });
     }
     if (st->pending == 0)
-        call(cb, {QVariant(QVariantList())});
+        cb(QVariantList());
 }

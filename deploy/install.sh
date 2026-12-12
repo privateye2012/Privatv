@@ -1,5 +1,5 @@
 #!/bin/bash
-# PrivaTV installer for Armbian / Debian / Ubuntu (arm64 TV boxes and PCs).
+# JIMMY installer for Armbian / Debian / Ubuntu (arm64 TV boxes and PCs).
 #
 #   sudo ./deploy/install.sh            build, install and start on boot
 #   sudo ./deploy/install.sh --no-service   only build and install
@@ -24,7 +24,7 @@ apt-get install -y --no-install-recommends \
     qt6-base-dev qt6-declarative-dev libqt6opengl6-dev qt6-qpa-plugins \
     qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
     qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript \
-    libmpv-dev zlib1g-dev \
+    libmpv-dev zlib1g-dev libtorrent-rasterbar-dev ffmpeg \
     libgl1-mesa-dri libegl1 libgles2 libgbm1 \
     alsa-utils fonts-dejavu-core fonts-noto-core
 
@@ -79,7 +79,7 @@ EOF
 # Local overrides for the screen (one VAR=value per line).
 if [ ! -f /etc/privatv/env ]; then
 cat > /etc/privatv/env <<'ENVEOF'
-# PrivaTV: opções do ecrã. Depois de mudar: sudo systemctl restart privatv
+# JIMMY: opções do ecrã. Depois de mudar: sudo systemctl restart privatv
 # Desenha tudo numa só thread (evita tremer/piscar em GPUs Mali fracas):
 QSG_RENDER_LOOP=basic
 # Se ainda tremer, experimenta tirar o # da linha seguinte:
@@ -89,7 +89,7 @@ fi
 
 cat > /etc/systemd/system/privatv.service <<'EOF'
 [Unit]
-Description=PrivaTV
+Description=JIMMY (filmes, séries e TV)
 After=network-online.target sound.target systemd-user-sessions.service
 Wants=network-online.target
 Conflicts=getty@tty1.service
@@ -127,7 +127,8 @@ systemctl restart privatv.service
 
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo
-echo "PrivaTV instalada e a correr."
+echo "JIMMY instalado e a correr."
 echo "  Comando no telemóvel: http://${IP:-IP-da-box}:8080  (o PIN aparece na TV)"
+echo "  TVs sem app (Hisense, Samsung, LG...): abrir no browser da TV http://${IP:-IP-da-box}:8080/tv"
 echo "  Ver registos:         journalctl -u privatv -f"
 echo "  Parar / arrancar:     systemctl stop privatv / systemctl start privatv"
