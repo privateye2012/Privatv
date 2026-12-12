@@ -52,20 +52,27 @@ echo "==> A configurar o arranque automático"
 # Find the DRM card that drives the HDMI output (on the H6 the GPU, Panfrost,
 # is a separate card without outputs).
 CARD=""
+OUTPUT="HDMI1"
 for conn in /sys/class/drm/card*-HDMI-*; do
     [ -e "$conn" ] || continue
-    CARD="/dev/dri/$(basename "$conn" | cut -d- -f1)"
+    name="$(basename "$conn")"            # e.g. card1-HDMI-A-1
+    CARD="/dev/dri/${name%%-*}"
+    OUTPUT="HDMI${name##*-}"              # Qt calls it HDMI1
     break
 done
 [ -z "$CARD" ] && CARD="/dev/dri/card0"
-echo "    ecrã: $CARD"
+# Always 1080p at 60 Hz: the TV's preferred mode can be 4K (too heavy for
+# the GPU) or interlaced (1080i shakes whenever the picture changes).
+MODE="${PRIVATV_MODE:-1920x1080@60}"
+echo "    ecrã: $CARD $OUTPUT $MODE"
 
 mkdir -p /etc/privatv
 cat > /etc/privatv/kms.json <<EOF
 {
   "device": "$CARD",
   "hwcursor": false,
-  "pbuffers": true
+  "pbuffers": true,
+  "outputs": [ { "name": "$OUTPUT", "mode": "$MODE" } ]
 }
 EOF
 
