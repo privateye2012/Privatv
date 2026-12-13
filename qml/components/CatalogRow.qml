@@ -13,7 +13,7 @@ FocusScope {
     property bool loading: false
     property bool loadingMore: false
     property bool exhausted: false
-    readonly property bool landscape: descriptor.kind === "continue"
+    readonly property bool landscape: descriptor.kind === "continue" || descriptor.landscape === true
     readonly property bool empty: !loading && items.length === 0
     signal itemFocused(var item)
 
@@ -29,7 +29,7 @@ FocusScope {
         } else if (k === "favorites") {
             items = Qt.binding(function() { return Library.favorites })
         } else if (k === "preset") {
-            items = descriptor.items || []
+            if (!items.length) items = descriptor.items || []
         } else {
             loading = true
             Addons.loadCatalog(descriptor.addon, descriptor.type, descriptor.id, 0, function(list) {
@@ -99,7 +99,7 @@ FocusScope {
             item: modelData
             landscape: row.landscape
             focus: ListView.isCurrentItem
-            progress: row.landscape && modelData.duration > 0 ? modelData.position / modelData.duration : -1
+            progress: row.landscape && modelData.duration > 0 && modelData.position > 0 ? modelData.position / modelData.duration : -1
             onActivated: {
                 list.currentIndex = index
                 Theme.nav.openItem(modelData)

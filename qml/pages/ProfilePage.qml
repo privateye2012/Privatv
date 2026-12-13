@@ -89,6 +89,27 @@ FocusScope {
                 font.pixelSize: Theme.px(50); font.bold: true
                 elide: Text.ElideRight
             }
+            // What you have seen, at a glance.
+            Text {
+                width: parent.width
+                visible: text !== ""
+                text: {
+                    var w = Library.watched, films = 0, shows = 0, eps = 0
+                    for (var i = 0; i < w.length; ++i) {
+                        if (w[i].type === "movie") films++
+                        else if (w[i].type === "series") { shows++; eps += w[i].episodes || 0 }
+                    }
+                    var parts = []
+                    if (films) parts.push(I18n.s.statFilms.replace("%1", films))
+                    if (shows) parts.push(I18n.s.statShows.replace("%1", shows))
+                    if (eps) parts.push(I18n.s.statEpisodes.replace("%1", eps))
+                    return parts.join("   ·   ")
+                }
+                color: Theme.text
+                opacity: 0.8
+                font.pixelSize: Theme.fontSmall; font.bold: true
+                elide: Text.ElideRight
+            }
             Text {
                 width: parent.width
                 text: page.signedIn ? "☁  " + I18n.s.profileSynced : I18n.s.profileGuestNote
@@ -218,36 +239,46 @@ FocusScope {
 
     // ------------------------------------------------------------ posters
 
-    GridView {
-        id: grid
-        anchors { top: tabRow.bottom; topMargin: Theme.px(40); left: header.left; right: parent.right; rightMargin: Theme.px(40); bottom: parent.bottom }
-        model: page.items
-        clip: true
-        cellWidth: Theme.px(222)
-        cellHeight: Theme.px(360)
-        keyNavigationEnabled: true
-        highlightMoveDuration: Theme.normal
-        topMargin: Theme.px(12)
-        // Leaving the first row upwards goes back to the counters.
-        Keys.onUpPressed: (event) => {
-            var perRow = Math.max(1, Math.floor(width / cellWidth))
-            if (currentIndex < perRow) {
-                tabRep.itemAt(page.tabIndex()).forceActiveFocus()
-            } else moveCurrentIndexUp()
+    // The tab's titles in rows by kind: films, series, the rest. "A ver"
+    // uses wide cards with the picture and how far you got.
+    readonly property var sections: {
+        var by = { movie: [], series: [], other: [] }
+        for (var i = 0; i < items.length; ++i) {
+            var t = items[i].type
+            by[t === "movie" ? "movie" : t === "series" ? "series" : "other"].push(items[i])
         }
-        onModelChanged: currentIndex = Math.min(currentIndex, count - 1)
+        var wide = tab === "watching"
+        var out = []
+        if (by.movie.length) out.push({ kind: "preset", landscape: wide, items: by.movie, title: I18n.s.movies + "  ·  " + by.movie.length })
+        if (by.series.length) out.push({ kind: "preset", landscape: wide, items: by.series, title: I18n.s.series + "  ·  " + by.series.length })
+        if (by.other.length) out.push({ kind: "preset", landscape: wide, items: by.other, title: I18n.s.profileOther + "  ·  " + by.other.length })
+        return out
+    }
 
-        delegate: FocusScope {
-            width: grid.cellWidth; height: grid.cellHeight
-            focus: GridView.isCurrentItem
-            z: activeFocus ? 2 : 1
-            PosterCard {
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: Theme.px(10)
-                item: modelData
-                focus: true
-                onActivated: { grid.currentIndex = index; Theme.nav.openItem(modelData) }
-            }
+    ListView {
+        id: grid
+        anchors { top: tabRow.bottom; topMargin: Theme.px(36); left: header.left; leftMargin: -Theme.px(8); right: parent.right; bottom: parent.bottom }
+        model: page.sections
+        clip: true
+        spacing: Theme.px(8)
+        keyNavigationEnabled: true
+        highlightRangeMode: ListView.ApplyRange
+        preferredHighlightBegin: 0
+        preferredHighlightEnd: height * 0.6
+        highlightMoveDuration: Theme.normal
+        highlightMoveVelocity: -1
+        onModelChanged: currentIndex = Math.max(0, Math.min(currentIndex, count - 1))
+        // Leaving the first row upwards goes back to the counters.
+        Keys.onUpPressed: {
+            if (currentIndex <= 0) tabRep.itemAt(page.tabIndex()).forceActiveFocus()
+            else decrementCurrentIndex()
+        }
+        delegate: CatalogRow {
+            width: grid.width
+            descriptor: modelData
+            items: modelData.items
+            title: modelData.title
+            focus: ListView.isCurrentItem
         }
     }
 
