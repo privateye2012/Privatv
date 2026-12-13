@@ -120,6 +120,12 @@ Cada capa mostra o que já fizeste com ela, só com o símbolo, sem botões: **�
 
 Por baixo do logótipo JIMMY, o pequeno avatar abre **O meu perfil**, que junta tudo: quem está a usar a box (conta ou convidado), três contadores (**▶ A ver**, **♥ Favoritos**, **✓ Vistos**) que servem de separadores, e por baixo a grelha de capas de cada um. É só escolher e carregar em OK para abrir.
 
+## Fontes e arranque do vídeo
+
+Num filme, as fontes aparecem logo na página (sem botão «Ver»): ← → para escolher, OK para ver. Ficam agrupadas por **720p**, depois **1080p**, depois **4K** (no fim as sem informação e as de fraca qualidade); dentro de cada grupo, primeiro as com mais **seeders** e tamanho razoável (ficheiros enormes descem). As de 4K/HEVC/10-bit têm o aviso **⚠ Pesado**, porque a box pode não as conseguir mostrar bem. Nas séries, ao escolher um episódio aparece a mesma linha.
+
+Para o vídeo começar mais depressa, a box já prepara a fonte em que estás (o torrent recebe a informação e os primeiros megabytes antes de carregares em OK). Enquanto carrega, em vez de ecrã preto aparece a imagem do filme com o estado (ligações e velocidade, nos torrents).
+
 ## Extensões pelo telemóvel
 
 No telemóvel, o separador **Extensões** mostra as que tens (remover, mudar a ordem, configurar) e o **catálogo oficial do Stremio** com pesquisa e categorias (Filmes, Séries, Anime, Legendas, TV e canais): um toque e fica instalada na box. Na TV, a página Extensões tem o mesmo catálogo em **Descobrir**, também com pesquisa e categorias. Qualquer outra extensão do Stremio instala-se colando o endereço (`…/manifest.json` ou `stremio://…`) no telemóvel ou na TV.

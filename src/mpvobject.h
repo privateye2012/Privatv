@@ -19,6 +19,8 @@ class MpvObject : public QQuickFramebufferObject
     Q_PROPERTY(bool idle READ idle NOTIFY idleChanged)
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
     Q_PROPERTY(QString hwdecCurrent READ hwdecCurrent NOTIFY hwdecCurrentChanged)
+    // True once the video output shows frames (until then: loading screen).
+    Q_PROPERTY(bool videoReady READ videoReady NOTIFY videoReadyChanged)
 
 public:
     explicit MpvObject(QQuickItem *parent = nullptr);
@@ -34,6 +36,7 @@ public:
     bool idle() const { return m_idle; }
     QVariantList tracks() const { return m_tracks; }
     QString hwdecCurrent() const { return m_hwdecCurrent; }
+    bool videoReady() const { return m_videoReady; }
 
     Q_INVOKABLE void applySettings(const QVariantMap &s);
     Q_INVOKABLE void play(const QString &url, double startSeconds = 0);
@@ -57,6 +60,7 @@ signals:
     void idleChanged();
     void tracksChanged();
     void hwdecCurrentChanged();
+    void videoReadyChanged();
     void fileLoaded();
     void endOfFile();
     void playbackError(const QString &message);
@@ -75,4 +79,5 @@ private:
     bool m_idle = true;
     QVariantList m_tracks;
     QString m_hwdecCurrent;
+    bool m_videoReady = false;
 };

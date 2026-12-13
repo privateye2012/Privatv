@@ -233,5 +233,14 @@
  "profileEmptyWatching": "Nada a meio. O que começares a ver aparece aqui.",
  "profileEmptyFavorites": "Ainda sem favoritos. Usa ♡ na página de um filme ou série.",
  "profileEmptyWatched": "Ainda não viste nada até ao fim.",
- "watchedPlural": "Vistos"
+ "watchedPlural": "Vistos",
+ "sourceBest": "Melhor",
+ "sourceHeavy": "Pesado",
+ "sourceDirect": "Direto",
+ "resumeAt": "Continuar em",
+ "loadConnecting": "A ligar à fonte…",
+ "loadTorrentMeta": "A obter informação do torrent…",
+ "loadTorrentPeers": "%1 ligações · %2/s",
+ "loadPreparing": "A preparar o vídeo…",
+ "sourcesOrder": "720p, 1080p e 4K · por seeders e tamanho"
 }

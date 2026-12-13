@@ -18,6 +18,10 @@ FocusScope {
     property string videoId: ""
     property string videoTitle: ""
     property bool isTrailer: false
+    property bool torrent: false        // torrent source: show peers while it starts
+    property var torrentStats: ({})
+    // The picture is up (or, for sound only, playback has clearly begun).
+    readonly property bool ready: mpv.videoReady || (started && mpv.position > 2)
     property bool trailerSubs: false    // original trailer: add YouTube's subtitles
     property var channels: []          // live TV: channel list for zapping
     property int channelIndex: -1
@@ -361,36 +365,120 @@ FocusScope {
         function restart() { banner.opacity = 1; bannerTimer.restart() }
     }
 
-    // Loading / buffering / error in the middle.
+    // Until the first frame: the title's image, not a black screen, with what
+    // is happening (connecting, torrent peers and speed, preparing).
+    Timer {
+        interval: 1000; repeat: true; triggeredOnStart: true
+        running: page.torrent && !page.ready
+        onTriggered: page.torrentStats = Torrents.stats(page.url)
+    }
+    function loadingText() {
+        if (errorText !== "") return errorText
+        if (torrent && !started) {
+            var st = torrentStats || {}
+            if (!st.hasMetadata) return I18n.s.loadTorrentMeta
+            return I18n.s.loadTorrentPeers.replace("%1", st.peers || 0)
+                     .replace("%2", ((st.downloadSpeed || 0) / 1048576).toFixed(1) + " MB")
+        }
+        if (mpv.buffering) return I18n.s.buffering + " " + mpv.bufferingPercent + "%"
+        return started ? I18n.s.loadPreparing : I18n.s.loadConnecting
+    }
+    Item {
+        id: loadingScreen
+        anchors.fill: parent
+        opacity: page.ready && page.errorText === "" ? 0 : 1
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+
+        Rectangle { anchors.fill: parent; color: Theme.bg }
+        Image {
+            anchors.fill: parent
+            source: page.isLive ? "" : (page.meta.background || page.meta.poster || "")
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            sourceSize.width: 1280
+            opacity: status === Image.Ready ? 0.45 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+        }
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#600c0d13" }
+                GradientStop { position: 1.0; color: "#f00c0d13" }
+            }
+        }
+        Column {
+            anchors { left: parent.left; leftMargin: Theme.px(90); bottom: parent.bottom; bottomMargin: Theme.px(110) }
+            spacing: Theme.px(14)
+            Text {
+                text: page.title
+                color: Theme.text
+                font.pixelSize: Theme.fontTitle; font.bold: true
+            }
+            Text {
+                visible: text !== ""
+                text: page.subtitle
+                color: Theme.accent2
+                font.pixelSize: Theme.fontNormal
+            }
+            Row {
+                spacing: Theme.px(18)
+                topPadding: Theme.px(16)
+                Rectangle {
+                    id: spinner
+                    visible: page.errorText === ""
+                    width: Theme.px(44); height: width; radius: width / 2
+                    color: "transparent"
+                    border.width: Theme.px(5)
+                    border.color: "#40ffffff"
+                    Rectangle {
+                        width: Theme.px(11); height: width; radius: width / 2
+                        color: Theme.accent
+                        x: parent.width / 2 - width / 2; y: -Theme.px(3)
+                    }
+                    RotationAnimation on rotation {
+                        running: loadingScreen.visible && spinner.visible
+                        from: 0; to: 360; duration: 1000; loops: Animation.Infinite
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: page.loadingText()
+                    color: page.errorText !== "" ? Theme.danger : "white"
+                    font.pixelSize: Theme.fontNormal
+                }
+            }
+        }
+    }
+
+    // Buffering once the picture is up: a small spinner over the video.
     Column {
         anchors.centerIn: parent
-        spacing: Theme.px(16)
-        visible: page.errorText !== "" || !page.started || mpv.buffering
+        spacing: Theme.px(12)
+        visible: page.ready && mpv.buffering && page.errorText === ""
         Rectangle {
-            id: spinner
+            id: bufSpinner
             anchors.horizontalCenter: parent.horizontalCenter
-            visible: page.errorText === ""
-            width: Theme.px(64); height: width; radius: width / 2
+            width: Theme.px(56); height: width; radius: width / 2
             color: "transparent"
             border.width: Theme.px(6)
             border.color: "#40ffffff"
             Rectangle {
-                width: Theme.px(14); height: width; radius: width / 2
+                width: Theme.px(13); height: width; radius: width / 2
                 color: Theme.accent
                 x: parent.width / 2 - width / 2; y: -Theme.px(4)
             }
             RotationAnimation on rotation {
-                running: spinner.visible && spinner.parent.visible
+                running: bufSpinner.parent.visible
                 from: 0; to: 360; duration: 1000; loops: Animation.Infinite
             }
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: page.errorText !== "" ? page.errorText
-                 : mpv.buffering ? I18n.s.buffering + " " + mpv.bufferingPercent + "%"
-                 : I18n.s.loading
+            text: I18n.s.buffering + " " + mpv.bufferingPercent + "%"
             color: "white"
             font.pixelSize: Theme.fontNormal
+            style: Text.Outline; styleColor: "#80000000"
         }
     }
 

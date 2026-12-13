@@ -18,6 +18,7 @@ enum ObservedProp : uint64_t {
     PropIdle,
     PropTrackList,
     PropHwdec,
+    PropVoConfigured,
 };
 
 QVariant nodeToVariant(const mpv_node *n)
@@ -141,6 +142,14 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
     mpv_set_option_string(h, "demuxer-max-bytes", "64MiB");
     mpv_set_option_string(h, "demuxer-max-back-bytes", "16MiB");
     mpv_set_option_string(h, "cache", "yes");
+    // Start sooner: probe the stream for less time (network sources and
+    // torrents spend seconds here otherwise) and only wait for a little
+    // data before the first frame.
+    mpv_set_option_string(h, "demuxer-lavf-analyzeduration", "1");
+    mpv_set_option_string(h, "cache-pause-initial", "no");
+    mpv_set_option_string(h, "cache-pause-wait", "2");
+    // YouTube is only for trailers: do not ask yt-dlp about other links.
+    mpv_set_option_string(h, "script-opts", "ytdl_hook-try_ytdl_first=no");
     // PRIVATV_MPV_AO=null: play without sound (machines with no audio device).
     if (qEnvironmentVariableIsSet("PRIVATV_MPV_AO"))
         mpv_set_option_string(h, "ao", qgetenv("PRIVATV_MPV_AO").constData());
@@ -156,6 +165,7 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
     mpv_observe_property(h, PropIdle, "idle-active", MPV_FORMAT_FLAG);
     mpv_observe_property(h, PropTrackList, "track-list", MPV_FORMAT_NODE);
     mpv_observe_property(h, PropHwdec, "hwdec-current", MPV_FORMAT_STRING);
+    mpv_observe_property(h, PropVoConfigured, "vo-configured", MPV_FORMAT_FLAG);
 
     mpv_set_wakeup_callback(h, [](void *ctx) {
         QMetaObject::invokeMethod(static_cast<MpvObject *>(ctx), "processEvents", Qt::QueuedConnection);
@@ -220,6 +230,10 @@ void MpvObject::processEvents()
                 m_hwdecCurrent = has ? QString::fromUtf8(*static_cast<char **>(p->data)) : QString();
                 emit hwdecCurrentChanged();
                 break;
+            case PropVoConfigured:
+                m_videoReady = has && *static_cast<int *>(p->data);
+                emit videoReadyChanged();
+                break;
             }
             break;
         }
@@ -270,6 +284,8 @@ void MpvObject::applySettings(const QVariantMap &s)
         set("vd-lavc-fast", "yes");
         set("vd-lavc-skiploopfilter", "all");
         set("framedrop", "decoder+vo");
+        // Seek to the nearest keyframe (resume, ← →): much faster on a weak CPU.
+        set("hr-seek", "no");
     } else {
         set("scale", "spline36");
         set("dscale", "mitchell");
@@ -280,6 +296,7 @@ void MpvObject::applySettings(const QVariantMap &s)
         set("vd-lavc-fast", "no");
         set("vd-lavc-skiploopfilter", "default");
         set("framedrop", "vo");
+        set("hr-seek", "default");
     }
 }
 

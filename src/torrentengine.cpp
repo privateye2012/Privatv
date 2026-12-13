@@ -547,6 +547,9 @@ void TorrentEngine::ensureSession()
     sp.set_bool(lt::settings_pack::strict_end_game_mode, false);
     sp.set_int(lt::settings_pack::request_timeout, 10);
     sp.set_int(lt::settings_pack::piece_timeout, 10);
+    // Find peers sooner when a video starts.
+    sp.set_int(lt::settings_pack::connection_speed, 60);
+    sp.set_int(lt::settings_pack::torrent_connect_boost, 40);
     m_session = std::make_unique<lt::session>(lt::session_params(sp));
 }
 
@@ -785,6 +788,69 @@ QString TorrentEngine::lanUrl(const QString &url, const QStringList &headers) co
     if (name.isEmpty())
         name = QStringLiteral("video");
     return QStringLiteral("http://%1:%2/proxy?%3").arg(Lan::address()).arg(port()).arg(q.toString(QUrl::FullyEncoded));
+}
+
+void TorrentEngine::warm(const QString &url)
+{
+    const QUrl u(url);
+    if (u.host() != QLatin1String("127.0.0.1") && u.host() != QLatin1String("localhost"))
+        return;
+    const QString hash = u.path().section(QLatin1Char('/'), 1, 1).toLower();
+    if (hash.size() != 40 && hash.size() != 32)
+        return;
+    const int idx = u.path().section(QLatin1Char('/'), 2, 2).toInt();
+    if (m_torrents.contains(hash)) {
+        m_torrents[hash]->lastUse = QDateTime::currentMSecsSinceEpoch();
+        return;
+    }
+    QStringList trackers;
+    for (const auto &kv : QUrlQuery(u).queryItems(QUrl::FullyDecoded))
+        if (kv.first == QLatin1String("tr"))
+            trackers << kv.second;
+    std::shared_ptr<Torrent> t = torrent(hash, trackers);
+    release(hash);                       // not playing: housekeeping may drop it later
+    if (!t->handle.is_valid())
+        return;
+    // Once the metadata is in, ask for the start and the end of the video.
+    auto timer = new QTimer(this);
+    auto tries = std::make_shared<int>(0);
+    timer->start(500);
+    connect(timer, &QTimer::timeout, this, [timer, t, idx, tries] {
+        if (++*tries > 240 || !t->handle.is_valid() || t->streams > 0 || t->prioritised) {
+            timer->deleteLater();
+            return;
+        }
+        auto info = t->handle.torrent_file();
+        if (!info)
+            return;
+        timer->deleteLater();
+        const lt::file_storage &fs = info->files();
+        int fileIdx = idx >= 0 && idx < fs.num_files() ? idx : -1;
+        qint64 best = -1;
+        for (int i = 0; fileIdx < 0 && i < fs.num_files(); ++i) {
+            const lt::file_index_t fi(i);
+            if (isVideo(QString::fromStdString(fs.file_name(fi).to_string())) && fs.file_size(fi) > best)
+                best = fs.file_size(fi);
+        }
+        for (int i = 0; fileIdx < 0 && i < fs.num_files(); ++i)
+            if (fs.file_size(lt::file_index_t(i)) == best)
+                fileIdx = i;
+        if (fileIdx < 0)
+            return;
+        const lt::file_index_t fi(fileIdx);
+        const qint64 size = fs.file_size(fi);
+        t->handle.prioritize_pieces(std::vector<lt::download_priority_t>(info->num_pieces(), lt::dont_download));
+        t->prioritised = true;
+        const int first = int(static_cast<int>(fs.map_file(fi, 0, 1).piece));
+        const int head = int(static_cast<int>(fs.map_file(fi, qMin<qint64>(size - 1, 12 * 1024 * 1024), 1).piece));
+        const int tailStart = int(static_cast<int>(fs.map_file(fi, qMax<qint64>(0, size - 3 * 1024 * 1024), 1).piece));
+        const int last = int(static_cast<int>(fs.map_file(fi, qMax<qint64>(0, size - 1), 1).piece));
+        for (int p = first; p <= head; ++p)
+            t->handle.piece_priority(lt::piece_index_t(p), lt::top_priority);
+        for (int p = tailStart; p <= last; ++p)
+            t->handle.piece_priority(lt::piece_index_t(p), lt::top_priority);
+        t->handle.resume();
+    });
 }
 
 QVariantMap TorrentEngine::stats(const QString &url) const

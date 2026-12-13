@@ -233,5 +233,14 @@
  "profileEmptyWatching": "Rien en cours. Ce que tu commences apparaît ici.",
  "profileEmptyFavorites": "Pas encore de favoris. Utilise ♡ sur la page d'un film ou d'une série.",
  "profileEmptyWatched": "Tu n'as encore rien terminé.",
- "watchedPlural": "Vus"
+ "watchedPlural": "Vus",
+ "sourceBest": "Meilleure",
+ "sourceHeavy": "Lourd",
+ "sourceDirect": "Direct",
+ "resumeAt": "Reprendre à",
+ "loadConnecting": "Connexion à la source…",
+ "loadTorrentMeta": "Récupération du torrent…",
+ "loadTorrentPeers": "%1 pairs · %2/s",
+ "loadPreparing": "Préparation de la vidéo…",
+ "sourcesOrder": "720p, 1080p et 4K · par sources et taille"
 }

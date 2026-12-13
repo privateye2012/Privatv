@@ -30,7 +30,8 @@ FocusScope {
             page.findTrailer()
             Tmdb.describe(page.meta.type, page.meta.id, page.meta.description || "", function(t) { if (t) page.localDescription = t })
         })
-        playBtn.forceActiveFocus()
+        if (isSeries) playBtn.forceActiveFocus()
+        else sourceRow.forceActiveFocus()
     }
 
     function buildSeasons() {
@@ -192,7 +193,7 @@ FocusScope {
             color: "#dcdce6"
             font.pixelSize: Theme.fontNormal
             wrapMode: Text.WordWrap
-            maximumLineCount: 6
+            maximumLineCount: page.isSeries ? 6 : 4
             elide: Text.ElideRight
             lineHeight: 1.2
         }
@@ -210,8 +211,10 @@ FocusScope {
             spacing: Theme.px(18)
             topPadding: Theme.px(10)
 
+            // Movies show their sources right on this page (no extra step).
             TvButton {
                 id: playBtn
+                visible: page.isSeries
                 primary: true
                 icon: "▶"
                 text: page.resumeEntry ? I18n.s.resume + (page.isSeries ? " " + String(page.resumeEntry.videoTitle).split(" · ")[0] : "")
@@ -226,7 +229,7 @@ FocusScope {
                 icon: "▷"
                 text: page.trailerLabel()
                 onClicked: page.playTrailer()
-                KeyNavigation.left: playBtn
+                KeyNavigation.left: playBtn.visible ? playBtn : null
                 KeyNavigation.right: favBtn
             }
             TvButton {
@@ -235,6 +238,10 @@ FocusScope {
                 icon: fav ? "♥" : "♡"
                 text: fav ? I18n.s.favoriteRemove : I18n.s.favoriteAdd
                 onClicked: Library.toggleFavorite(page.meta)
+                Keys.onDownPressed: (event) => {
+                    if (!page.isSeries) sourceRow.forceActiveFocus()
+                    else event.accepted = false
+                }
                 KeyNavigation.left: trailerBtn.visible ? trailerBtn : playBtn
                 KeyNavigation.right: seenBtn
             }
@@ -249,12 +256,41 @@ FocusScope {
                     if (mark) Theme.nav.toast(I18n.s.watchedDone)
                 }
                 KeyNavigation.left: favBtn
+                Keys.onDownPressed: (event) => {
+                    if (!page.isSeries) sourceRow.forceActiveFocus()
+                    else event.accepted = false
+                }
                 Keys.onRightPressed: (event) => {
                     if (page.isSeries && episodeList.count) episodeList.forceActiveFocus()
                     else event.accepted = false
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------ sources (movies)
+
+    Text {
+        visible: !page.isSeries && !!page.resumeEntry
+        anchors { left: sourceRow.left; bottom: sourceRow.top; bottomMargin: Theme.px(10) }
+        text: page.resumeEntry ? "▶ " + I18n.s.resumeAt + " " + page.clock(page.resumeEntry.position) : ""
+        color: Theme.accent2
+        font.pixelSize: Theme.fontSmall
+    }
+    SourceRow {
+        id: sourceRow
+        visible: !page.isSeries
+        enabled: visible
+        anchors { left: parent.left; leftMargin: Theme.px(70); right: parent.right; bottom: parent.bottom; bottomMargin: Theme.px(40) }
+        meta: page.meta
+        videoId: page.isSeries ? "" : page.preview.id
+        videoTitle: page.meta.name || page.preview.name || ""
+        Keys.onUpPressed: (trailerBtn.visible ? trailerBtn : favBtn).forceActiveFocus()
+    }
+    function clock(sec) {
+        sec = Math.floor(sec || 0)
+        var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60
+        return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (s2 < 10 ? "0" : "") + s2
     }
 
     // ------------------------------------------------------------ episodes

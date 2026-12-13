@@ -42,6 +42,10 @@ public:
 
     // Peers, speed and progress for the player's loading screen.
     Q_INVOKABLE QVariantMap stats(const QString &url) const;
+    // Start a source before it is played (the best one on a movie's page):
+    // get its metadata and the first and last megabytes, so OK starts fast.
+    // Forgotten after a couple of minutes if it is not played.
+    Q_INVOKABLE void warm(const QString &url);
 
     // Used by the streaming connections.
     struct Torrent {
