@@ -206,66 +206,163 @@ FocusScope {
             elide: Text.ElideRight
         }
 
-        Row {
-            id: buttons
-            spacing: Theme.px(18)
-            topPadding: Theme.px(10)
+        // Series: one clear button to start (or carry on). Movies show
+        // their sources right below instead.
+        TvButton {
+            id: playBtn
+            visible: page.isSeries
+            primary: true
+            icon: "▶"
+            text: page.resumeEntry ? I18n.s.resume + " " + String(page.resumeEntry.videoTitle).split(" · ")[0] : I18n.s.play
+            focus: page.isSeries
+            onClicked: page.playMain()
+            Keys.onUpPressed: corner.enter()
+            Keys.onRightPressed: if (episodeList.count) episodeList.forceActiveFocus()
+            Keys.onDownPressed: if (episodeList.count) episodeList.forceActiveFocus()
+        }
+    }
 
-            // Movies show their sources right on this page (no extra step).
-            TvButton {
-                id: playBtn
-                visible: page.isSeries
-                primary: true
-                icon: "▶"
-                text: page.resumeEntry ? I18n.s.resume + (page.isSeries ? " " + String(page.resumeEntry.videoTitle).split(" · ")[0] : "")
-                                       : I18n.s.play
-                focus: true
-                onClicked: page.playMain()
-                KeyNavigation.right: trailerBtn.visible ? trailerBtn : favBtn
-            }
-            TvButton {
-                id: trailerBtn
+    // ------------------------------------------------------------ corner actions
+    // Trailer, favourite, watched and "out of Continuar a ver": plain symbols
+    // in the top-right corner, read at a glance; the focused one says what OK does.
+
+    Item {
+        id: corner
+        anchors { right: parent.right; rightMargin: Theme.px(60); top: parent.top; topMargin: Theme.px(44) }
+        width: actions.width
+        height: actions.height + hint.height + Theme.px(6)
+        opacity: page.loaded ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+
+        readonly property var items: [trailerAct, favAct, seenAct, dropAct].filter(function(i) { return i.visible })
+        function enter() { if (items.length) items[0].forceActiveFocus() }
+        function move(from, step) {
+            var i = items.indexOf(from) + step
+            if (i >= 0 && i < items.length) items[i].forceActiveFocus()
+            else if (i < 0 && page.isSeries) playBtn.forceActiveFocus()
+        }
+        function down() {
+            if (!page.isSeries) sourceRow.forceActiveFocus()
+            else if (episodeList.count) episodeList.forceActiveFocus()
+            else playBtn.forceActiveFocus()
+        }
+        readonly property Item focused: items.filter(function(i) { return i.activeFocus })[0] || null
+
+        Row {
+            id: actions
+            anchors.right: parent.right
+            spacing: Theme.px(34)
+
+            CornerAction {
+                id: trailerAct
                 visible: page.trailer !== null
-                icon: "▷"
-                text: page.trailerLabel()
-                onClicked: page.playTrailer()
-                KeyNavigation.left: playBtn.visible ? playBtn : null
-                KeyNavigation.right: favBtn
+                symbol: "▷"
+                caption: "Trailer"
+                hint: page.trailerLabel()
+                onActivated: page.playTrailer()
             }
-            TvButton {
-                id: favBtn
-                property bool fav: Library.favorites && Library.isFavorite(page.preview.id)
-                icon: fav ? "♥" : "♡"
-                text: fav ? I18n.s.favoriteRemove : I18n.s.favoriteAdd
-                onClicked: Library.toggleFavorite(page.meta)
-                Keys.onDownPressed: (event) => {
-                    if (!page.isSeries) sourceRow.forceActiveFocus()
-                    else event.accepted = false
-                }
-                KeyNavigation.left: trailerBtn.visible ? trailerBtn : playBtn
-                KeyNavigation.right: seenBtn
+            CornerAction {
+                id: favAct
+                readonly property bool fav: (Library.revision, Library.isFavorite(page.preview.id))
+                symbol: fav ? "♥" : "♡"
+                on: fav
+                onColor: "#ff4d6d"
+                caption: I18n.s.favoriteShort
+                hint: fav ? I18n.s.favoriteRemove : I18n.s.favoriteAdd
+                onActivated: Library.toggleFavorite(page.meta)
             }
-            TvButton {
-                id: seenBtn
+            CornerAction {
+                id: seenAct
                 readonly property bool seen: (Library.revision, Library.isWatched(page.preview.id))
-                icon: "✓"
-                text: seen ? I18n.s.watchedDone : I18n.s.markWatched
-                onClicked: {
+                symbol: "✓"
+                on: seen
+                onColor: "#4ade80"
+                caption: I18n.s.watchedShort
+                hint: seen ? I18n.s.watchedUnmark : I18n.s.markWatched
+                onActivated: {
                     var mark = !seen
                     Library.setWatched(page.meta, "", mark)
                     if (mark) Theme.nav.toast(I18n.s.watchedDone)
                 }
-                KeyNavigation.left: favBtn
-                Keys.onDownPressed: (event) => {
-                    if (!page.isSeries) sourceRow.forceActiveFocus()
-                    else event.accepted = false
-                }
-                Keys.onRightPressed: (event) => {
-                    if (page.isSeries && episodeList.count) episodeList.forceActiveFocus()
-                    else event.accepted = false
+            }
+            CornerAction {
+                id: dropAct
+                visible: !!page.resumeEntry
+                symbol: "✕"
+                caption: I18n.s.continueShort
+                hint: I18n.s.continueRemove
+                onActivated: {
+                    var was = activeFocus
+                    Library.removeProgress(page.preview.id)
+                    Theme.nav.toast(I18n.s.continueRemoved)
+                    if (was) Qt.callLater(function() { (seenAct.visible ? seenAct : corner.items[0]).forceActiveFocus() })
                 }
             }
         }
+        Text {
+            id: hint
+            anchors { right: parent.right; top: actions.bottom; topMargin: Theme.px(6) }
+            text: corner.focused ? corner.focused.hint : ""
+            color: Theme.text
+            font.pixelSize: Theme.fontSmall
+            opacity: corner.focused ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+        }
+    }
+
+    component CornerAction: Item {
+        id: act
+        property string symbol: ""
+        property string caption: ""
+        property string hint: ""
+        property bool on: false
+        property color onColor: Theme.accent2
+        signal activated()
+        width: Math.max(sym.implicitWidth, cap.implicitWidth)
+        height: sym.implicitHeight + cap.implicitHeight + Theme.px(2)
+        readonly property bool lit: activeFocus || am.containsMouse
+
+        Text {
+            id: sym
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: act.symbol
+            color: act.on ? act.onColor : (act.lit ? Theme.text : "#c8c8d4")
+            font.pixelSize: Theme.px(40)
+            font.bold: true
+            style: Text.Outline; styleColor: "#80000000"
+            scale: act.activeFocus ? 1.25 : 1
+            Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutBack } }
+            Behavior on color { ColorAnimation { duration: Theme.normal } }
+        }
+        Text {
+            id: cap
+            anchors { top: sym.bottom; topMargin: Theme.px(2); horizontalCenter: parent.horizontalCenter }
+            text: act.caption
+            color: act.lit ? Theme.text : Theme.dim
+            font.pixelSize: Theme.px(17)
+            font.bold: act.activeFocus
+        }
+        // Thin line under the focused one, instead of a button shape.
+        Rectangle {
+            anchors { top: cap.bottom; topMargin: Theme.px(4); horizontalCenter: parent.horizontalCenter }
+            width: act.activeFocus ? cap.implicitWidth : 0
+            height: Theme.px(3); radius: height / 2
+            color: Theme.focus
+            Behavior on width { NumberAnimation { duration: Theme.normal } }
+        }
+        MouseArea {
+            id: am
+            anchors.fill: parent
+            anchors.margins: -Theme.px(8)
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: { act.forceActiveFocus(); act.activated() }
+        }
+        Keys.onReturnPressed: act.activated()
+        Keys.onEnterPressed: act.activated()
+        Keys.onLeftPressed: corner.move(act, -1)
+        Keys.onRightPressed: corner.move(act, 1)
+        Keys.onDownPressed: corner.down()
     }
 
     // ------------------------------------------------------------ sources (movies)
@@ -281,11 +378,14 @@ FocusScope {
         id: sourceRow
         visible: !page.isSeries
         enabled: visible
-        anchors { left: parent.left; leftMargin: Theme.px(70); right: parent.right; bottom: parent.bottom; bottomMargin: Theme.px(40) }
+        anchors { left: parent.left; leftMargin: Theme.px(70); right: parent.right }
+        // Right under the synopsis (with room for the "continue at" line),
+        // never past the bottom of the screen.
+        y: Math.min(info.y + info.height + Theme.px(70), page.height - height - Theme.px(40))
         meta: page.meta
         videoId: page.isSeries ? "" : page.preview.id
         videoTitle: page.meta.name || page.preview.name || ""
-        Keys.onUpPressed: (trailerBtn.visible ? trailerBtn : favBtn).forceActiveFocus()
+        Keys.onUpPressed: corner.enter()
     }
     function clock(sec) {
         sec = Math.floor(sec || 0)
@@ -298,7 +398,7 @@ FocusScope {
     Rectangle {
         id: episodesPanel
         visible: page.isSeries
-        anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: Theme.px(40) }
+        anchors { right: parent.right; top: corner.bottom; bottom: parent.bottom; margins: Theme.px(40); topMargin: Theme.px(24) }
         width: parent.width * 0.42
         radius: Theme.px(20)
         color: "#b3161824"
@@ -352,7 +452,11 @@ FocusScope {
 
             Keys.onLeftPressed: {
                 if (page.seasons.length > 1) page.selectSeason(page.seasonIndex - 1)
-                else seenBtn.forceActiveFocus()
+                else playBtn.forceActiveFocus()
+            }
+            Keys.onUpPressed: {
+                if (currentIndex > 0) decrementCurrentIndex()
+                else corner.enter()
             }
             Keys.onRightPressed: page.selectSeason(page.seasonIndex + 1)
 

@@ -257,5 +257,10 @@
  "subSyncNoAudio": "No se pudo obtener el audio a tiempo. Inténtalo de nuevo.",
  "subSyncNoFfmpeg": "Falta ffmpeg en la caja (ejecuta install.sh otra vez).",
  "subSyncUnsure": "No estoy seguro del ajuste. Prueba con más diálogo o usa − y +.",
- "subSyncDone": "Subtítulo ajustado: %1"
+ "subSyncDone": "Subtítulo ajustado: %1",
+ "favoriteShort": "Favorito",
+ "watchedUnmark": "Desmarcar como visto",
+ "continueShort": "Viendo",
+ "continueRemove": "Quitar de Seguir viendo",
+ "continueRemoved": "Quitado de Seguir viendo"
 }

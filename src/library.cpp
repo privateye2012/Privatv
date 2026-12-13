@@ -123,6 +123,7 @@ QVariantMap Library::lastSource(const QString &id) const
 
 void Library::removeProgress(const QString &id)
 {
+    m_pendingSource.remove(id);
     for (int i = 0; i < m_continue.size(); ++i)
         if (m_continue[i].toMap().value("id") == id)
             m_continue.removeAt(i--);

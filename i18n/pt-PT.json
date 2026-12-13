@@ -257,5 +257,10 @@
  "subSyncNoAudio": "Não consegui ouvir o áudio a tempo. Tenta outra vez daqui a pouco.",
  "subSyncNoFfmpeg": "Falta o ffmpeg na box (corre de novo o install.sh).",
  "subSyncUnsure": "Não tenho a certeza do acerto. Tenta numa parte com mais diálogo ou usa − e +.",
- "subSyncDone": "Legenda acertada: %1"
+ "subSyncDone": "Legenda acertada: %1",
+ "favoriteShort": "Favorito",
+ "watchedUnmark": "Desmarcar como visto",
+ "continueShort": "A ver",
+ "continueRemove": "Tirar do Continuar a ver",
+ "continueRemoved": "Tirado do Continuar a ver"
 }

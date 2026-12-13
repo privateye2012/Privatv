@@ -137,6 +137,8 @@ Por baixo das letras JIMMY, em pequeno, está **O meu perfil**: ao passar por l�
 
 Num filme, as fontes aparecem logo na página (sem botão «Ver»): ← → para escolher, OK para ver. Ficam agrupadas por **720p**, depois **1080p**, depois **4K** (no fim as sem informação e as de fraca qualidade); dentro de cada grupo, primeiro as com mais **seeders** e tamanho razoável (ficheiros enormes descem). As de 4K/HEVC/10-bit têm o aviso **⚠ Pesado**, porque a box pode não as conseguir mostrar bem. Nas séries, ao escolher um episódio aparece a mesma linha.
 
+Na página de um filme ou série, no canto superior direito estão só símbolos, sem botões: **▷ Trailer**, **♡ Favorito**, **✓ Visto** e, se estiveres a ver, **✕ A ver** para o tirar do Continuar a ver. Com ↑ chega-se lá; o símbolo escolhido diz por baixo o que o OK faz.
+
 Ao voltar a um filme ou episódio do **Continuar a ver**, a linha de fontes fica na que estavas a usar, marcada com **↺ Última usada**: basta OK para continuar com a mesma.
 
 Para o vídeo começar mais depressa, a box já prepara a fonte em que estás (o torrent recebe a informação e os primeiros megabytes antes de carregares em OK). Enquanto carrega, em vez de ecrã preto aparece a imagem do filme com o estado (ligações e velocidade, nos torrents).

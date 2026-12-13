@@ -257,5 +257,10 @@
  "subSyncNoAudio": "Impossible d'obtenir l'audio à temps. Réessaie.",
  "subSyncNoFfmpeg": "ffmpeg manque sur la box (relance install.sh).",
  "subSyncUnsure": "Pas sûr du réglage. Essaie pendant plus de dialogue ou utilise − et +.",
- "subSyncDone": "Sous-titres synchronisés : %1"
+ "subSyncDone": "Sous-titres synchronisés : %1",
+ "favoriteShort": "Favori",
+ "watchedUnmark": "Marquer comme non vu",
+ "continueShort": "En cours",
+ "continueRemove": "Retirer de Reprendre",
+ "continueRemoved": "Retiré de Reprendre"
 }

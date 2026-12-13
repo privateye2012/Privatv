@@ -257,5 +257,10 @@
  "subSyncNoAudio": "Could not get the audio in time. Try again in a moment.",
  "subSyncNoFfmpeg": "ffmpeg is missing on the box (run install.sh again).",
  "subSyncUnsure": "Not sure about the match. Try during more dialogue or use − and +.",
- "subSyncDone": "Subtitle synced: %1"
+ "subSyncDone": "Subtitle synced: %1",
+ "favoriteShort": "Favourite",
+ "watchedUnmark": "Unmark as watched",
+ "continueShort": "Watching",
+ "continueRemove": "Remove from Continue watching",
+ "continueRemoved": "Removed from Continue watching"
 }
