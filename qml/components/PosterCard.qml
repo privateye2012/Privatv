@@ -114,6 +114,13 @@ Item {
         }
 
         // Watching: pill top-left and the progress line at the bottom.
+        // "Novos episódios": which one is out.
+        Badge {
+            shown: !!card.item.newEpisode && !card.st.watching
+            anchors { left: parent.left; top: parent.top; margins: Theme.px(8) }
+            label: card.item.newEpisode ? "<font color='#fbbf24'>●</font> " + I18n.s.newEpisodeTag.replace("%1", card.item.newEpisode.season).replace("%2", card.item.newEpisode.episode) : ""
+            labelSize: Theme.px(18)
+        }
         Badge {
             shown: card.st.watching && !card.landscape
             anchors { left: parent.left; top: parent.top; margins: Theme.px(8) }

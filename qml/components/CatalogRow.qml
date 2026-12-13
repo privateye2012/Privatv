@@ -28,6 +28,21 @@ FocusScope {
             items = Qt.binding(function() { return Library.continueWatching })
         } else if (k === "favorites") {
             items = Qt.binding(function() { return Library.favorites })
+        } else if (k === "later") {
+            items = Qt.binding(function() { return Library.later })
+        } else if (k === "newEpisodes") {
+            loading = true
+            Addons.newEpisodes(descriptor.series, function(list) {
+                row.loading = false
+                // Only what hasn't been seen yet.
+                row.items = list.filter(function(m) { return !Library.isWatched(m.id, m.newEpisode.id) })
+            })
+        } else if (k === "because") {
+            loading = true
+            Addons.recommendFor(descriptor.type, descriptor.id, descriptor.exclude, function(r) {
+                row.loading = false
+                row.items = r.items.slice(0, 30)
+            })
         } else if (k === "preset") {
             if (!items.length) items = descriptor.items || []
         } else {

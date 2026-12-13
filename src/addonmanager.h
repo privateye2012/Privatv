@@ -51,6 +51,15 @@ public:
     Q_INVOKABLE void loadCatalogGenre(const QString &transportUrl, const QString &type, const QString &id,
                                       int skip, const QString &genre, const QJSValue &callback);
     Q_INVOKABLE void search(const QString &query, const QJSValue &onGroup);
+    // Series (from the library) with an episode out in the last 30 days:
+    // calls back with their metas plus newEpisode {id, season, episode,
+    // released}, newest first. Remembered for 6 hours.
+    Q_INVOKABLE void newEpisodes(const QVariantList &series, const QJSValue &callback);
+    // "Because you watched X": titles of X's genre from the first catalog
+    // that offers it, without the ids in `exclude`. Calls back with
+    // {genre, items}.
+    Q_INVOKABLE void recommendFor(const QString &type, const QString &id, const QStringList &exclude,
+                                  const QJSValue &callback);
     Q_INVOKABLE void loadMeta(const QString &type, const QString &id, const QJSValue &callback);
     Q_INVOKABLE void loadStreams(const QString &type, const QString &videoId,
                                  const QJSValue &onGroup, const QJSValue &onDone);
@@ -99,6 +108,9 @@ private:
     QList<Addon> m_addons;
     // First page of each catalog, kept on disk so Home shows instantly.
     QJsonObject m_rowCache;
+    QVariantList m_newEpisodes;
+    QString m_newEpisodesKey;
+    qint64 m_newEpisodesAt = 0;
     QTimer m_rowSave;
     void saveRowCache();
     QJsonArray m_collection;      // cached official collection

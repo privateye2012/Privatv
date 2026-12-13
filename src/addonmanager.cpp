@@ -10,6 +10,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QUrl>
+#include <algorithm>
 #include <memory>
 
 namespace {
@@ -694,6 +695,103 @@ void AddonManager::loadMeta(const QString &type, const QString &id, std::functio
         });
     };
     (*tryNext)(0);
+}
+
+// ---------------------------------------------------------------- for you
+
+void AddonManager::newEpisodes(const QVariantList &series, const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    QStringList ids;
+    for (const QVariant &v : series)
+        ids << v.toMap().value("id").toString();
+    const QString key = ids.join(QLatin1Char(','));
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (key == m_newEpisodesKey && now - m_newEpisodesAt < 6 * 3600 * 1000) {
+        call(cb, {QVariant(m_newEpisodes)});
+        return;
+    }
+    if (ids.isEmpty()) {
+        call(cb, {QVariant(QVariantList())});
+        return;
+    }
+    auto found = std::make_shared<QList<QVariantMap>>();
+    auto left = std::make_shared<int>(ids.size());
+    const QDateTime today = QDateTime::currentDateTimeUtc();
+    for (const QString &id : ids) {
+        loadMeta(QStringLiteral("series"), id, std::function<void(QVariant)>([=](QVariant v) {
+            QVariantMap meta = v.toMap();
+            QVariantMap best;
+            QDateTime bestAt;
+            for (const QVariant &ev : meta.value("videos").toList()) {
+                const QVariantMap e = ev.toMap();
+                if (e.value("season").toInt() <= 0)
+                    continue;
+                const QDateTime at = QDateTime::fromString(e.value("released").toString(), Qt::ISODate);
+                if (!at.isValid() || at > today || at.daysTo(today) > 30)
+                    continue;
+                if (!bestAt.isValid() || at > bestAt) {
+                    bestAt = at;
+                    best = QVariantMap{{"id", e.value("id")}, {"season", e.value("season")},
+                                       {"episode", e.value("episode")}, {"released", at.toMSecsSinceEpoch()}};
+                }
+            }
+            if (!best.isEmpty()) {
+                meta.remove("videos");   // heavy, and the detail page reloads it
+                meta["type"] = QStringLiteral("series");
+                meta["newEpisode"] = best;
+                found->append(meta);
+            }
+            if (--*left > 0)
+                return;
+            std::sort(found->begin(), found->end(), [](const QVariantMap &a, const QVariantMap &b) {
+                return a.value("newEpisode").toMap().value("released").toLongLong()
+                       > b.value("newEpisode").toMap().value("released").toLongLong();
+            });
+            QVariantList out;
+            for (const QVariantMap &m : *found)
+                out << m;
+            m_newEpisodes = out;
+            m_newEpisodesKey = key;
+            m_newEpisodesAt = QDateTime::currentMSecsSinceEpoch();
+            call(cb, {QVariant(out)});
+        }));
+    }
+}
+
+void AddonManager::recommendFor(const QString &type, const QString &id, const QStringList &exclude,
+                                const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    loadMeta(type, id, std::function<void(QVariant)>([=](QVariant v) {
+        const QStringList genres = v.toMap().value("genres").toStringList();
+        // The most telling genre first: broad ones only when nothing else.
+        static const QStringList broad{QStringLiteral("Drama"), QStringLiteral("Comedy"),
+                                       QStringLiteral("Action"), QStringLiteral("Adventure")};
+        QStringList order;
+        for (const QString &g : genres)
+            if (!broad.contains(g))
+                order << g;
+        for (const QString &g : genres)
+            if (broad.contains(g))
+                order << g;
+        for (const QString &g : order) {
+            const QVariantList cats = boardCatalogs(type, g);
+            if (cats.isEmpty())
+                continue;
+            const QVariantMap c = cats.first().toMap();
+            loadCatalog(c.value("addon").toString(), type, c.value("id").toString(), 0,
+                        std::function<void(QVariantList)>([=](QVariantList items) {
+                            QVariantList out;
+                            for (const QVariant &it : items)
+                                if (!exclude.contains(it.toMap().value("id").toString()))
+                                    out << it;
+                            call(cb, {QVariantMap{{"genre", g}, {"items", out}}});
+                        }), g);
+            return;
+        }
+        call(cb, {QVariantMap{{"genre", QString()}, {"items", QVariantList()}}});
+    }));
 }
 
 // ---------------------------------------------------------------- streams

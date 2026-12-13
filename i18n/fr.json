@@ -459,5 +459,14 @@
  "speedResult": "Vitesse : %1 Mbps · retester",
  "speedError": "Mesure impossible · réessayer",
  "speedUse": "Utiliser la qualité conseillée : %1",
- "speedApplied": "Qualité mise à jour"
+ "speedApplied": "Qualité mise à jour",
+ "laterShort": "Plus tard",
+ "laterAdd": "Ajouter à « À regarder plus tard »",
+ "laterRemove": "Retirer de « À regarder plus tard »",
+ "laterDone": "Ajouté à « À regarder plus tard »",
+ "later": "À regarder plus tard",
+ "newEpisodes": "Nouveaux épisodes",
+ "newEpisodeTag": "Nouveau · S%1 E%2",
+ "becauseWatched": "Parce que vous avez regardé %1",
+ "profileEmptyLater": "Rien à regarder plus tard. Sur la page d'un titre, choisissez ◷."
 }

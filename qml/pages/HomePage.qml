@@ -34,6 +34,9 @@ FocusScope {
     function rowTitle(d) {
         if (d.kind === "continue") return I18n.s.continueWatching
         if (d.kind === "favorites") return I18n.s.favorites
+        if (d.kind === "later") return I18n.s.later
+        if (d.kind === "newEpisodes") return I18n.s.newEpisodes
+        if (d.kind === "because") return I18n.s.becauseWatched.replace("%1", d.name)
         if (d.pickFrom) return I18n.s.picksFrom.arg(d.pickFrom)
         var name = page.catName(d.name)
         if (d.genre) return page.genreName(d.genre) + " · " + name
@@ -46,6 +49,22 @@ FocusScope {
         var r = []
         if (filterType === "" && Library.continueWatching.length > 0)
             r.push({ kind: "continue" })
+        if (filterType === "") {
+            // Series followed (favourites, being watched, seen episodes of):
+            // the ones with an episode just out.
+            var follow = [], seen = {}
+            var addSeries = function(list) {
+                for (var s = 0; s < list.length && follow.length < 15; ++s)
+                    if (list[s].type === "series" && !seen[list[s].id]) { seen[list[s].id] = true; follow.push({ id: list[s].id }) }
+            }
+            addSeries(Library.continueWatching)
+            addSeries(Library.favorites)
+            addSeries(Library.watched)
+            if (follow.length > 0)
+                r.push({ kind: "newEpisodes", series: follow })
+        }
+        if (filterType === "" && Library.later.length > 0)
+            r.push({ kind: "later" })
         // What friends suggested when they shared their JIMMY.
         if (filterType === "")
             for (var p = 0; p < Library.picks.length; ++p)
@@ -59,6 +78,18 @@ FocusScope {
         for (var i = 0; i < cats.length; ++i) {
             var c = cats[i]
             r.push({ kind: "catalog", addon: c.addon, type: c.type, id: c.id, name: c.name, genre: c.genre })
+            // "Porque viste X" after the first catalog row: the last title
+            // seen (or being watched) of the kind this page shows.
+            if (i === 0 && genre === "") {
+                var src = Library.watched.concat(Library.continueWatching).filter(function(m) {
+                    return (m.type === "movie" || m.type === "series") && (filterType === "" || m.type === filterType)
+                })[0]
+                if (src) {
+                    var exclude = Library.watched.map(function(m) { return m.id })
+                                  .concat(Library.continueWatching.map(function(m) { return m.id }))
+                    r.push({ kind: "because", type: src.type, id: src.id, name: src.name, exclude: exclude })
+                }
+            }
         }
         if (filterType === "" && Library.favorites.length > 0)
             r.push({ kind: "favorites" })
@@ -75,7 +106,9 @@ FocusScope {
         function onChanged() {
             var hasContinue = page.rows.length > 0 && page.rows[0].kind === "continue"
             var picks = page.rows.filter(function(r) { return !!r.pickFrom }).length
-            if (page.filterType === "" && (hasContinue !== (Library.continueWatching.length > 0) || picks !== Library.picks.length))
+            var hasLater = page.rows.some(function(r) { return r.kind === "later" })
+            if (page.filterType === "" && (hasContinue !== (Library.continueWatching.length > 0) || picks !== Library.picks.length
+                                           || hasLater !== (Library.later.length > 0)))
                 page.build()
         }
     }

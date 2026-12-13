@@ -323,7 +323,7 @@ FocusScope {
         opacity: page.loaded ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.slow } }
 
-        readonly property var items: [trailerAct, favAct, seenAct, dropAct].filter(function(i) { return i.visible })
+        readonly property var items: [trailerAct, favAct, laterAct, seenAct, dropAct].filter(function(i) { return i.visible })
         function enter() { if (items.length) items[0].forceActiveFocus() }
         function move(from, step) {
             var i = items.indexOf(from) + step
@@ -357,6 +357,18 @@ FocusScope {
                 caption: I18n.s.favoriteShort
                 hint: fav ? I18n.s.favoriteRemove : I18n.s.favoriteAdd
                 onActivated: Library.toggleFavorite(page.meta)
+            }
+            CornerAction {
+                id: laterAct
+                readonly property bool later: (Library.revision, Library.isLater(page.preview.id))
+                // Not for what is already being watched.
+                visible: later || !page.resumeEntry
+                symbol: "◷"
+                on: later
+                onColor: "#fbbf24"
+                caption: I18n.s.laterShort
+                hint: later ? I18n.s.laterRemove : I18n.s.laterAdd
+                onActivated: if (Library.toggleLater(page.meta)) Theme.nav.toast(I18n.s.laterDone)
             }
             CornerAction {
                 id: seenAct

@@ -14,16 +14,19 @@ FocusScope {
     readonly property var tabs: [
         { key: "watching", icon: "▶", label: I18n.s.watchingBadge, count: Library.continueWatching.length },
         { key: "favorites", icon: "♥", label: I18n.s.favorites, count: Library.favorites.length },
+        { key: "later", icon: "◷", label: I18n.s.later, count: Library.later.length },
         { key: "watched", icon: "✓", label: I18n.s.watchedPlural, count: Library.watched.length }
     ]
     readonly property var items: tab === "watching" ? Library.continueWatching
-                               : tab === "favorites" ? Library.favorites : Library.watched
-    readonly property color tabColor: tab === "watching" ? Theme.accent2 : tab === "favorites" ? "#ff4d6d" : "#4ade80"
+                               : tab === "favorites" ? Library.favorites
+                               : tab === "later" ? Library.later : Library.watched
+    readonly property color tabColor: tab === "watching" ? Theme.accent2 : tab === "favorites" ? "#ff4d6d"
+                                    : tab === "later" ? "#fbbf24" : "#4ade80"
 
     readonly property bool signedIn: Accounts.current.signedIn === true
     readonly property string who: signedIn ? Accounts.current.email : I18n.s.profileGuest
 
-    function tabIndex() { return tab === "watching" ? 0 : tab === "favorites" ? 1 : 2 }
+    function tabIndex() { return Math.max(0, tabs.map(function(t) { return t.key }).indexOf(tab)) }
     function toGrid() {
         if (!grid.count) return
         grid.currentIndex = Math.max(0, grid.currentIndex)
@@ -143,7 +146,7 @@ FocusScope {
                 width: Theme.px(300); height: Theme.px(130)
                 readonly property bool selected: page.tab === modelData.key
                 readonly property color tint: modelData.key === "watching" ? Theme.accent2
-                                            : modelData.key === "favorites" ? "#ff4d6d" : "#4ade80"
+                                            : modelData.key === "favorites" ? "#ff4d6d" : modelData.key === "later" ? "#fbbf24" : "#4ade80"
                 scale: activeFocus ? 1.05 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
 
@@ -289,7 +292,7 @@ FocusScope {
         spacing: Theme.px(14)
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: page.tab === "watching" ? "▶" : page.tab === "favorites" ? "♥" : "✓"
+            text: page.tab === "watching" ? "▶" : page.tab === "favorites" ? "♥" : page.tab === "later" ? "◷" : "✓"
             color: page.tabColor
             opacity: 0.6
             font.pixelSize: Theme.px(90); font.bold: true
@@ -297,7 +300,8 @@ FocusScope {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: page.tab === "watching" ? I18n.s.profileEmptyWatching
-                  : page.tab === "favorites" ? I18n.s.profileEmptyFavorites : I18n.s.profileEmptyWatched
+                  : page.tab === "favorites" ? I18n.s.profileEmptyFavorites
+                  : page.tab === "later" ? I18n.s.profileEmptyLater : I18n.s.profileEmptyWatched
             color: Theme.dim
             font.pixelSize: Theme.fontNormal
         }

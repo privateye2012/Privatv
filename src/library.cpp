@@ -29,11 +29,13 @@ void Library::reload()
 {
     m_continue.clear();
     m_favorites.clear();
+    m_later.clear();
     QFile f(libraryFile());
     if (f.open(QIODevice::ReadOnly)) {
         const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
         m_continue = o["continue"].toArray().toVariantList();
         m_favorites = o["favorites"].toArray().toVariantList();
+        m_later = o["later"].toArray().toVariantList();
         m_watched = o["watched"].toObject().toVariantMap();
         m_subs = o["subs"].toObject().toVariantMap();
         m_picks = o["picks"].toArray().toVariantList();
@@ -47,7 +49,7 @@ void Library::reload()
 
 QVariantMap Library::data() const
 {
-    return {{"continue", m_continue}, {"favorites", m_favorites}, {"watched", m_watched}, {"subs", m_subs}, {"picks", m_picks}};
+    return {{"continue", m_continue}, {"favorites", m_favorites}, {"later", m_later}, {"watched", m_watched}, {"subs", m_subs}, {"picks", m_picks}};
 }
 
 void Library::setData(const QVariantMap &data)
@@ -60,6 +62,8 @@ void Library::setData(const QVariantMap &data)
         m_subs = data.value("subs").toMap();
     if (data.contains("picks"))
         m_picks = data.value("picks").toList();
+    if (data.contains("later"))
+        m_later = data.value("later").toList();
     save();
     touch();
 }
@@ -72,6 +76,7 @@ void Library::save() const
                                 {"watched", QJsonObject::fromVariantMap(m_watched)},
                                 {"subs", QJsonObject::fromVariantMap(m_subs)},
                                 {"picks", QJsonArray::fromVariantList(m_picks)},
+                                {"later", QJsonArray::fromVariantList(m_later)},
                                           {"favorites", QJsonArray::fromVariantList(m_favorites)}})
                     .toJson(QJsonDocument::Compact));
 }
@@ -83,6 +88,10 @@ void Library::saveProgress(const QVariantMap &item, const QString &videoId, cons
     if (id.isEmpty() || duration <= 0)
         return;
     QVariantMap source = m_pendingSource.value(id);
+    // Started: it leaves "Ver mais tarde" for "Continuar a ver".
+    for (int i = 0; i < m_later.size(); ++i)
+        if (m_later[i].toMap().value("id") == id)
+            m_later.removeAt(i--);
     for (int i = 0; i < m_continue.size(); ++i)
         if (m_continue[i].toMap().value("id") == id) {
             if (source.isEmpty())
@@ -205,6 +214,33 @@ bool Library::toggleFavorite(const QVariantMap &item)
     return true;
 }
 
+bool Library::isLater(const QString &id) const
+{
+    for (const QVariant &v : m_later)
+        if (v.toMap().value("id") == id)
+            return true;
+    return false;
+}
+
+bool Library::toggleLater(const QVariantMap &item)
+{
+    const QString id = item.value("id").toString();
+    for (int i = 0; i < m_later.size(); ++i) {
+        if (m_later[i].toMap().value("id") == id) {
+            m_later.removeAt(i);
+            save();
+            touch();
+            return false;
+        }
+    }
+    // Added at the end: the list is watched in the order it was made.
+    m_later.append(QVariantMap{{"id", id}, {"type", item.value("type")}, {"name", item.value("name")},
+                               {"poster", item.value("poster")}, {"background", item.value("background")}});
+    save();
+    touch();
+    return true;
+}
+
 void Library::touch()
 {
     // While a film plays the progress is saved every 10 s: telling the
@@ -238,7 +274,7 @@ void Library::addWatched(const QVariantMap &item, const QStringList &videoIds, b
 
 QVariantMap Library::state(const QString &id) const
 {
-    QVariantMap st{{"favorite", isFavorite(id)}, {"watching", false}, {"progress", 0.0},
+    QVariantMap st{{"favorite", isFavorite(id)}, {"later", isLater(id)}, {"watching", false}, {"progress", 0.0},
                    {"watched", false}, {"episodesWatched", 0}};
     for (const QVariant &v : m_continue) {
         const QVariantMap m = v.toMap();

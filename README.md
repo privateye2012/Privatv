@@ -135,6 +135,12 @@ Cada capa mostra o que já fizeste com ela, só com o símbolo, sem botões: **�
 
 Por baixo das letras JIMMY, em pequeno, está **O meu perfil**: ao passar por lá, o Jimmy começa a correr no logótipo. Abre uma página que junta tudo: quem está a usar a box (conta ou convidado), três contadores (**▶ A ver**, **♥ Favoritos**, **✓ Vistos**) que servem de separadores, e por baixo a grelha de capas de cada um. É só escolher e carregar em OK para abrir.
 
+## Para ti: novos episódios, ver mais tarde e recomendações
+
+- **Novos episódios**: no Início, as séries que segues (favoritas, a ver ou com episódios vistos) que tiveram um episódio novo nos últimos 30 dias, com a etiqueta «Novo · T2 E8». Desaparecem quando o vês.
+- **Ver mais tarde**: na página de um título, ◷ junta-o à lista (fica também no perfil). Quando o começas a ver, passa para «Continuar a ver».
+- **Porque viste X**: a seguir à primeira fila, títulos do mesmo género do último que viste, sem os que já viste. Funciona sem chave TMDB.
+
 ## Ver: sem escolher fontes
 
 Num filme ou série há uma só ação, **▶ Ver** (por baixo diz o que vai dar: duração, «a melhor fonte, escolhida sozinha», ou o episódio e os minutos que faltam, com um anel do que já viste) (ou **Continuar · T2E5 · faltam 23 min**). O JIMMY procura as fontes de todas as extensões e começa logo a **melhor**; se essa não arrancar (torrent sem ligações, link morto, erro), passa sozinho à seguinte, e assim até uma funcionar. A fonte que usaste da última vez começa primeiro. Quem quiser escolher à mão, nos filmes há ao lado «Escolher a fonte à mão ›», que mostra a linha de fontes.

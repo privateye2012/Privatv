@@ -11,6 +11,8 @@ class Library : public QObject
     Q_OBJECT
     Q_PROPERTY(QVariantList continueWatching READ continueWatching NOTIFY changed)
     Q_PROPERTY(QVariantList favorites READ favorites NOTIFY changed)
+    // "Ver mais tarde": titles to watch, left when one starts playing.
+    Q_PROPERTY(QVariantList later READ later NOTIFY changed)
     // Bumped on every change: bind to it to refresh badges.
     Q_PROPERTY(int revision READ revision NOTIFY changed)
     // Seen titles, most recent first: {id, type, name, poster, all, episodes}.
@@ -23,6 +25,9 @@ public:
 
     QVariantList continueWatching() const { return m_continue; }
     QVariantList favorites() const { return m_favorites; }
+    QVariantList later() const { return m_later; }
+    Q_INVOKABLE bool isLater(const QString &id) const;
+    Q_INVOKABLE bool toggleLater(const QVariantMap &item);
     QVariantList picks() const { return m_picks; }
     // From a friend: favourites added to ours (returns how many were new),
     // and their suggestions as a row on the home screen.
@@ -77,5 +82,6 @@ private:
     int m_revision = 0;
     bool m_deferred = false;   // changed while a film played
     QVariantList m_favorites;
+    QVariantList m_later;
     QVariantList m_picks;
 };

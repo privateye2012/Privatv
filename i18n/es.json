@@ -459,5 +459,14 @@
  "speedResult": "Velocidad: %1 Mbps · probar de nuevo",
  "speedError": "No se pudo medir · reintentar",
  "speedUse": "Usar la calidad recomendada: %1",
- "speedApplied": "Calidad actualizada"
+ "speedApplied": "Calidad actualizada",
+ "laterShort": "Más tarde",
+ "laterAdd": "Añadir a «Ver más tarde»",
+ "laterRemove": "Quitar de «Ver más tarde»",
+ "laterDone": "Añadido a «Ver más tarde»",
+ "later": "Ver más tarde",
+ "newEpisodes": "Nuevos episodios",
+ "newEpisodeTag": "Nuevo · T%1 E%2",
+ "becauseWatched": "Porque viste %1",
+ "profileEmptyLater": "Nada para ver más tarde. En la página de un título, elige ◷."
 }
