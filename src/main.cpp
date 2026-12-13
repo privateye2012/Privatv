@@ -22,6 +22,7 @@
 #include "tmdb.h"
 #include "torrentengine.h"
 #include "dlna.h"
+#include "systemcontrol.h"
 
 int main(int argc, char *argv[])
 {
@@ -83,6 +84,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Tmdb", tmdb);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Torrents", torrents);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Dlna", dlna);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "System", new SystemControl(&app));
     qmlRegisterType<MpvObject>("PrivaTV.Core", 1, 0, "MpvObject");
 
     QQmlApplicationEngine engine;

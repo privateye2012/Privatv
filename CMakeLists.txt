@@ -31,6 +31,7 @@ qt_add_executable(privatv
     src/torrentengine.h src/torrentengine.cpp
     src/lan.h
     src/dlna.h src/dlna.cpp
+    src/systemcontrol.h src/systemcontrol.cpp
     src/netfactory.h
 )
 
@@ -57,6 +58,7 @@ qt_add_qml_module(privatv
         qml/pages/SearchPage.qml
         qml/pages/AddonsPage.qml
         qml/pages/SettingsPage.qml
+        qml/pages/DevicesPage.qml
     RESOURCES
         i18n/pt-PT.json
         i18n/en.json

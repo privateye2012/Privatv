@@ -53,6 +53,9 @@ ApplicationWindow {
     function openStreams(meta, videoId, videoTitle) {
         stack.push(streamsPage, { meta: meta, videoId: videoId, videoTitle: videoTitle })
     }
+    function openDevices(kind) {
+        stack.push(devicesPage, { kind: kind })
+    }
     function play(params) {
         stack.push(playerPage, params)
     }
@@ -125,6 +128,13 @@ ApplicationWindow {
     Toast { id: toastBox }
 
     Connections {
+        target: System
+        function onMessage(key, detail, ok) {
+            win.toast((ok ? "" : "⚠ ") + (I18n.s[key] || key) + (detail ? " " + detail : ""))
+        }
+    }
+
+    Connections {
         target: Remote
         function onConnected() { win.toast("📱 " + I18n.s.remote) }
         // Sent from the phone: play here (replacing a video already playing).
@@ -146,6 +156,7 @@ ApplicationWindow {
     Component { id: searchPage; SearchPage {} }
     Component { id: addonsPage; AddonsPage {} }
     Component { id: settingsPage; SettingsPage {} }
+    Component { id: devicesPage; DevicesPage {} }
     Component { id: detailPage; DetailPage {} }
     Component { id: streamsPage; StreamsPage {} }
     Component { id: playerPage; PlayerPage {} }

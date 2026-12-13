@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import PrivaTV
 import PrivaTV.Core
 
@@ -12,16 +13,19 @@ FocusScope {
         return I18n.languages.map(function(l) { return { value: l.code, label: l.name } })
     }
 
-    property var rows: []
-    Component.onCompleted: {
+    // Rows are found each time: the Wi-Fi and Bluetooth lists change.
+    function rows() {
         var r = []
         for (var i = 0; i < col.children.length; ++i)
-            if (col.children[i].objectName === "row") r.push(col.children[i])
-        rows = r
-        rows[0].forceActiveFocus()
+            if (col.children[i].objectName === "row" && col.children[i].visible) r.push({ item: col.children[i], i: i })
+        // By position on screen (list items are added at the end of children);
+        // before the first layout every y is 0, so fall back to the order.
+        r.sort(function(a, b) { return (a.item.y - b.item.y) || (a.i - b.i) })
+        return r.map(function(x) { return x.item })
     }
+    Component.onCompleted: rows()[0].forceActiveFocus()
     function move(d) {
-        var vis = rows.filter(function(x) { return x.visible })
+        var vis = rows()
         var i = 0
         for (var k = 0; k < vis.length; ++k) if (vis[k].activeFocus) i = k
         var n = Math.max(0, Math.min(vis.length - 1, i + d))
@@ -37,6 +41,12 @@ FocusScope {
         else if (y + item.height + m > flick.contentY + flick.height)
             flick.contentY = Math.min(flick.contentHeight - flick.height, y + item.height + m - flick.height)
     }
+    function btSummary() {
+        var c = System.btDevices.filter(function(d) { return d.connected })
+        if (!c.length) return I18n.s.on
+        return c.length === 1 ? c[0].name : I18n.s.btConnectedLabel + ": " + c.length
+    }
+
     Keys.onUpPressed: (event) => { event.accepted = move(-1) }
     Keys.onDownPressed: (event) => { event.accepted = move(1) }
 
@@ -63,6 +73,49 @@ FocusScope {
         width: col.width
         height: Theme.px(90)
         TvButton { id: btn; x: Theme.px(16); anchors.verticalCenter: parent.verticalCenter; focus: true; onClicked: parent.clicked() }
+    }
+
+    // Opens its own screen (Wi-Fi, Bluetooth). OK or ▶ opens it.
+    component NavRow: FocusScope {
+        id: nr
+        objectName: "row"
+        property string icon: ""
+        property string label: ""
+        property string value: ""
+        signal open()
+        width: col.width
+        height: Theme.px(84)
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.px(14)
+            color: nr.activeFocus ? Theme.panel2 : (ma.containsMouse ? Theme.panel : "transparent")
+            border.color: nr.activeFocus ? Theme.focus : "transparent"
+            border.width: Theme.px(3)
+        }
+        Text {
+            anchors { left: parent.left; leftMargin: Theme.px(24); verticalCenter: parent.verticalCenter }
+            text: nr.icon + "   " + nr.label
+            color: Theme.text
+            font.pixelSize: Theme.fontNormal
+        }
+        Text {
+            anchors { right: arrow.left; rightMargin: Theme.px(20); verticalCenter: parent.verticalCenter }
+            width: Math.min(implicitWidth, nr.width * 0.55)
+            horizontalAlignment: Text.AlignRight
+            text: nr.value
+            color: nr.activeFocus ? Theme.accent2 : Theme.dim
+            font.pixelSize: Theme.fontSmall
+            elide: Text.ElideRight
+        }
+        Text {
+            id: arrow
+            anchors { right: parent.right; rightMargin: Theme.px(24); verticalCenter: parent.verticalCenter }
+            text: "›"; color: nr.activeFocus ? Theme.text : Theme.dim; font.pixelSize: Theme.px(40)
+        }
+        MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; onClicked: { nr.forceActiveFocus(); nr.open() } }
+        Keys.onReturnPressed: nr.open()
+        Keys.onEnterPressed: nr.open()
+        Keys.onRightPressed: nr.open()
     }
 
     Text {
@@ -121,6 +174,26 @@ FocusScope {
                 options: page.onOff()
                 value: Settings.values.animations
                 onChosen: (v) => Settings.set("animations", v)
+            }
+
+            // ---------------------------------------------- Network
+            Header { text: I18n.s.network }
+            NavRow {
+                icon: "📶"
+                label: I18n.s.wifi
+                value: !System.wifiAvailable ? I18n.s.unavailable
+                       : !System.wifiEnabled ? I18n.s.off
+                       : System.wifiStatus === "cable" ? I18n.s.wifiStatusCable
+                       : System.wifiStatus || I18n.s.wifiStatusNone
+                onOpen: Theme.nav.openDevices("wifi")
+            }
+            NavRow {
+                icon: "ᛒ"
+                label: I18n.s.bluetooth
+                value: !System.btAvailable ? I18n.s.unavailable
+                       : !System.btPowered ? I18n.s.off
+                       : page.btSummary()
+                onOpen: Theme.nav.openDevices("bt")
             }
 
             Header { text: I18n.s.player }

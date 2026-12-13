@@ -1,0 +1,70 @@
+#pragma once
+#include <QObject>
+#include <QStringList>
+#include <QVariantList>
+#include <functional>
+
+// Wi-Fi and Bluetooth for the settings page, so the box can be set up with
+// the remote alone. Wi-Fi goes through NetworkManager (nmcli) and Bluetooth
+// through BlueZ (bluetoothctl), which is what Armbian uses. Every command
+// runs in the background so the interface never freezes.
+class SystemControl : public QObject
+{
+    Q_OBJECT
+    // Wi-Fi
+    Q_PROPERTY(bool wifiAvailable READ wifiAvailable CONSTANT)
+    Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY wifiChanged)
+    Q_PROPERTY(bool wifiBusy READ wifiBusy NOTIFY wifiChanged)
+    Q_PROPERTY(QString wifiStatus READ wifiStatus NOTIFY wifiChanged)
+    Q_PROPERTY(QVariantList networks READ networks NOTIFY wifiChanged)
+    // Bluetooth
+    Q_PROPERTY(bool btAvailable READ btAvailable NOTIFY btChanged)
+    Q_PROPERTY(bool btPowered READ btPowered NOTIFY btChanged)
+    Q_PROPERTY(bool btScanning READ btScanning NOTIFY btChanged)
+    Q_PROPERTY(QVariantList btDevices READ btDevices NOTIFY btChanged)
+
+public:
+    explicit SystemControl(QObject *parent = nullptr);
+
+    bool wifiAvailable() const { return m_hasNmcli; }
+    bool wifiEnabled() const { return m_wifiEnabled; }
+    bool wifiBusy() const { return m_wifiBusy; }
+    QString wifiStatus() const { return m_wifiStatus; }
+    QVariantList networks() const { return m_networks; }
+
+    bool btAvailable() const { return m_btAvailable; }
+    bool btPowered() const { return m_btPowered; }
+    bool btScanning() const { return m_btScanning; }
+    QVariantList btDevices() const { return m_btDevices; }
+
+    Q_INVOKABLE void refreshWifi(bool rescan = false);
+    Q_INVOKABLE void setWifiEnabled(bool on);
+    Q_INVOKABLE void connectWifi(const QString &ssid, const QString &password);
+    Q_INVOKABLE void disconnectWifi();
+    Q_INVOKABLE void forgetWifi(const QString &ssid);
+
+    Q_INVOKABLE void refreshBluetooth();
+    Q_INVOKABLE void setBtPowered(bool on);
+    Q_INVOKABLE void scanBluetooth();
+    // Pairs (if needed), trusts and connects; disconnects if connected.
+    Q_INVOKABLE void toggleBtDevice(const QString &mac);
+    Q_INVOKABLE void forgetBtDevice(const QString &mac);
+
+signals:
+    void wifiChanged();
+    void btChanged();
+    // Shown as a toast: key is an I18n string, detail is a name or error.
+    void message(const QString &key, const QString &detail, bool ok);
+
+private:
+    void run(const QString &program, const QStringList &args, int timeoutMs,
+             std::function<void(int code, QString out)> done);
+    void loadBtDevices(const QStringList &macs);
+
+    bool m_hasNmcli = false, m_hasBtctl = false;
+    bool m_wifiEnabled = false, m_wifiBusy = false;
+    QString m_wifiStatus;
+    QVariantList m_networks;
+    bool m_btAvailable = false, m_btPowered = false, m_btScanning = false;
+    QVariantList m_btDevices;
+};

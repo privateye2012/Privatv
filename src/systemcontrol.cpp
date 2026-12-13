@@ -1,0 +1,378 @@
+#include "systemcontrol.h"
+
+#include <QProcess>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QTimer>
+#include <memory>
+
+namespace {
+
+// nmcli -t separates fields with ':' and escapes ':' inside values as '\:'.
+QStringList splitTerse(const QString &line)
+{
+    QStringList out;
+    QString cur;
+    for (int i = 0; i < line.size(); ++i) {
+        const QChar c = line[i];
+        if (c == QLatin1Char('\\') && i + 1 < line.size()) {
+            cur += line[++i];
+        } else if (c == QLatin1Char(':')) {
+            out << cur;
+            cur.clear();
+        } else {
+            cur += c;
+        }
+    }
+    out << cur;
+    return out;
+}
+
+QString field(const QString &text, const QString &name)
+{
+    const QRegularExpression re(QStringLiteral("^\\s*%1:\\s*(.*)$").arg(QRegularExpression::escape(name)),
+                                QRegularExpression::MultilineOption);
+    return re.match(text).captured(1).trimmed();
+}
+
+const QRegularExpression kMac(QStringLiteral("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$"), QRegularExpression::CaseInsensitiveOption);
+
+} // namespace
+
+SystemControl::SystemControl(QObject *parent) : QObject(parent)
+{
+    m_hasNmcli = !QStandardPaths::findExecutable(QStringLiteral("nmcli")).isEmpty();
+    m_hasBtctl = !QStandardPaths::findExecutable(QStringLiteral("bluetoothctl")).isEmpty();
+    // Fill both sections shortly after start-up (not during it).
+    QTimer::singleShot(3000, this, [this] {
+        refreshWifi(false);
+        refreshBluetooth();
+    });
+}
+
+void SystemControl::run(const QString &program, const QStringList &args, int timeoutMs,
+                        std::function<void(int, QString)> done)
+{
+    auto *p = new QProcess(this);
+    auto finished = std::make_shared<bool>(false);
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("LANG"), QStringLiteral("C"));
+    env.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
+    p->setProcessEnvironment(env);
+    p->setProcessChannelMode(QProcess::MergedChannels);
+    connect(p, &QProcess::finished, this, [p, done, finished](int code, QProcess::ExitStatus st) {
+        if (*finished)
+            return;
+        *finished = true;
+        done(st == QProcess::NormalExit ? code : -1, QString::fromUtf8(p->readAll()));
+        p->deleteLater();
+    });
+    connect(p, &QProcess::errorOccurred, this, [p, done, finished](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart || *finished)
+            return;
+        *finished = true;
+        done(-1, QString());
+        p->deleteLater();
+    });
+    QTimer::singleShot(timeoutMs, p, [p] {
+        if (p->state() != QProcess::NotRunning)
+            p->kill(); // finished() then reports what we got so far
+    });
+    p->start(program, args);
+}
+
+// ---------------------------------------------------------------- Wi-Fi
+
+void SystemControl::refreshWifi(bool rescan)
+{
+    if (!m_hasNmcli)
+        return;
+    if (rescan) {
+        m_wifiBusy = true;
+        emit wifiChanged();
+    }
+    run("nmcli", {"-t", "-f", "WIFI", "radio"}, 5000, [this, rescan](int, QString out) {
+        m_wifiEnabled = out.trimmed().startsWith(QLatin1String("enabled"));
+        // Saved networks: no password needed for them.
+        run("nmcli", {"-t", "-f", "NAME,TYPE", "connection", "show"}, 5000, [this, rescan](int, QString saved) {
+            QStringList known;
+            for (const QString &line : saved.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+                const QStringList f = splitTerse(line);
+                if (f.value(1) == QLatin1String("802-11-wireless"))
+                    known << f.value(0);
+            }
+            run("nmcli", {"-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan",
+                          rescan ? "yes" : "auto"},
+                20000, [this, known](int, QString list) {
+                QHash<QString, QVariantMap> best;
+                for (const QString &line : list.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+                    const QStringList f = splitTerse(line);
+                    const QString ssid = f.value(1);
+                    if (ssid.isEmpty())
+                        continue; // hidden networks
+                    const int signal = f.value(2).toInt();
+                    const bool active = f.value(0).trimmed() == QLatin1String("*");
+                    QVariantMap cur = best.value(ssid);
+                    if (!cur.isEmpty() && cur["signal"].toInt() >= signal && !active)
+                        continue;
+                    const QString sec = f.value(3).trimmed();
+                    best.insert(ssid, QVariantMap{{"ssid", ssid}, {"signal", signal},
+                                                  {"secure", !sec.isEmpty() && sec != QLatin1String("--")},
+                                                  {"active", active || cur.value("active").toBool()},
+                                                  {"known", known.contains(ssid)}});
+                }
+                QVariantList nets;
+                for (const QVariantMap &m : std::as_const(best))
+                    nets << m;
+                std::sort(nets.begin(), nets.end(), [](const QVariant &a, const QVariant &b) {
+                    const QVariantMap x = a.toMap(), y = b.toMap();
+                    if (x["active"].toBool() != y["active"].toBool())
+                        return x["active"].toBool();
+                    return x["signal"].toInt() > y["signal"].toInt();
+                });
+                m_networks = nets.mid(0, 25);
+                // Status line: which network, which address, or cable.
+                run("nmcli", {"-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"}, 5000, [this](int, QString devs) {
+                    QString wifiDev, wifiConn;
+                    bool cable = false;
+                    for (const QString &line : devs.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+                        const QStringList f = splitTerse(line);
+                        if (f.value(2) != QLatin1String("connected"))
+                            continue;
+                        if (f.value(1) == QLatin1String("wifi")) {
+                            wifiDev = f.value(0);
+                            wifiConn = f.value(3);
+                        } else if (f.value(1) == QLatin1String("ethernet")) {
+                            cable = true;
+                        }
+                    }
+                    if (wifiDev.isEmpty()) {
+                        m_wifiStatus = cable ? QStringLiteral("cable") : QString();
+                        m_wifiBusy = false;
+                        emit wifiChanged();
+                        return;
+                    }
+                    run("nmcli", {"-g", "IP4.ADDRESS", "device", "show", wifiDev}, 5000, [this, wifiConn](int, QString ip) {
+                        m_wifiStatus = wifiConn + QStringLiteral("  ·  ") + ip.trimmed().section(QLatin1Char('/'), 0, 0);
+                        m_wifiBusy = false;
+                        emit wifiChanged();
+                    });
+                });
+            });
+        });
+    });
+}
+
+void SystemControl::setWifiEnabled(bool on)
+{
+    if (!m_hasNmcli)
+        return;
+    m_wifiBusy = true;
+    emit wifiChanged();
+    run("nmcli", {"radio", "wifi", on ? "on" : "off"}, 10000, [this, on](int, QString) {
+        QTimer::singleShot(on ? 4000 : 500, this, [this] { refreshWifi(true); });
+    });
+}
+
+void SystemControl::connectWifi(const QString &ssid, const QString &password)
+{
+    if (!m_hasNmcli || ssid.isEmpty())
+        return;
+    m_wifiBusy = true;
+    emit wifiChanged();
+    emit message(QStringLiteral("connecting"), ssid, true);
+    QStringList args{"--wait", "40", "device", "wifi", "connect", ssid};
+    if (!password.isEmpty())
+        args << "password" << password;
+    run("nmcli", args, 45000, [this, ssid](int code, QString out) {
+        if (code == 0) {
+            emit message(QStringLiteral("connectedTo"), ssid, true);
+        } else {
+            const bool badPassword = out.contains(QLatin1String("Secrets were required"))
+                                     || out.contains(QLatin1String("802-1X")) || out.contains(QLatin1String("password"));
+            emit message(badPassword ? QStringLiteral("wrongPassword") : QStringLiteral("connectFailed"), ssid, false);
+            if (badPassword) // do not keep a profile with a wrong password
+                run("nmcli", {"connection", "delete", "id", ssid}, 5000, [](int, QString) {});
+        }
+        refreshWifi(false);
+    });
+}
+
+void SystemControl::disconnectWifi()
+{
+    if (!m_hasNmcli)
+        return;
+    run("nmcli", {"-t", "-f", "DEVICE,TYPE", "device"}, 5000, [this](int, QString out) {
+        for (const QString &line : out.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+            const QStringList f = splitTerse(line);
+            if (f.value(1) == QLatin1String("wifi")) {
+                run("nmcli", {"device", "disconnect", f.value(0)}, 10000, [this](int, QString) { refreshWifi(false); });
+                return;
+            }
+        }
+    });
+}
+
+void SystemControl::forgetWifi(const QString &ssid)
+{
+    if (!m_hasNmcli)
+        return;
+    run("nmcli", {"connection", "delete", "id", ssid}, 10000, [this, ssid](int code, QString) {
+        emit message(code == 0 ? QStringLiteral("forgotten") : QStringLiteral("failed"), ssid, code == 0);
+        refreshWifi(false);
+    });
+}
+
+// ---------------------------------------------------------------- Bluetooth
+
+void SystemControl::refreshBluetooth()
+{
+    if (!m_hasBtctl)
+        return;
+    // Without a running bluetoothd, bluetoothctl waits forever: keep it short.
+    run("bluetoothctl", {"show"}, 4000, [this](int, QString out) {
+        const bool had = m_btAvailable;
+        m_btAvailable = out.contains(QLatin1String("Controller"));
+        m_btPowered = field(out, QStringLiteral("Powered")) == QLatin1String("yes");
+        if (!m_btAvailable) {
+            m_btDevices.clear();
+            emit btChanged();
+            return;
+        }
+        if (had != m_btAvailable)
+            emit btChanged();
+        run("bluetoothctl", {"devices"}, 4000, [this](int, QString list) {
+            QStringList macs;
+            for (const QString &line : list.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+                const QString mac = line.section(QLatin1Char(' '), 1, 1);
+                if (line.startsWith(QLatin1String("Device ")) && kMac.match(mac).hasMatch())
+                    macs << mac;
+            }
+            loadBtDevices(macs);
+        });
+    });
+}
+
+void SystemControl::loadBtDevices(const QStringList &macs)
+{
+    if (macs.isEmpty()) {
+        m_btDevices.clear();
+        emit btChanged();
+        return;
+    }
+    auto results = std::make_shared<QVector<QVariantMap>>(macs.size());
+    auto pending = std::make_shared<int>(int(macs.size()));
+    for (int i = 0; i < macs.size() && i < 40; ++i) {
+        const QString mac = macs[i];
+        run("bluetoothctl", {"info", mac}, 4000, [this, i, mac, results, pending](int, QString info) {
+            QString name = field(info, QStringLiteral("Alias"));
+            if (name.isEmpty())
+                name = field(info, QStringLiteral("Name"));
+            (*results)[i] = QVariantMap{
+                {"mac", mac},
+                {"name", name.isEmpty() ? mac : name},
+                {"paired", field(info, QStringLiteral("Paired")) == QLatin1String("yes")},
+                {"connected", field(info, QStringLiteral("Connected")) == QLatin1String("yes")},
+                {"icon", field(info, QStringLiteral("Icon"))},
+            };
+            if (--*pending > 0)
+                return;
+            QVariantList list;
+            for (const QVariantMap &m : *results)
+                if (!m.isEmpty() && m["name"].toString() != m["mac"].toString().replace(QLatin1Char(':'), QLatin1Char('-')))
+                    list << m;
+            // Connected first, then paired, then by name.
+            std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
+                const QVariantMap x = a.toMap(), y = b.toMap();
+                const int rx = x["connected"].toBool() * 2 + x["paired"].toBool();
+                const int ry = y["connected"].toBool() * 2 + y["paired"].toBool();
+                if (rx != ry)
+                    return rx > ry;
+                return x["name"].toString().localeAwareCompare(y["name"].toString()) < 0;
+            });
+            m_btDevices = list;
+            emit btChanged();
+        });
+    }
+    if (macs.size() > 40)
+        *pending -= int(macs.size()) - 40;
+}
+
+void SystemControl::setBtPowered(bool on)
+{
+    if (!m_btAvailable)
+        return;
+    run("bluetoothctl", {"power", on ? "on" : "off"}, 6000, [this](int, QString) { refreshBluetooth(); });
+}
+
+void SystemControl::scanBluetooth()
+{
+    if (!m_btAvailable || m_btScanning)
+        return;
+    m_btScanning = true;
+    emit btChanged();
+    auto start = [this] {
+        // The scan lasts while bluetoothctl runs; found devices stay listed.
+        run("bluetoothctl", {"--timeout", "15", "scan", "on"}, 18000, [this](int, QString) {
+            m_btScanning = false;
+            refreshBluetooth();
+        });
+        // Show devices as they appear.
+        for (int s : {5000, 10000})
+            QTimer::singleShot(s, this, [this] { refreshBluetooth(); });
+    };
+    if (!m_btPowered)
+        run("bluetoothctl", {"power", "on"}, 6000, [start](int, QString) { start(); });
+    else
+        start();
+}
+
+void SystemControl::toggleBtDevice(const QString &mac)
+{
+    if (!kMac.match(mac).hasMatch())
+        return;
+    QVariantMap dev;
+    for (const QVariant &v : std::as_const(m_btDevices))
+        if (v.toMap()["mac"] == mac)
+            dev = v.toMap();
+    const QString name = dev.value("name", mac).toString();
+    if (dev["connected"].toBool()) {
+        run("bluetoothctl", {"disconnect", mac}, 10000, [this, name](int code, QString) {
+            emit message(QStringLiteral("disconnected"), name, code == 0);
+            refreshBluetooth();
+        });
+        return;
+    }
+    emit message(QStringLiteral("connecting"), name, true);
+    auto connectNow = [this, mac, name] {
+        run("bluetoothctl", {"trust", mac}, 6000, [this, mac, name](int, QString) {
+            run("bluetoothctl", {"connect", mac}, 20000, [this, name](int, QString out) {
+                const bool ok = out.contains(QLatin1String("Connection successful"));
+                emit message(ok ? QStringLiteral("connectedTo") : QStringLiteral("connectFailed"), name, ok);
+                refreshBluetooth();
+            });
+        });
+    };
+    if (dev["paired"].toBool()) {
+        connectNow();
+        return;
+    }
+    run("bluetoothctl", {"--agent", "NoInputNoOutput", "pair", mac}, 30000, [this, name, connectNow](int, QString out) {
+        if (out.contains(QLatin1String("Pairing successful")) || out.contains(QLatin1String("AlreadyExists"))) {
+            connectNow();
+        } else {
+            emit message(QStringLiteral("pairFailed"), name, false);
+            refreshBluetooth();
+        }
+    });
+}
+
+void SystemControl::forgetBtDevice(const QString &mac)
+{
+    if (!kMac.match(mac).hasMatch())
+        return;
+    run("bluetoothctl", {"remove", mac}, 8000, [this](int code, QString) {
+        emit message(code == 0 ? QStringLiteral("forgotten") : QStringLiteral("failed"), QString(), code == 0);
+        refreshBluetooth();
+    });
+}
