@@ -30,12 +30,14 @@ void Library::reload()
     m_continue.clear();
     m_favorites.clear();
     m_later.clear();
+    m_intros.clear();
     QFile f(libraryFile());
     if (f.open(QIODevice::ReadOnly)) {
         const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
         m_continue = o["continue"].toArray().toVariantList();
         m_favorites = o["favorites"].toArray().toVariantList();
         m_later = o["later"].toArray().toVariantList();
+        m_intros = o["intros"].toObject().toVariantMap();
         m_watched = o["watched"].toObject().toVariantMap();
         m_subs = o["subs"].toObject().toVariantMap();
         m_picks = o["picks"].toArray().toVariantList();
@@ -49,7 +51,7 @@ void Library::reload()
 
 QVariantMap Library::data() const
 {
-    return {{"continue", m_continue}, {"favorites", m_favorites}, {"later", m_later}, {"watched", m_watched}, {"subs", m_subs}, {"picks", m_picks}};
+    return {{"continue", m_continue}, {"favorites", m_favorites}, {"later", m_later}, {"intros", m_intros}, {"watched", m_watched}, {"subs", m_subs}, {"picks", m_picks}};
 }
 
 void Library::setData(const QVariantMap &data)
@@ -64,6 +66,8 @@ void Library::setData(const QVariantMap &data)
         m_picks = data.value("picks").toList();
     if (data.contains("later"))
         m_later = data.value("later").toList();
+    if (data.contains("intros"))
+        m_intros = data.value("intros").toMap();
     save();
     touch();
 }
@@ -77,6 +81,7 @@ void Library::save() const
                                 {"subs", QJsonObject::fromVariantMap(m_subs)},
                                 {"picks", QJsonArray::fromVariantList(m_picks)},
                                 {"later", QJsonArray::fromVariantList(m_later)},
+                                {"intros", QJsonObject::fromVariantMap(m_intros)},
                                           {"favorites", QJsonArray::fromVariantList(m_favorites)}})
                     .toJson(QJsonDocument::Compact));
 }
@@ -181,6 +186,22 @@ void Library::saveSubtitle(const QString &videoId, const QVariantMap &state)
     }
     save();
     touch();
+}
+
+void Library::saveIntro(const QString &videoId, double start, double end)
+{
+    if (videoId.isEmpty())
+        return;
+    m_intros[videoId] = QVariantMap{{"start", start}, {"end", end}};
+    // Only the latest few hundred.
+    while (m_intros.size() > 500)
+        m_intros.erase(m_intros.begin());
+    save();
+}
+
+QVariantMap Library::introFor(const QString &videoId) const
+{
+    return m_intros.value(videoId).toMap();
 }
 
 QVariantMap Library::subtitleFor(const QString &videoId) const

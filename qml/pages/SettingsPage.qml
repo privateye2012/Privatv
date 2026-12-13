@@ -295,6 +295,14 @@ FocusScope {
             }
             OptionRow {
                 objectName: "row"; width: col.width
+                label: I18n.s.introAuto
+                hint: I18n.s.introAutoHint
+                options: page.onOff()
+                value: Settings.values.introAuto === true
+                onChosen: (v) => Settings.set("introAuto", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
                 label: I18n.s.passthrough
                 hint: I18n.s.passthroughHint
                 options: page.onOff()

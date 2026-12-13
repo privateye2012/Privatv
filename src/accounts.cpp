@@ -658,3 +658,99 @@ void Accounts::shareSubtitleFix(const QString &videoKey, const QString &subUrl, 
         });
     });
 }
+
+// ------------------------------------------------------------ intros
+
+QString Accounts::introsUrl(const QString &videoId) const
+{
+    const QByteArray id = QCryptographicHash::hash(videoId.toLower().toUtf8(), QCryptographicHash::Sha1).toHex();
+    const QString base = m_emulator.isEmpty() ? QStringLiteral("https://firestore.googleapis.com/v1")
+                                              : QStringLiteral("http://%1:8085/v1").arg(m_emulator);
+    return base + QStringLiteral("/projects/") + m_project + QStringLiteral("/databases/(default)/documents/intros/")
+           + QString::fromLatin1(id) + QStringLiteral("/votes");
+}
+
+void Accounts::introMarks(const QString &videoId, const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    auto reply = [this, cb](int count, double start, double end) mutable {
+        if (cb.isCallable() && m_engine)
+            cb.call({m_engine->toScriptValue(QVariantMap{{"count", count}, {"start", start}, {"end", end}})});
+    };
+    if (!loginAvailable() || videoId.isEmpty()) {
+        reply(0, 0, 0);
+        return;
+    }
+    QUrl url(introsUrl(videoId));
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("pageSize"), QStringLiteral("100"));
+    if (!m_apiKey.isEmpty())
+        q.addQueryItem(QStringLiteral("key"), m_apiKey);
+    url.setQuery(q);
+    QNetworkRequest req(url);
+    req.setTransferTimeout(10000);
+    QNetworkReply *r = m_nam->get(req);
+    connect(r, &QNetworkReply::finished, this, [r, reply]() mutable {
+        r->deleteLater();
+        QVector<double> starts, ends;
+        for (const QJsonValue &v : QJsonDocument::fromJson(r->readAll()).object()["documents"].toArray()) {
+            const QJsonObject f = v.toObject()["fields"].toObject();
+            const double a = numberOf(f["start"].toObject()), b = numberOf(f["end"].toObject());
+            if (b > a) {
+                starts << a;
+                ends << b;
+            }
+        }
+        if (starts.isEmpty()) {
+            reply(0, 0, 0);
+            return;
+        }
+        auto median = [](QVector<double> v) {
+            std::sort(v.begin(), v.end());
+            const int n = v.size();
+            return n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
+        };
+        reply(starts.size(), median(starts), median(ends));
+    });
+}
+
+void Accounts::shareIntro(const QString &videoId, double start, double end, const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    auto reply = [this, cb](bool ok, const QString &error) mutable {
+        if (cb.isCallable() && m_engine)
+            cb.call({m_engine->toScriptValue(QVariantMap{{"ok", ok}, {"error", error}})});
+    };
+    if (!loginAvailable() || videoId.isEmpty() || start < 0 || end - start < 5 || end - start > 300 || start > 1800) {
+        reply(false, QStringLiteral("off"));
+        return;
+    }
+    if (m_uid.isEmpty()) {
+        reply(false, QStringLiteral("signin"));
+        return;
+    }
+    withToken([this, videoId, start, end, reply](bool ok) mutable {
+        if (!ok) {
+            reply(false, QStringLiteral("network"));
+            return;
+        }
+        const QJsonObject fields{
+            {"start", QJsonObject{{"doubleValue", start}}},
+            {"end", QJsonObject{{"doubleValue", end}}},
+            {"at", QJsonObject{{"integerValue", QString::number(nowMs())}}},
+            {"videoId", QJsonObject{{"stringValue", videoId.left(120)}}}};
+        QNetworkRequest req{QUrl(introsUrl(videoId) + QLatin1Char('/') + m_uid)};
+        req.setRawHeader("Authorization", "Bearer " + m_idToken.toUtf8());
+        req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        req.setTransferTimeout(15000);
+        QNetworkReply *r = m_nam->sendCustomRequest(req, "PATCH",
+                                                    QJsonDocument(QJsonObject{{"fields", fields}}).toJson(QJsonDocument::Compact));
+        connect(r, &QNetworkReply::finished, this, [r, reply]() mutable {
+            r->deleteLater();
+            const int st = statusOf(r);
+            if (st != 200)
+                qWarning("Accounts: sharing an intro failed (%d) %s", st, r->readAll().left(300).constData());
+            reply(st == 200, st == 200 ? QString() : QStringLiteral("network"));
+        });
+    });
+}

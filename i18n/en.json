@@ -468,5 +468,15 @@
  "newEpisodes": "New episodes",
  "newEpisodeTag": "New · S%1 E%2",
  "becauseWatched": "Because you watched %1",
- "profileEmptyLater": "Nothing to watch later. On a title's page, choose ◷."
+ "profileEmptyLater": "Nothing to watch later. On a title's page, choose ◷.",
+ "introSkip": "Skip intro",
+ "introSkipKeys": "OK skips · Back stays",
+ "introMark": "Mark intro",
+ "introMarkEnd": "Intro ends",
+ "introMarkStarted": "Intro start marked. When it ends, press «Intro ends».",
+ "introMarkBad": "An intro must last between 5 seconds and 5 minutes. Try again.",
+ "introShared": "Intro marked and shared. Thank you!",
+ "introSaved": "Intro marked",
+ "introAuto": "Skip intros automatically",
+ "introAutoHint": "Skips intros marked by you or the community, without asking."
 }

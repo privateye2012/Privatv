@@ -577,6 +577,7 @@ FocusScope {
             page.retried = false
             page.volume = Number(getProp("volume")) || 100
             page.loadAddonSubtitles()
+            page.loadIntro()
         }
         onEndOfFile: {
             if (page.isLive) return
@@ -857,8 +858,46 @@ FocusScope {
                 selected: page.sleepMode !== 0
                 onClicked: page.openMenu("sleep")
                 KeyNavigation.left: qualityBtn.visible ? qualityBtn : subsBtn
+                KeyNavigation.right: introBtn.visible ? introBtn : null
+            }
+            TvButton {
+                id: introBtn
+                visible: page.canMarkIntro
+                anchors.verticalCenter: playPauseBtn.verticalCenter
+                text: page.introMarkStart < 0 ? I18n.s.introMark : I18n.s.introMarkEnd
+                selected: page.introMarkStart >= 0
+                onClicked: page.markIntro()
+                KeyNavigation.left: sleepBtn
             }
             Keys.onUpPressed: page.toVideo()
+        }
+    }
+
+    // "Saltar intro": OK skips to its end.
+    Rectangle {
+        id: introCard
+        anchors { right: parent.right; rightMargin: Theme.px(60); bottom: parent.bottom
+                  bottomMargin: page.controlsVisible ? Theme.px(250) : Theme.px(190) }
+        Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+        width: introRow.implicitWidth + Theme.px(56)
+        height: Theme.px(84)
+        radius: height / 2
+        color: "#e6101119"
+        border.color: Theme.focus
+        border.width: Theme.px(3)
+        opacity: page.introShown ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Row {
+            id: introRow
+            anchors.centerIn: parent
+            spacing: Theme.px(16)
+            Text { text: "⏭  " + I18n.s.introSkip; color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: I18n.s.introSkipKeys
+                color: Theme.dim; font.pixelSize: Theme.px(17)
+            }
         }
     }
 
@@ -1006,6 +1045,51 @@ FocusScope {
         id: gameHoldTimer
         interval: 1800
         onTriggered: page.startFilm()
+    }
+
+    // ------------------------------------------------ skip intro
+    // The intro of an episode, as marked by us or by everyone (the middle of
+    // all marks): while it plays a card offers to skip it (OK). Anyone can
+    // mark one with "Marcar intro" (press at its start and at its end).
+    property var intro: null            // {start, end, count, mine}
+    property bool introDismissed: false
+    property double introMarkStart: -1
+    readonly property bool canMarkIntro: meta.type === "series" && !isLive && !isTrailer && !!videoId
+    function loadIntro() {
+        intro = null; introDismissed = false; introMarkStart = -1
+        if (!canMarkIntro) return
+        var mine = Library.introFor(videoId)
+        if (mine && mine.end > mine.start) intro = { start: mine.start, end: mine.end, count: 0, mine: true }
+        var vid = videoId
+        Accounts.introMarks(vid, function(r) {
+            if (vid !== page.videoId || !r.count || (page.intro && page.intro.mine)) return
+            page.intro = { start: r.start, end: r.end, count: r.count, mine: false }
+        })
+    }
+    readonly property bool introShown: !!intro && started && !introDismissed && !menuOpen && !gameOn && !manualSync
+                                       && mpv.position >= intro.start && mpv.position < intro.end - 1
+    onIntroShownChanged: if (introShown && Settings.values.introAuto === true) skipIntro()
+    function skipIntro() {
+        if (!intro) return
+        introDismissed = true
+        mpv.seekAbsolute(intro.end)
+    }
+    function markIntro() {
+        var pos = mpv.position
+        if (introMarkStart < 0) {
+            introMarkStart = pos
+            Theme.nav.toast(I18n.s.introMarkStarted)
+            return
+        }
+        var a = introMarkStart, b = pos
+        introMarkStart = -1
+        if (b - a < 5 || b - a > 300) { Theme.nav.toast(I18n.s.introMarkBad); return }
+        Library.saveIntro(videoId, a, b)
+        intro = { start: a, end: b, count: 0, mine: true }
+        introDismissed = true
+        Accounts.shareIntro(videoId, a, b, function(r) {
+            Theme.nav.toast(r.ok ? I18n.s.introShared : I18n.s.introSaved)
+        })
     }
 
     // ------------------------------------------------ next episode
@@ -1690,6 +1774,10 @@ FocusScope {
             }
             event.accepted = true
             return
+        }
+        if (page.introShown && !page.controlsVisible) {
+            if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select) { page.skipIntro(); event.accepted = true; return }
+            if (k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Backspace) { page.introDismissed = true; event.accepted = true; return }
         }
         if (page.upNextShown) {
             if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select) { page.goNextEpisode(); event.accepted = true; return }

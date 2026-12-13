@@ -67,6 +67,12 @@ public:
     Q_INVOKABLE void shareSubtitleFix(const QString &videoKey, const QString &subUrl, double delay, double speed,
                                       const QString &videoId, const QString &lang, const QJSValue &callback);
 
+    // Intros marked by everyone for an episode (videoId): callback({count,
+    // start, end}) with the median of all (count 0: none).
+    Q_INVOKABLE void introMarks(const QString &videoId, const QJSValue &callback);
+    // Ours, shared: callback({ok, error}); error: off, signin, network.
+    Q_INVOKABLE void shareIntro(const QString &videoId, double start, double end, const QJSValue &callback);
+
 signals:
     void currentChanged();
     void syncChanged();
@@ -76,6 +82,7 @@ private:
     enum Section { Addons, Library_, Prefs, SectionCount };
     static const char *sectionName(int s);
 
+    QString introsUrl(const QString &videoId) const;
     void loadAccountFile();
     void saveAccountFile() const;
     void loadSyncFile();

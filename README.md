@@ -141,6 +141,12 @@ Por baixo das letras JIMMY, em pequeno, está **O meu perfil**: ao passar por l�
 - **Ver mais tarde**: na página de um título, ◷ junta-o à lista (fica também no perfil). Quando o começas a ver, passa para «Continuar a ver».
 - **Porque viste X**: a seguir à primeira fila, títulos do mesmo género do último que viste, sem os que já viste. Funciona sem chave TMDB.
 
+## Saltar intro
+
+Num episódio, durante a intro aparece **⏭ Saltar intro**: OK salta para o fim dela, Voltar deixa-a correr. Em Definições → Reprodutor, «Saltar intros sozinho» salta sem perguntar.
+
+As intros vêm da comunidade: no leitor, **Marcar intro** (na fila de botões) carrega-se uma vez quando ela começa e outra quando acaba («Fim da intro»). A marca fica na tua conta e, com sessão iniciada, é partilhada com todos; cada episódio usa o valor do meio de todas as marcas, para uma marca errada não estragar nada. Para isto funcionar é preciso publicar as regras novas de `config/firestore.rules` na consola do Firebase (coleção `intros`).
+
 ## Ver: sem escolher fontes
 
 Num filme ou série há uma só ação, **▶ Ver** (por baixo diz o que vai dar: duração, «a melhor fonte, escolhida sozinha», ou o episódio e os minutos que faltam, com um anel do que já viste) (ou **Continuar · T2E5 · faltam 23 min**). O JIMMY procura as fontes de todas as extensões e começa logo a **melhor**; se essa não arrancar (torrent sem ligações, link morto, erro), passa sozinho à seguinte, e assim até uma funcionar. A fonte que usaste da última vez começa primeiro. Quem quiser escolher à mão, nos filmes há ao lado «Escolher a fonte à mão ›», que mostra a linha de fontes.

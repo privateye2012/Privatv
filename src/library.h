@@ -48,6 +48,9 @@ public:
     // title, index}, delay, speed}.
     Q_INVOKABLE void saveSubtitle(const QString &videoId, const QVariantMap &state);
     Q_INVOKABLE QVariantMap subtitleFor(const QString &videoId) const;
+    // The intro we marked on an episode: {start, end} (empty: none).
+    Q_INVOKABLE void saveIntro(const QString &videoId, double start, double end);
+    Q_INVOKABLE QVariantMap introFor(const QString &videoId) const;
     Q_INVOKABLE bool isFavorite(const QString &id) const;
     Q_INVOKABLE bool toggleFavorite(const QVariantMap &item);
     int revision() const { return m_revision; }
@@ -83,5 +86,6 @@ private:
     bool m_deferred = false;   // changed while a film played
     QVariantList m_favorites;
     QVariantList m_later;
+    QVariantMap m_intros;    // videoId -> {start, end}
     QVariantList m_picks;
 };

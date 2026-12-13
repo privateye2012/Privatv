@@ -147,6 +147,7 @@ QVariantMap Settings::defaults()
         {"subStyle", "outline"},        // outline or strong (thicker, with shadow)
         {"passthrough", false},         // Dolby/DTS straight to a soundbar
         {"subCommunity", true},
+        {"introAuto", false},
         {"voice", "off"},               // clearer voices: off, clear, night        // use subtitle fixes shared by others
         {"audioLang", "por,pt,eng,en"},
         {"subLang", "por,pt,pt-PT,pob,pb"},  // Portugal first, Brazil only as fallback
