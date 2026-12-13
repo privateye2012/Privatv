@@ -43,6 +43,9 @@
   .addon { display:flex; align-items:center; justify-content:space-between; background:var(--panel); border-radius:12px; padding:10px 12px; margin:8px 0; }
   .addon div { overflow:hidden; } .addon b { display:block; } .addon small { color:var(--dim); word-break:break-all; }
   .addon button { background:var(--panel2); color:var(--text); border:0; border-radius:10px; padding:8px 12px; margin-left:8px; }
+  .addon .acts { display:flex; flex:0 0 auto; } .addon button.go { background:var(--accent); color:#fff; } .addon button.done { color:var(--dim); }
+  .addon button:disabled { opacity:.6; }
+  h3.sub { font-size:15px; margin:22px 0 4px; } small.note { display:block; color:var(--dim); margin-top:14px; line-height:1.4; }
   .save { width:100%; margin-top:22px; height:50px; }
   #pinbox { max-width:320px; margin:20vh auto 0; text-align:center; }
   #pinbox input { text-align:center; font-size:32px; letter-spacing:12px; }
@@ -75,6 +78,7 @@
     <button data-tab="watch">Ver</button>
     <button data-tab="remote" class="on">Comando</button>
     <button data-tab="touch">Touchpad</button>
+    <button data-tab="addons">Extensões</button>
     <button data-tab="config">Configurar</button>
   </nav>
 </header>
@@ -147,14 +151,22 @@
     </div>
   </div>
 
-  <section id="config" class="hidden">
-    <div id="acct" class="ai" style="display:block"></div>
-    <label>Instalar extensão (endereço do manifest.json, igual ao Stremio)</label>
-    <div class="type">
-      <input id="addonUrl" placeholder="https://…/manifest.json" autocomplete="off" autocapitalize="off">
+  <section id="addons" class="hidden">
+    <label>Instalar uma extensão: cola o endereço (as mesmas do Stremio, …/manifest.json ou stremio://…)</label>
+    <div class="type" style="margin-top:0">
+      <input id="addonUrl" type="url" placeholder="https://…/manifest.json" autocomplete="off" autocapitalize="off" spellcheck="false">
       <button class="send" id="install">Instalar</button>
     </div>
-    <div id="addons"></div>
+    <h3 class="sub">Instaladas</h3>
+    <div id="addonList"></div>
+    <h3 class="sub">Descobrir (catálogo oficial do Stremio, um toque para instalar)</h3>
+    <input id="addonFind" placeholder="Procurar extensões…" autocomplete="off" style="margin-top:6px">
+    <div id="addonSuggest"></div>
+    <small class="note">Extensões com «Configurar» abrem a página delas aqui no telemóvel; no fim copia o link de instalação e cola-o em cima. Qualquer outra extensão do Stremio instala-se colando o endereço.</small>
+  </section>
+
+  <section id="config" class="hidden">
+    <div id="acct" class="ai" style="display:block"></div>
 
     <label>Listas M3U (uma por linha)</label>
     <textarea id="m3u" autocapitalize="off" spellcheck="false"></textarea>
@@ -199,13 +211,14 @@ function key(k) {
 function showPin() {
   $("pinbox").classList.remove("hidden");
   $("tabs").classList.add("hidden");
-  ["remote", "touch", "config", "watch"].forEach(s => $(s).classList.add("hidden"));
+  ["remote", "touch", "config", "watch", "addons"].forEach(s => $(s).classList.add("hidden"));
 }
 
 function showTab(name) {
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
-  ["remote", "touch", "config", "watch"].forEach(s => $(s).classList.toggle("hidden", s !== name));
+  ["remote", "touch", "config", "watch", "addons"].forEach(s => $(s).classList.toggle("hidden", s !== name));
   if (name === "config") loadConfig();
+  if (name === "addons") loadAddons();
   if (name === "watch" && !$("wrows").children.length) loadHome();
 }
 
@@ -308,30 +321,73 @@ async function loadConfig() {
   $("aiProv").value = c.aiProvider || "off";
   $("aiKey").value = c.aiKey || ""; $("aiModel").value = c.aiModel || ""; $("aiUrl").value = c.aiUrl || "";
   aiForm();
-  const box = $("addons"); box.innerHTML = "";
-  (c.addons || []).forEach(a => {
-    const row = document.createElement("div"); row.className = "addon";
-    const info = document.createElement("div");
-    const name = document.createElement("b"); name.textContent = a.name + (a.version ? " · " + a.version : "");
-    const url = document.createElement("small"); url.textContent = a.transportUrl;
-    info.append(name, url); row.append(info);
-    if (!a.protected) {
-      const rm = document.createElement("button"); rm.textContent = "Remover";
-      rm.onclick = async () => { await api("/api/addon/remove", { url: a.transportUrl }); loadConfig(); };
-      row.append(rm);
-    }
-    box.append(row);
-  });
 }
 
-$("install").onclick = async () => {
-  const url = $("addonUrl").value.trim();
+let installed = [];
+const norm = u => (u || "").replace(/^stremio:\/\//, "https://").replace(/\/manifest\.json$/, "").replace(/\/$/, "").toLowerCase();
+
+async function installAddon(url, btn) {
   if (!url) return;
+  if (btn) { btn.disabled = true; btn.textContent = "A instalar…"; }
   toast("A instalar…");
   const r = await api("/api/addon/install", { url });
-  toast(r.ok ? "Instalada: " + r.message : "Não foi possível instalar");
-  if (r.ok) { $("addonUrl").value = ""; loadConfig(); }
-};
+  toast(r.ok ? "Instalada: " + r.message : "Não foi possível instalar: confirma o endereço");
+  if (r.ok) $("addonUrl").value = "";
+  if (btn) { btn.disabled = false; btn.textContent = "Instalar"; }
+  loadAddons();
+}
+
+function addonRow(a, buttons) {
+  const row = document.createElement("div"); row.className = "addon";
+  const info = document.createElement("div");
+  const name = document.createElement("b"); name.textContent = a.name + (a.version ? " · " + a.version : "");
+  const sub = document.createElement("small"); sub.textContent = a.about || a.description || a.transportUrl || a.url;
+  info.append(name, sub); row.append(info);
+  const acts = document.createElement("span"); acts.className = "acts";
+  buttons.forEach(([label, fn, cls]) => {
+    const b = document.createElement("button"); b.textContent = label; if (cls) b.className = cls;
+    b.onclick = () => fn(b); acts.append(b);
+  });
+  row.append(acts);
+  return row;
+}
+
+async function loadAddons() {
+  const c = await api("/api/config");
+  installed = c.addons || [];
+  const list = $("addonList"); list.innerHTML = "";
+  installed.forEach((a, i) => {
+    const btns = [];
+    if (i > 0) btns.push(["▲", async () => { await api("/api/addon/move", { url: a.transportUrl, dir: -1 }); loadAddons(); }]);
+    if (a.configurable) btns.push(["Configurar", () => window.open(a.transportUrl.replace(/manifest\.json$/, "configure"), "_blank")]);
+    if (!a.protected) btns.push(["Remover", async () => {
+      if (!confirm("Remover " + a.name + "?")) return;
+      await api("/api/addon/remove", { url: a.transportUrl }); toast("Removida"); loadAddons();
+    }]);
+    list.append(addonRow(a, btns));
+  });
+  catalog = await api("/api/addon/browse");
+  if (!Array.isArray(catalog)) catalog = [];
+  showCatalog();
+}
+
+let catalog = [];
+function showCatalog() {
+  const q = $("addonFind").value.trim().toLowerCase();
+  const sug = $("addonSuggest"); sug.innerHTML = "";
+  catalog.filter(x => !q || (x.name + " " + x.description).toLowerCase().includes(q)).forEach(x => {
+    const have = x.installed || installed.some(a => norm(a.transportUrl) === norm(x.transportUrl));
+    const btns = have ? [["Instalada ✓", () => {}, "done"]]
+      : x.needsSetup ? [["Configurar", () => window.open(x.transportUrl.replace(/manifest\.json$/, "configure"), "_blank"), "go"]]
+      : [["Instalar", b => installAddon(x.transportUrl, b), "go"]];
+    sug.append(addonRow(x, btns));
+  });
+  if (!sug.children.length) sug.innerHTML = '<small class="note">Nada encontrado.</small>';
+}
+$("addonFind").addEventListener("input", showCatalog);
+
+$("install").onclick = () => installAddon($("addonUrl").value.trim(), $("install"));
+$("addonUrl").addEventListener("keydown", e => { if (e.key === "Enter") $("install").click(); });
 
 let aiProviders = [];
 function aiForm() {

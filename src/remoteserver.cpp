@@ -176,7 +176,9 @@ void RemoteServer::handle(QTcpSocket *s, const Request &r)
         for (const QVariant &v : m_addons->addons()) {
             const QVariantMap a = v.toMap();
             addons.append(QJsonObject{{"name", a["name"].toString()}, {"transportUrl", a["transportUrl"].toString()},
-                                      {"version", a["version"].toString()}, {"protected", a["protected"].toBool()}});
+                                      {"version", a["version"].toString()}, {"protected", a["protected"].toBool()},
+                                      {"id", a["id"].toString()}, {"description", a["description"].toString()},
+                                      {"logo", a["logo"].toString()}, {"configurable", a["configurable"].toBool()}});
         }
         const QJsonObject o{
             {"m3uUrls", QJsonArray::fromStringList(m_settings->value("m3uUrls").toStringList())},
@@ -247,6 +249,15 @@ void RemoteServer::handle(QTcpSocket *s, const Request &r)
         });
     } else if (r.path == "/api/addon/remove") {
         m_addons->remove(body["url"].toString());
+        reply(s, 200, R"({"ok":true})");
+    } else if (r.path == "/api/addon/browse") {
+        QPointer<QTcpSocket> sock(s);
+        m_addons->browse([this, sock](QVariantList list) {
+            if (sock)
+                replyJson(sock, QJsonArray::fromVariantList(list));
+        });
+    } else if (r.path == "/api/addon/move") {
+        m_addons->move(body["url"].toString(), body["dir"].toInt() < 0 ? -1 : 1);
         reply(s, 200, R"({"ok":true})");
     } else if (handleCast(s, r, body)) {
         // done

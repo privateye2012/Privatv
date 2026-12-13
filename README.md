@@ -114,6 +114,10 @@ O serviço escolhe-se em Definições → Assistente IA (ou no telemóvel, em Co
 
 O texto que escreves é enviado ao serviço escolhido.
 
+## Extensões pelo telemóvel
+
+No telemóvel, o separador **Extensões** mostra as que tens (remover, mudar a ordem, configurar) e o **catálogo oficial do Stremio** com pesquisa: um toque e fica instalada na box. Na TV, a página Extensões tem o mesmo catálogo em **Descobrir**. Qualquer outra extensão do Stremio instala-se colando o endereço (`…/manifest.json` ou `stremio://…`) no telemóvel ou na TV.
+
 ## Contas: o mesmo JIMMY em todos os dispositivos
 
 Ao abrir pela primeira vez, o JIMMY pergunta se queres **entrar**, **criar conta** ou **continuar como convidado**. Também dá para fazer isto mais tarde, em Definições → Conta, ou no telemóvel, em Configurar → Conta (é mais fácil escrever o e-mail lá).

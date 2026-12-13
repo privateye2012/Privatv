@@ -208,5 +208,11 @@
  "accountErr_weak": "A palavra-passe tem de ter pelo menos 6 caracteres.",
  "accountErr_many": "Demasiadas tentativas. Espera um pouco e tenta de novo.",
  "accountErr_network": "Sem ligação à internet.",
- "accountErr_unknown": "Não foi possível entrar. Tenta outra vez."
+ "accountErr_unknown": "Não foi possível entrar. Tenta outra vez.",
+ "addonsPhone": "Mais fácil pelo telemóvel: abre %1 → Extensões (PIN %2) e instala com um toque ou cola o endereço.",
+ "addonsInstalled": "Instaladas",
+ "addonsDiscover": "Descobrir",
+ "addonsDiscoverHint": "Catálogo oficial do Stremio",
+ "addonsInstalledOne": "Instalada ✓",
+ "addonsSetupPhone": "Configurar no telemóvel"
 }

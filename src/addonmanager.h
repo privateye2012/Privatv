@@ -35,6 +35,10 @@ public:
     Q_INVOKABLE void remove(const QString &transportUrl);
     Q_INVOKABLE void move(const QString &transportUrl, int delta);
     Q_INVOKABLE void refreshManifests();
+    // Stremio's official add-on collection (what Stremio shows under Add-ons),
+    // with "installed" marked. Falls back to a short built-in list offline.
+    Q_INVOKABLE void browse(const QJSValue &callback);
+    void browse(std::function<void(QVariantList)> done);
 
     // Catalogs that can be shown as rows (no required extra like search).
     Q_INVOKABLE QVariantList boardCatalogs(const QString &type = QString()) const;
@@ -80,4 +84,7 @@ private:
     QNetworkAccessManager *m_nam;
     QJSEngine *m_engine = nullptr;
     QList<Addon> m_addons;
+    QJsonArray m_collection;      // cached official collection
+    qint64 m_collectionAt = 0;    // when it was fetched (ms)
+    QVariantList markInstalled(const QJsonArray &collection) const;
 };

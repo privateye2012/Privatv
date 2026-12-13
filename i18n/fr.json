@@ -208,5 +208,11 @@
  "accountErr_weak": "Le mot de passe doit contenir au moins 6 caractères.",
  "accountErr_many": "Trop de tentatives. Patientez un peu.",
  "accountErr_network": "Pas de connexion internet.",
- "accountErr_unknown": "Connexion impossible. Réessayez."
+ "accountErr_unknown": "Connexion impossible. Réessayez.",
+ "addonsPhone": "Plus simple depuis le téléphone : ouvre %1 → Extensões (PIN %2) et installe d'un geste ou colle l'adresse.",
+ "addonsInstalled": "Installées",
+ "addonsDiscover": "Découvrir",
+ "addonsDiscoverHint": "Catalogue officiel de Stremio",
+ "addonsInstalledOne": "Installée ✓",
+ "addonsSetupPhone": "Configurer sur le téléphone"
 }

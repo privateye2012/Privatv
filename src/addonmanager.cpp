@@ -5,6 +5,7 @@
 
 #include <QFile>
 #include <QJSEngine>
+#include <QDateTime>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -138,6 +139,92 @@ void AddonManager::getJson(const QString &url, std::function<void(QJsonObject, Q
     });
 }
 
+// ---------------------------------------------------------------- browse
+
+// Official add-ons only: the list Stremio itself ships. Anything else can still
+// be installed by pasting its address.
+static const char *kCollection = "https://api.strem.io/addonscollection.json";
+
+static QJsonArray builtinCollection()
+{
+    auto e = [](const char *url, const char *id, const char *name, const char *desc) {
+        return QJsonObject{{"transportUrl", url},
+                           {"manifest", QJsonObject{{"id", id}, {"name", name}, {"description", desc}}}};
+    };
+    return {
+        e(kCinemeta, "com.linvo.cinemeta", "Cinemeta", "The official add-on for movie and series catalogs"),
+        e("https://opensubtitles-v3.strem.io/manifest.json", "org.stremio.opensubtitlesv3", "OpenSubtitles v3",
+          "Subtitles in many languages"),
+        e("https://watchhub.strem.io/manifest.json", "org.stremio.watchhub", "WatchHub",
+          "Where to watch legally (Netflix, HBO Max, Disney+...)"),
+        e("https://v3-channels.strem.io/manifest.json", "com.linvo.stremiochannels", "YouTube",
+          "YouTube channels and videos"),
+    };
+}
+
+QVariantList AddonManager::markInstalled(const QJsonArray &collection) const
+{
+    QVariantList out;
+    for (const QJsonValue &v : collection) {
+        const QJsonObject d = v.toObject();
+        const QJsonObject m = d["manifest"].toObject();
+        const QString url = d["transportUrl"].toString();
+        if (url.isEmpty() || m["name"].toString().isEmpty())
+            continue;
+        bool installed = false;
+        for (const Addon &a : m_addons)
+            installed = installed || a.transportUrl == url || (!m["id"].toString().isEmpty() && a.manifest["id"] == m["id"]);
+        const QJsonObject hints = m["behaviorHints"].toObject();
+        if (hints["adult"].toBool())
+            continue;
+        out.append(QVariantMap{
+            {"transportUrl", url},
+            {"id", m["id"].toString()},
+            {"name", m["name"].toString()},
+            {"description", m["description"].toString()},
+            {"version", m["version"].toString()},
+            {"logo", m["logo"].toString()},
+            {"types", toStringList(m["types"])},
+            {"installed", installed},
+            {"needsSetup", hints["configurationRequired"].toBool()},
+        });
+    }
+    return out;
+}
+
+void AddonManager::browse(const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    browse([this, cb](QVariantList list) { call(cb, {QVariant(list)}); });
+}
+
+void AddonManager::browse(std::function<void(QVariantList)> done)
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (!m_collection.isEmpty() && now - m_collectionAt < 6 * 3600 * 1000) {
+        done(markInstalled(m_collection));
+        return;
+    }
+    const QString env = qEnvironmentVariable("PRIVATV_ADDON_COLLECTION");
+    QNetworkRequest req{QUrl(env.isEmpty() ? QString::fromLatin1(kCollection) : env)};
+    req.setTransferTimeout(15000);
+    QNetworkReply *reply = m_nam->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, done, now] {
+        reply->deleteLater();
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonArray list = doc.isArray() ? doc.array() : doc.object()["addons"].toArray();
+        if (reply->error() == QNetworkReply::NoError && !list.isEmpty()) {
+            m_collection = list;
+            m_collectionAt = now;
+        } else if (m_collection.isEmpty()) {
+            list = builtinCollection();
+        } else {
+            list = m_collection;
+        }
+        done(markInstalled(list));
+    });
+}
+
 void AddonManager::call(QJSValue cb, const QVariantList &args)
 {
     if (!cb.isCallable() || !m_engine)
@@ -220,6 +307,8 @@ QVariantList AddonManager::addons() const
             {"logo", m["logo"].toString()},
             {"types", toStringList(m["types"])},
             {"protected", a.transportUrl == QLatin1String(kCinemeta)},
+            {"configurable", m["behaviorHints"].toObject()["configurable"].toBool()
+                                 || m["behaviorHints"].toObject()["configurationRequired"].toBool()},
         });
     }
     return out;
