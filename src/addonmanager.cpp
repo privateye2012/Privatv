@@ -513,6 +513,61 @@ void AddonManager::search(const QString &query, std::function<void(QVariantMap)>
     }
 }
 
+void AddonManager::searchQuick(const QString &query, const QString &type,
+                               std::function<void(QVariantList)> onItems, std::function<void()> onDone)
+{
+    const QString q = query.trimmed();
+    auto pending = std::make_shared<int>(0);
+    auto finished = [pending, onDone] {
+        if (--*pending == 0)
+            onDone();
+    };
+    QList<QPair<QString, QString>> urls;   // url, catalog type
+    if (!q.isEmpty()) {
+        for (const Addon &a : m_addons) {
+            for (const QJsonValue &cv : a.manifest["catalogs"].toArray()) {
+                const QJsonObject c = cv.toObject();
+                bool searchable = false;
+                for (const QJsonValue &e : c["extra"].toArray())
+                    searchable = searchable || e.toObject()["name"].toString() == QLatin1String("search");
+                for (const QJsonValue &e : c["extraSupported"].toArray())
+                    searchable = searchable || e.toString() == QLatin1String("search");
+                const QString ct = c["type"].toString();
+                if (!searchable || (!type.isEmpty() && ct != type))
+                    continue;
+                urls.append({resourceUrl(a, "catalog", ct, c["id"].toString(),
+                                         QStringLiteral("search=") + QString::fromUtf8(QUrl::toPercentEncoding(q))),
+                             ct});
+            }
+        }
+    }
+    if (urls.isEmpty()) {
+        QTimer::singleShot(0, this, onDone);
+        return;
+    }
+    *pending = int(urls.size());
+    for (const auto &u : urls) {
+        const QString ct = u.second;
+        getJson(u.first, [onItems, finished, ct](QJsonObject o, QString) {
+            QVariantList items;
+            for (const QJsonValue &v : o["metas"].toArray()) {
+                QJsonObject m = v.toObject();
+                if (m["type"].toString().isEmpty())
+                    m["type"] = ct;
+                items << m.toVariantMap();
+            }
+            if (!items.isEmpty())
+                onItems(items);
+            finished();
+        });
+    }
+}
+
+void AddonManager::enrich(const QVariantList &items, std::function<void(QVariantList)> done)
+{
+    m_tmdb->enrichList(QJsonArray::fromVariantList(items), [done](QJsonArray out) { done(out.toVariantList()); });
+}
+
 // ---------------------------------------------------------------- meta
 
 void AddonManager::loadMeta(const QString &type, const QString &id, const QJSValue &callback)

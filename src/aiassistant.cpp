@@ -196,85 +196,89 @@ void AiAssistant::resolve(const QString &title, const QVariantList &wanted, std:
     };
     struct State {
         QList<Slot> entries;
+        int pending = 0;
         bool finished = false;
-        QTimer quiet;      // no answer for a moment: every search is done
     };
     auto st = std::make_shared<State>();
     for (const QVariant &w : wanted.mid(0, 40))
-        st->entries.append(Slot{w.toMap(), {}, 0});
+        if (!w.toMap().value("title").toString().isEmpty())
+            st->entries.append(Slot{w.toMap(), {}, 0});
 
-    auto finish = [st, title, done] {
+    // The titles found, in the AI's order, with posters and names in the
+    // chosen language (TMDB only for these few, not for every result).
+    auto finish = [this, st, title, done] {
         if (st->finished)
             return;
         st->finished = true;
-        QVariantList items;
+        QVariantList items, whys;
         QSet<QString> seen;
         for (const Slot &s : st->entries) {
             if (s.best.isEmpty() || seen.contains(s.best["id"].toString()))
                 continue;
             seen.insert(s.best["id"].toString());
-            QVariantMap m = s.best;
-            m["why"] = s.want["why"].toString();
-            items << m;
+            items << s.best;
+            whys << s.want["why"];
         }
-        done({{"ok", !items.isEmpty()}, {"error", items.isEmpty() ? "none" : ""},
-              {"title", title}, {"items", items}});
-    };
-    auto allSure = [st] {
-        for (const Slot &s : st->entries)
-            if (s.score < 20)
-                return false;
-        return true;
+        if (items.isEmpty()) {
+            done({{"ok", false}, {"error", "none"}, {"title", title}, {"items", items}});
+            return;
+        }
+        m_addons->enrich(items, [title, whys, done](QVariantList out) {
+            for (int i = 0; i < out.size() && i < whys.size(); ++i) {
+                QVariantMap m = out[i].toMap();
+                m["why"] = whys[i].toString();
+                out[i] = m;
+            }
+            done({{"ok", true}, {"error", ""}, {"title", title}, {"items", out}});
+        });
     };
 
-    st->quiet.setSingleShot(true);
-    st->quiet.setInterval(1500);
-    connect(&st->quiet, &QTimer::timeout, this, finish);
-    st->quiet.start(4000);       // the first answers take longer
-
+    if (st->entries.isEmpty()) {
+        QTimer::singleShot(0, this, finish);
+        return;
+    }
+    st->pending = int(st->entries.size());
     for (int i = 0; i < st->entries.size(); ++i) {
         const QVariantMap w = st->entries[i].want;
         const QString original = w["title"].toString();
-        if (original.isEmpty())
-            continue;
         const QString wantType = w["type"].toString() == QLatin1String("series") ? "series" : "movie";
         const int year = w["year"].toInt();
         const QStringList names{plain(original), plain(w["localTitle"].toString())};
-        m_addons->search(original, std::function<void(QVariantMap)>([st, i, wantType, year, names, finish, allSure](QVariantMap g) {
-            if (st->finished)
-                return;
-            st->quiet.start(1500);
-            Slot &slot = st->entries[i];
-            for (const QVariant &v : g["items"].toList()) {
-                const QVariantMap m = v.toMap();
-                const QString name = plain(m["name"].toString());
-                int score = 0;
-                for (const QString &n : names) {
-                    if (n.isEmpty())
+        m_addons->searchQuick(original, wantType,
+            [st, i, wantType, year, names](QVariantList found) {
+                Slot &slot = st->entries[i];
+                for (const QVariant &v : found) {
+                    const QVariantMap m = v.toMap();
+                    const QString name = plain(m["name"].toString());
+                    int score = 0;
+                    for (const QString &n : names) {
+                        if (n.isEmpty())
+                            continue;
+                        if (name == n)
+                            score = qMax(score, 12);
+                        else if (name.contains(n) || n.contains(name))
+                            score = qMax(score, 5);
+                    }
+                    if (score == 0)
                         continue;
-                    if (name == n)
-                        score = qMax(score, 12);
-                    else if (name.contains(n) || n.contains(name))
-                        score = qMax(score, 5);
+                    const int y = m.value("releaseInfo", m["year"]).toString().left(4).toInt();
+                    if (year && y && qAbs(y - year) <= 1)
+                        score += 8;
+                    else if (year && y)
+                        score -= 6;          // same name, another film (remake)
+                    if (m["type"].toString() == wantType)
+                        score += 2;
+                    if (score >= 10 && score > slot.score) {
+                        slot.score = score;
+                        slot.best = m;
+                    }
                 }
-                if (score == 0)
-                    continue;
-                const int y = m.value("releaseInfo", m["year"]).toString().left(4).toInt();
-                if (year && y && qAbs(y - year) <= 1)
-                    score += 8;
-                else if (year && y)
-                    score -= 6;          // same name, another film (remake)
-                if (m["type"].toString() == wantType)
-                    score += 2;
-                if (score >= 10 && score > slot.score) {
-                    slot.score = score;
-                    slot.best = m;
-                }
-            }
-            if (allSure())
-                finish();
-        }));
+            },
+            [st, finish] {
+                if (--st->pending == 0)
+                    finish();
+            });
     }
-    // Searches answer one catalog at a time: never more than a few seconds.
-    QTimer::singleShot(12000, this, finish);
+    // A slow catalog never holds the list back for long.
+    QTimer::singleShot(20000, this, finish);
 }

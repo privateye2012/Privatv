@@ -45,6 +45,7 @@ Item {
     readonly property int savedLevel: Math.max(1, Number(Settings.values.gameLevel) || 1)
 
     // Jimmy
+    property bool moving: false       // Jimmy is walking (not against a wall)
     property int dc: 0
     property int dr: 0
     property int wantC: 1
@@ -101,7 +102,8 @@ Item {
 
     function stepJimmy() {
         if (!wall(jc + wantC, jr + wantR)) { dc = wantC; dr = wantR }
-        if (wall(jc + dc, jr + dr)) return
+        if (wall(jc + dc, jr + dr)) { moving = false; return }
+        moving = dc !== 0 || dr !== 0
         jc += dc; jr += dr
         if (dc !== 0) faceLeft = dc < 0
         var i = pelletAt(jc, jr)
@@ -359,16 +361,12 @@ Item {
             width: game.tile; height: game.tile
             Behavior on x { enabled: game.running; NumberAnimation { duration: 150 } }
             Behavior on y { enabled: game.running; NumberAnimation { duration: 150 } }
-            AnimatedSprite {
+            JimmyDog {
                 anchors.centerIn: parent
-                width: game.tile * 1.05; height: width
-                source: "qrc:/PrivaTV/assets/jimmy-run.png"
-                frameWidth: 128; frameHeight: 128
-                frameCount: 48
-                frameRate: 24
-                interpolate: false
-                running: game.active && game.running
-                transform: Scale { origin.x: game.tile * 0.625; xScale: game.faceLeft ? -1 : 1 }
+                size: game.tile * 1.2
+                running: game.active && game.running && game.moving
+                faceLeft: game.faceLeft
+                tilt: game.dr
             }
         }
 

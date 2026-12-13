@@ -54,6 +54,13 @@ public:
     void loadCatalog(const QString &transportUrl, const QString &type, const QString &id, int skip,
                      std::function<void(QVariantList)> done);
     void search(const QString &query, std::function<void(QVariantMap)> onGroup);
+    // A light search for finding known titles: only catalogs of one type
+    // ("movie"/"series", empty = all), raw results without TMDB, and
+    // onDone once every catalog has answered (or failed).
+    void searchQuick(const QString &query, const QString &type,
+                     std::function<void(QVariantList)> onItems, std::function<void()> onDone);
+    // Posters and names in the chosen language for a final list.
+    void enrich(const QVariantList &items, std::function<void(QVariantList)> done);
     void loadMeta(const QString &type, const QString &id, std::function<void(QVariant)> done);
     void loadStreams(const QString &type, const QString &videoId, std::function<void(QVariantMap)> onGroup,
                      std::function<void()> onDone);

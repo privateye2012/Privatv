@@ -23,7 +23,7 @@ FocusScope {
             if (page.aiAsked !== q) return          // a newer request took over
             page.thinking = false
             if (!r.ok) {
-                if (!(auto && r.error === "none")) page.aiError = I18n.s["aiError_" + r.error] || I18n.s.aiError_network
+                if (!(auto && r.error === "none" && page.groups.length)) page.aiError = I18n.s["aiError_" + r.error] || I18n.s.aiError_network
                 return
             }
             var rest = page.jimmy ? [] : page.groups.filter(function(g) { return !g.ai })
