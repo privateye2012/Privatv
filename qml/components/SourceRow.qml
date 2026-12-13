@@ -12,7 +12,7 @@ FocusScope {
     property bool done: false
     property var sources: []
     readonly property int count: sources.length
-    height: Theme.px(250)
+    height: Theme.px(262)
 
     // Quality read from the stream's name and title, as add-ons write it, and
     // a score that balances good picture, many seeders and a sensible size:
@@ -138,12 +138,17 @@ FocusScope {
 
     ListView {
         id: lv
-        anchors { top: heading.bottom; topMargin: Theme.px(16); left: parent.left; right: parent.right; bottom: parent.bottom }
+        anchors { top: heading.bottom; left: parent.left; right: parent.right; bottom: parent.bottom }
+        // Cards that scroll off to the left must not slide under the menu;
+        // the margins leave room for the chosen card to grow.
+        topMargin: Theme.px(16)
+        leftMargin: Theme.px(12)
+        anchors.leftMargin: -Theme.px(12)
         orientation: ListView.Horizontal
         model: row.sources
         focus: true
         spacing: Theme.px(18)
-        clip: false
+        clip: true
         keyNavigationEnabled: true
         highlightMoveDuration: Theme.normal
         onCurrentIndexChanged: if (row.done) warmTimer.restart()
@@ -155,7 +160,7 @@ FocusScope {
         delegate: Item {
             id: card
             width: Theme.px(380)
-            height: lv.height - Theme.px(10)
+            height: lv.height - lv.topMargin - Theme.px(4)
             readonly property bool sel: ListView.isCurrentItem && lv.activeFocus
             readonly property var q: modelData.q
             scale: sel ? 1.05 : 1

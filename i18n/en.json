@@ -248,7 +248,7 @@
  "subLang2Hint": "Used when there are no subtitles in the preferred language.",
  "hwdecDrmDirect": "Box video chip (direct)",
  "subSync": "Subtitle sync",
- "subSyncAuto": "Automatic (by voice)",
+ "subSyncAuto": "Sync automatically (by voice)",
  "subSyncWorking": "Listening to the voices… (OK cancels)",
  "subSyncHint": "Subtitle early: press +. Late: press −.",
  "subSyncPick": "Pick a subtitle first.",
@@ -268,5 +268,9 @@
  "jimmyPlaceholder": "Tell Jimmy what you feel like watching…",
  "jimmyHint": "E.g. “90s family comedies”, then OK. You can also speak into the phone.",
  "jimmyThinking": "Jimmy is picking… (may take a few seconds)",
- "jimmySuggests": "Jimmy suggests"
+ "jimmySuggests": "Jimmy suggests",
+ "subSyncCancel": "Syncing… (OK cancels)",
+ "subSyncListening": "Listening to the voices…",
+ "subSyncMatching": "Fitting the subtitle…",
+ "subSyncFailed": "Could not sync it on my own. Use −1 s and +1 s (and −0.1 / +0.1 to fine-tune)."
 }

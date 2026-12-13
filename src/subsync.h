@@ -58,4 +58,5 @@ private:
     bool m_audioDone = false;
     bool m_subDone = false;
     double m_windowStart = 0;
+    int m_run = 0;
 };

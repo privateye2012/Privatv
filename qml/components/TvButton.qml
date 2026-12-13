@@ -25,7 +25,7 @@ Rectangle {
     Text {
         id: label
         anchors.centerIn: parent
-        text: (btn.icon ? btn.icon + "  " : "") + btn.text
+        text: (btn.icon ? btn.icon + (btn.text ? "  " : "") : "") + btn.text
         color: btn.activeFocus ? "#111" : Theme.text
         font.pixelSize: Theme.fontNormal
         font.bold: btn.primary || btn.activeFocus

@@ -248,7 +248,7 @@
  "subLang2Hint": "Usada quando não há legendas na língua preferida.",
  "hwdecDrmDirect": "Chip da box (direto)",
  "subSync": "Sincronizar legenda",
- "subSyncAuto": "Automático (pela voz)",
+ "subSyncAuto": "Acertar automaticamente (pela voz)",
  "subSyncWorking": "A ouvir as vozes… (OK cancela)",
  "subSyncHint": "Legenda adiantada: carrega em +. Atrasada: carrega em −.",
  "subSyncPick": "Escolhe primeiro uma legenda.",
@@ -268,5 +268,9 @@
  "jimmyPlaceholder": "Diz ao Jimmy o que te apetece ver…",
  "jimmyHint": "Ex.: «comédias dos anos 90 para ver em família» e OK. Também podes falar no microfone do telemóvel.",
  "jimmyThinking": "O Jimmy está a escolher… (pode demorar uns segundos)",
- "jimmySuggests": "O Jimmy sugere"
+ "jimmySuggests": "O Jimmy sugere",
+ "subSyncCancel": "A acertar… (OK cancela)",
+ "subSyncListening": "A ouvir as vozes…",
+ "subSyncMatching": "A encaixar a legenda…",
+ "subSyncFailed": "Não consegui acertar sozinho. Acerta com −1 s e +1 s (e −0,1 / +0,1 para afinar)."
 }

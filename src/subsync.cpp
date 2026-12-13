@@ -10,9 +10,12 @@
 namespace {
 
 constexpr double kFrame = 0.01;      // 10 ms per voice-activity value
-constexpr double kBefore = 180;      // listen from 3 min before the current point…
-constexpr double kLength = 240;      // …for 4 min (mostly already downloaded on torrents)
-constexpr double kMaxShift = 90;     // look for offsets up to ±90 s
+constexpr double kBefore = 90;       // listen from 1.5 min before the current point…
+constexpr double kLength = 105;      // …to a little after (mostly downloaded already on torrents)
+constexpr double kMaxShift = 60;     // look for offsets up to ±60 s
+constexpr int kAudioDeadline = 12000; // ms: then go with the audio there is
+constexpr int kDeadline = 15000;     // ms: the whole attempt, answer or not
+constexpr double kMinAudio = 40;     // seconds of audio needed to decide
 constexpr int kRate = 8000;
 
 } // namespace
@@ -83,9 +86,24 @@ void SubSync::start(const QString &media, const QString &subtitle, double positi
     m_audio->start();
     m_sub->start();
 
-    // A torrent with few peers may not deliver the audio in time.
-    QTimer::singleShot(120000, this, [this, a = m_audio] {
-        if (m_running && a && a == m_audio && !m_audioDone)
+    // Answer within 15 s: at 12 s go on with the audio heard so far (the
+    // part around the current point is usually there by then).
+    const int run = ++m_run;
+    QTimer::singleShot(kAudioDeadline, this, [this, run] {
+        if (!m_running || run != m_run || m_audioDone)
+            return;
+        if (m_audio) {
+            m_pcm += m_audio->readAllStandardOutput();
+            m_audio->disconnect(this);
+            m_audio->kill();
+            m_audio->deleteLater();
+            m_audio.clear();
+        }
+        m_audioDone = true;
+        tryFinish();
+    });
+    QTimer::singleShot(kDeadline, this, [this, run] {
+        if (m_running && run == m_run)
             fail(QStringLiteral("timeout"));
     });
 }
@@ -128,7 +146,7 @@ void SubSync::tryFinish()
         emit finished(false, 0, 1, cues.isEmpty() ? QStringLiteral("noSub") : QStringLiteral("unsure"));
         return;
     }
-    if (pcm.size() < kRate * 2 * 30) {   // less than 30 s of audio
+    if (pcm.size() < kRate * 2 * kMinAudio) {
         emit finished(false, 0, 1, QStringLiteral("noAudio"));
         return;
     }
@@ -237,11 +255,13 @@ SubSync::Result SubSync::match(const QVector<float> &speech, double windowStart,
     };
 
     // Common frame-rate mix-ups between the subtitle and the video.
-    const double speeds[] = {1.0, 25.0 / 23.976, 23.976 / 25.0, 24.0 / 23.976, 23.976 / 24.0, 25.0 / 24.0, 24.0 / 25.0};
+    // (23.976 vs 24 is too small to tell apart in a short listen: it only
+    // looks like a plain delay, which is what gets fixed.)
+    const double speeds[] = {1.0, 25.0 / 23.976, 23.976 / 25.0, 25.0 / 24.0, 24.0 / 25.0};
     const double step = 0.05;
     const int steps = int(2 * kMaxShift / step) + 1;
 
-    double bestScore = -1e18, bestZ = 0;
+    double bestScore = -1e18, bestZ = 0, bestRatio = 0;
     for (double speed : speeds) {
         // Only the lines that can land inside the window matter.
         QVector<QPair<double, double>> cs;
@@ -263,7 +283,17 @@ SubSync::Result SubSync::match(const QVector<float> &speech, double windowStart,
         for (double x : sc) v += (x - m) * (x - m);
         const double sd = std::sqrt(v / steps) + 1e-9;
         const double z = (sc[bi] - m) / sd;
-        if (sc[bi] > bestScore) {
+        // The best offset must also clearly beat any other offset more
+        // than 1.5 s away (a second, similar peak means "not sure").
+        double second = -1e18;
+        for (int i = 0; i < steps; ++i)
+            if (std::abs(i - bi) * step > 1.5)
+                second = std::max(second, sc[i]);
+        const double ratio = second > 0 ? sc[bi] / second : 10.0;
+        // Another frame rate has to win clearly: by chance some offset
+        // with a wrong speed can score a little higher than the real one.
+        const double need = speed == 1.0 || bestScore <= 0 ? bestScore : bestScore * 1.2;
+        if (sc[bi] > need) {
             // Fine-tune to 10 ms around the best coarse offset.
             double d0 = -kMaxShift + bi * step, bd = d0, bs = sc[bi];
             for (double d = d0 - step; d <= d0 + step; d += 0.01) {
@@ -272,11 +302,12 @@ SubSync::Result SubSync::match(const QVector<float> &speech, double windowStart,
             }
             bestScore = bs;
             bestZ = z;
+            bestRatio = ratio;
             best.delay = bd;
             best.speed = speed;
         }
     }
     best.confidence = bestZ;
-    best.ok = bestScore > 0 && bestZ >= 4.0;
+    best.ok = bestScore > 0 && (bestZ >= 4.5 || (bestZ >= 3.0 && bestRatio >= 1.2));
     return best;
 }

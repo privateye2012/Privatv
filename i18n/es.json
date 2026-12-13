@@ -248,7 +248,7 @@
  "subLang2Hint": "Se usa cuando no hay subtítulos en el idioma preferido.",
  "hwdecDrmDirect": "Chip de vídeo (directo)",
  "subSync": "Sincronizar subtítulo",
- "subSyncAuto": "Automático (por la voz)",
+ "subSyncAuto": "Ajustar automáticamente (por la voz)",
  "subSyncWorking": "Escuchando las voces… (OK cancela)",
  "subSyncHint": "Subtítulo adelantado: pulsa +. Atrasado: pulsa −.",
  "subSyncPick": "Elige primero un subtítulo.",
@@ -268,5 +268,9 @@
  "jimmyPlaceholder": "Dile a Jimmy lo que te apetece ver…",
  "jimmyHint": "Ej.: «comedias de los 90 en familia» y OK. También puedes hablar con el micrófono del móvil.",
  "jimmyThinking": "Jimmy está eligiendo… (puede tardar unos segundos)",
- "jimmySuggests": "Jimmy sugiere"
+ "jimmySuggests": "Jimmy sugiere",
+ "subSyncCancel": "Ajustando… (OK cancela)",
+ "subSyncListening": "Escuchando las voces…",
+ "subSyncMatching": "Encajando el subtítulo…",
+ "subSyncFailed": "No pude ajustarlo solo. Usa −1 s y +1 s (y −0,1 / +0,1 para afinar)."
 }

@@ -80,10 +80,15 @@ FocusScope {
         id: heroArea
         anchors { top: parent.top; left: parent.left; right: parent.right }
         height: parent.height * 0.48
+        clip: true
 
         Image {
             id: backA
-            anchors.fill: parent
+            // The band is wide and short: rather than the middle of the
+            // picture, show a little higher up (where faces usually are).
+            width: parent.width
+            height: implicitWidth > 0 ? Math.max(parent.height, width * implicitHeight / implicitWidth) : parent.height
+            y: -(height - parent.height) * 0.3
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             sourceSize.width: 1280
@@ -93,7 +98,11 @@ FocusScope {
         }
         Image {
             id: backB
-            anchors.fill: parent
+            // The band is wide and short: rather than the middle of the
+            // picture, show a little higher up (where faces usually are).
+            width: parent.width
+            height: implicitWidth > 0 ? Math.max(parent.height, width * implicitHeight / implicitWidth) : parent.height
+            y: -(height - parent.height) * 0.3
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             sourceSize.width: 1280

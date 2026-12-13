@@ -123,11 +123,33 @@ FocusScope {
         mpv.setProp("sub-delay", 0)
         mpv.setProp("sub-speed", 1)
     }
+    property string menuMode: "subs"     // which panel: "audio" or "subs"
+    function openMenu(mode) {
+        menuMode = mode
+        menuOpen = true
+        showControls();
+        (mode === "subs" ? subList : audioList).forceActiveFocus()
+    }
+    function closeMenu() {
+        menuOpen = false
+        page.forceActiveFocus()
+    }
+
+    property string syncMsg: ""
+    property real syncElapsed: 0
+    property double syncStart: 0
+    Timer {
+        interval: 200; repeat: true
+        running: SubSync.running
+        onTriggered: page.syncElapsed = (Date.now() - page.syncStart) / 1000
+    }
     function autoSync() {
         if (SubSync.running) { SubSync.cancel(); return }
         var t = syncBox.current
         if (!t) return
-        if (!t.external || !t["external-filename"]) { Theme.nav.toast(I18n.s.subSyncEmbedded); return }
+        syncMsg = ""
+        if (!t.external || !t["external-filename"]) { syncMsg = I18n.s.subSyncEmbedded; return }
+        syncStart = Date.now(); syncElapsed = 0
         SubSync.start(String(mpv.getProp("path") || page.url), t["external-filename"], mpv.position)
     }
     Connections {
@@ -135,14 +157,18 @@ FocusScope {
         function onFinished(ok, delay, speed, message) {
             if (!page.visible) return
             if (!ok) {
-                var why = { noSub: I18n.s.subSyncNoSub, noAudio: I18n.s.subSyncNoAudio, timeout: I18n.s.subSyncNoAudio,
-                            noFfmpeg: I18n.s.subSyncNoFfmpeg }
-                Theme.nav.toast(why[message] || I18n.s.subSyncUnsure)
+                // Not sure: say so and leave it to −1 s / +1 s.
+                var why = { noSub: I18n.s.subSyncNoSub, noFfmpeg: I18n.s.subSyncNoFfmpeg }
+                page.syncMsg = why[message] || I18n.s.subSyncFailed
+                if (page.menuOpen) syncMinus.forceActiveFocus()
                 return
             }
             page.subDelay = delay; page.subSpeed = speed
             mpv.setProp("sub-speed", speed)
             mpv.setProp("sub-delay", delay)
+            // Got it: straight back to the film.
+            page.closeMenu()
+            page.controlsVisible = false
             Theme.nav.toast(I18n.s.subSyncDone.arg(page.delayLabel()))
         }
     }
@@ -366,19 +392,56 @@ FocusScope {
             id: buttonsRow
             anchors { left: parent.left; bottom: parent.bottom; margins: Theme.px(50) }
             spacing: Theme.px(16)
-            TvButton {
+            // Play / pause drawn as shapes, so it sits right in the middle.
+            Rectangle {
                 id: playPauseBtn
-                icon: mpv.paused ? "▶" : "❚❚"
-                text: ""
-                implicitWidth: Theme.px(90)
-                onClicked: { mpv.togglePause(); page.showControls() }
-                KeyNavigation.right: tracksBtn
+                width: Theme.px(64); height: width; radius: width / 2
+                activeFocusOnTab: true
+                color: activeFocus ? Theme.focus : (ppMouse.containsMouse ? Qt.lighter(Theme.panel2, 1.3) : Theme.panel)
+                scale: activeFocus ? 1.08 : 1
+                Behavior on scale { NumberAnimation { duration: Theme.fast } }
+                readonly property color ink: activeFocus ? "#111" : Theme.text
+                Row {
+                    visible: !mpv.paused
+                    anchors.centerIn: parent
+                    spacing: Theme.px(7)
+                    Rectangle { width: Theme.px(7); height: Theme.px(24); radius: Theme.px(2); color: playPauseBtn.ink }
+                    Rectangle { width: Theme.px(7); height: Theme.px(24); radius: Theme.px(2); color: playPauseBtn.ink }
+                }
+                Canvas {
+                    id: playIcon
+                    visible: mpv.paused
+                    // A triangle looks centred when nudged right a little.
+                    anchors { centerIn: parent; horizontalCenterOffset: Theme.px(3) }
+                    width: Theme.px(22); height: Theme.px(26)
+                    property color ink: playPauseBtn.ink
+                    onInkChanged: requestPaint()
+                    onVisibleChanged: requestPaint()
+                    onPaint: {
+                        var c = getContext("2d"); c.reset()
+                        c.fillStyle = ink
+                        c.beginPath(); c.moveTo(0, 0); c.lineTo(width, height / 2); c.lineTo(0, height); c.closePath(); c.fill()
+                    }
+                }
+                MouseArea { id: ppMouse; anchors.fill: parent; hoverEnabled: true; onClicked: { mpv.togglePause(); page.showControls() } }
+                Keys.onReturnPressed: { mpv.togglePause(); page.showControls() }
+                Keys.onEnterPressed: { mpv.togglePause(); page.showControls() }
+                KeyNavigation.right: audioBtn
             }
             TvButton {
-                id: tracksBtn
-                text: I18n.s.audio + " / " + I18n.s.subtitles
-                onClicked: page.menuOpen = true
+                id: audioBtn
+                anchors.verticalCenter: playPauseBtn.verticalCenter
+                text: I18n.s.audio
+                onClicked: page.openMenu("audio")
                 KeyNavigation.left: playPauseBtn
+                KeyNavigation.right: subsBtn
+            }
+            TvButton {
+                id: subsBtn
+                anchors.verticalCenter: playPauseBtn.verticalCenter
+                text: I18n.s.subtitles
+                onClicked: page.openMenu("subs")
+                KeyNavigation.left: audioBtn
             }
             Keys.onUpPressed: page.forceActiveFocus()
         }
@@ -560,9 +623,10 @@ FocusScope {
         id: menu
         visible: page.menuOpen
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-        width: Theme.px(1000)
+        width: Theme.px(660)
         color: "#f0101119"
-        onVisibleChanged: if (visible) audioList.forceActiveFocus()
+        readonly property bool subs: page.menuMode === "subs"
+        onVisibleChanged: if (visible) { page.syncMsg = ""; (subs ? subList : audioList).forceActiveFocus() }
 
         readonly property var audioTracks: mpv.tracks.filter(function(t) { return t.type === "audio" })
         readonly property var subTracks: [{ id: "no", title: I18n.s.none, selected: !mpv.tracks.some(function(t) { return t.type === "sub" && t.selected }) }]
@@ -579,68 +643,93 @@ FocusScope {
         }
 
         Text {
-            id: audioTitle
             x: Theme.px(40); y: Theme.px(40)
-            text: I18n.s.audio; color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
-        }
-        Text {
-            x: menu.width / 2 + Theme.px(10); y: Theme.px(40)
-            text: I18n.s.subtitles; color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
+            text: menu.subs ? I18n.s.subtitles : I18n.s.audio
+            color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
         }
         TrackList {
             id: audioList
+            visible: !menu.subs
             kind: "aid"
             model: menu.audioTracks
-            x: Theme.px(30)
-            KeyNavigation.right: subList
         }
         TrackList {
             id: subList
+            visible: menu.subs
             kind: "sid"
             model: menu.subTracks
-            x: menu.width / 2
-            height: syncBox.y - y - Theme.px(16)
+            height: syncBox.y - y - Theme.px(20)
             downTarget: syncAuto
-            KeyNavigation.left: audioList
         }
 
-        // Subtitle out of step: by hand (−/+) or automatically by listening
-        // to the voices.
+        // Subtitle out of step: automatically by listening to the voices
+        // (closes by itself when it gets it right), or by hand.
         Column {
             id: syncBox
-            x: menu.width / 2
-            width: menu.width / 2 - Theme.px(40)
+            visible: menu.subs
+            x: Theme.px(40)
+            width: menu.width - Theme.px(80)
             anchors { bottom: parent.bottom; bottomMargin: Theme.px(36) }
-            spacing: Theme.px(12)
+            spacing: Theme.px(14)
             readonly property var current: mpv.tracks.filter(function(t) { return t.type === "sub" && t.selected })[0]
             readonly property bool usable: !!current
 
+            Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
             Text {
-                text: I18n.s.subSync + (syncBox.usable ? "   " + page.delayLabel() : "")
+                text: I18n.s.subSync + (syncBox.usable ? "   ·   " + page.delayLabel() : "")
                 color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
             }
             TvButton {
                 id: syncAuto
                 width: parent.width
-                icon: "♪"
-                text: SubSync.running ? I18n.s.subSyncWorking : I18n.s.subSyncAuto
+                text: SubSync.running ? I18n.s.subSyncCancel : I18n.s.subSyncAuto
+                primary: syncBox.usable && !SubSync.running
                 enabled: syncBox.usable
                 opacity: enabled ? 1 : 0.4
                 KeyNavigation.up: subList
                 KeyNavigation.down: syncMinus
                 onClicked: page.autoSync()
             }
-            Row {
+            // While it listens: what it is doing and the 15 seconds going by.
+            Column {
+                visible: SubSync.running
+                width: parent.width
                 spacing: Theme.px(8)
-                TvButton { id: syncMinus; text: "−1 s"; implicitWidth: Theme.px(84); enabled: syncBox.usable; onClicked: page.nudgeSub(-1)
+                Text {
+                    text: (SubSync.status === "matching" ? I18n.s.subSyncMatching : I18n.s.subSyncListening)
+                          + "  " + Math.ceil(Math.max(0, 15 - page.syncElapsed)) + " s"
+                    color: Theme.accent2; font.pixelSize: Theme.fontSmall
+                }
+                Rectangle {
+                    width: parent.width; height: Theme.px(8); radius: height / 2
+                    color: Theme.panel2
+                    Rectangle {
+                        width: parent.width * Math.min(1, page.syncElapsed / 15)
+                        height: parent.height; radius: parent.radius
+                        color: Theme.accent
+                        Behavior on width { NumberAnimation { duration: 200 } }
+                    }
+                }
+            }
+            Text {
+                visible: page.syncMsg !== "" && !SubSync.running
+                width: parent.width
+                text: "⚠ " + page.syncMsg
+                color: "#fbbf24"; font.pixelSize: Theme.fontSmall
+                wrapMode: Text.WordWrap
+            }
+            Row {
+                spacing: Theme.px(10)
+                readonly property real w: (syncBox.width - 4 * spacing) / 5
+                TvButton { id: syncMinus; text: "−1 s"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.nudgeSub(-1)
                            KeyNavigation.right: syncMinusSmall; KeyNavigation.up: syncAuto }
-                TvButton { id: syncMinusSmall; text: "−0,1"; implicitWidth: Theme.px(84); enabled: syncBox.usable; onClicked: page.nudgeSub(-0.1)
+                TvButton { id: syncMinusSmall; text: "−0,1"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.nudgeSub(-0.1)
                            KeyNavigation.right: syncPlusSmall; KeyNavigation.left: syncMinus; KeyNavigation.up: syncAuto }
-                TvButton { id: syncPlusSmall; text: "+0,1"; implicitWidth: Theme.px(84); enabled: syncBox.usable; onClicked: page.nudgeSub(0.1)
+                TvButton { id: syncPlusSmall; text: "+0,1"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.nudgeSub(0.1)
                            KeyNavigation.right: syncPlus; KeyNavigation.left: syncMinusSmall; KeyNavigation.up: syncAuto }
-                TvButton { id: syncPlus; text: "+1 s"; implicitWidth: Theme.px(84); enabled: syncBox.usable; onClicked: page.nudgeSub(1)
+                TvButton { id: syncPlus; text: "+1 s"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.nudgeSub(1)
                            KeyNavigation.left: syncPlusSmall; KeyNavigation.right: syncReset; KeyNavigation.up: syncAuto }
-                TvButton { id: syncReset; text: "0"; implicitWidth: Theme.px(64); enabled: syncBox.usable; onClicked: page.resetSub()
+                TvButton { id: syncReset; text: "0"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.resetSub()
                            KeyNavigation.left: syncPlus; KeyNavigation.up: syncAuto }
             }
             Text {
@@ -660,8 +749,9 @@ FocusScope {
             if (currentIndex < count - 1) incrementCurrentIndex()
             else if (downTarget && downTarget.enabled) downTarget.forceActiveFocus()
         }
+        x: Theme.px(30)
         y: Theme.px(110)
-        width: menu.width / 2 - Theme.px(40)
+        width: menu.width - Theme.px(60)
         height: menu.height - Theme.px(150)
         clip: true
         spacing: Theme.px(6)
@@ -734,7 +824,7 @@ FocusScope {
         case Qt.Key_PageDown: case Qt.Key_ChannelDown:
             page.switchChannel(-1); break
         case Qt.Key_Menu: case Qt.Key_M: case Qt.Key_Info:
-            page.menuOpen = true; page.showControls(); break
+            page.openMenu("subs"); break
         case Qt.Key_VolumeUp: case Qt.Key_Plus:
             page.changeVolume(5); break
         case Qt.Key_VolumeDown: case Qt.Key_Minus:
