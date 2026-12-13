@@ -611,7 +611,7 @@ void TorrentEngine::housekeeping()
         // During a film, other torrents (sources warmed up or tried before)
         // go at once: the one playing gets the whole connection.
         const bool idle = now - (*it)->lastUse > (Playback::isActive() ? 3000 : idleMs());
-        if ((*it)->streams == 0 && idle) {
+        if ((*it)->streams == 0 && idle && now > (*it)->keepUntil) {
             if ((*it)->handle.is_valid())
                 m_session->remove_torrent((*it)->handle, lt::session::delete_files);
             it = m_torrents.erase(it);
@@ -792,6 +792,14 @@ QString TorrentEngine::lanUrl(const QString &url, const QStringList &headers) co
     if (name.isEmpty())
         name = QStringLiteral("video");
     return QStringLiteral("http://%1:%2/proxy?%3").arg(Lan::address()).arg(port()).arg(q.toString(QUrl::FullyEncoded));
+}
+
+void TorrentEngine::warmNext(const QString &url)
+{
+    warm(url);
+    const QString hash = QUrl(url).path().section(QLatin1Char('/'), 1, 1).toLower();
+    if (m_torrents.contains(hash))
+        m_torrents[hash]->keepUntil = QDateTime::currentMSecsSinceEpoch() + 3 * 60 * 1000;
 }
 
 void TorrentEngine::warm(const QString &url)

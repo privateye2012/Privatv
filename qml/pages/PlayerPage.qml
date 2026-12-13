@@ -78,6 +78,14 @@ FocusScope {
     function findSources() {
         var gen = ++srcGen
         candidates = []; current = null; tried = ({}); triedCount = 0; sourcesDone = false
+        // Already found while the previous episode was ending.
+        if (preNext && preNext.videoId === videoId && preNext.done && preNext.list.length) {
+            candidates = Sources.forQuality(preNext.list, quality)
+            preNext = null
+            sourcesDone = true
+            startNext()
+            return
+        }
         var series = meta.type === "series"
         var last = Library.lastSource(meta.id || "")
         if (!last || last.videoId !== videoId) last = null
@@ -86,9 +94,7 @@ FocusScope {
             var list = page.candidates.slice()
             for (var i = 0; i < group.streams.length; ++i) {
                 var s = group.streams[i]
-                var src = { addonName: group.addonName, name: s.name || "", title: s.title || "",
-                            url: s.url, kind: s.kind, headers: s.headers || [] }
-                src.q = Sources.describe(src, series)
+                var src = page.sourceFrom(group, s, series)
                 list.push(src)
                 // The source used last time for this episode: straight away.
                 if (!page.current && last && src.url === last.url) { page.candidates = Sources.forQuality(list, page.quality); page.playSource(src); }
@@ -734,6 +740,7 @@ FocusScope {
             visible: status === Image.Ready
             source: page.nextEpisode ? (page.nextEpisode.thumbnail || page.meta.background || "") : ""
             fillMode: Image.PreserveAspectCrop
+            sourceSize.width: 480
             asynchronous: true
         }
         Column {
@@ -863,8 +870,31 @@ FocusScope {
     readonly property bool upNextShown: !!nextEpisode && started && ready && !upNextDismissed && !menuOpen
                                         && mpv.duration > 120 && mpv.duration - mpv.position <= Math.min(40, mpv.duration * 0.05)
     onUpNextShownChanged: {
-        if (upNextShown) { upNextLeft = 15; upNextTimer.restart() }
+        if (upNextShown) { upNextLeft = 15; upNextTimer.restart(); prefetchNext() }
         else upNextTimer.stop()
+    }
+    // While the card is up, the next episode's sources are already looked
+    // up (and the best torrent starts connecting), so it starts at once.
+    property var preNext: null          // {videoId, list, done}
+    function sourceFrom(group, s, series) {
+        var src = { addonName: group.addonName, name: s.name || "", title: s.title || "",
+                    url: s.url, kind: s.kind, headers: s.headers || [] }
+        src.q = Sources.describe(src, series)
+        return src
+    }
+    function prefetchNext() {
+        var n = nextEpisode
+        if (!n || (preNext && preNext.videoId === n.id)) return
+        var p = { videoId: n.id, list: [], done: false }
+        preNext = p
+        Addons.loadStreams(meta.type, n.id, function(group) {
+            for (var i = 0; i < group.streams.length; ++i)
+                p.list.push(page.sourceFrom(group, group.streams[i], true))
+        }, function() {
+            p.done = true
+            var best = Sources.forQuality(p.list, page.quality)[0]
+            if (best && best.kind === "torrent") Torrents.warmNext(best.url)
+        })
     }
     Timer {
         id: upNextTimer
@@ -945,7 +975,7 @@ FocusScope {
                     spacing: Theme.px(6)
                     Repeater {
                         model: Math.max(0, loadingGame.lives)
-                        Image { source: "qrc:/PrivaTV/assets/jimmy-logo.png"; width: Theme.px(34); height: width; smooth: true }
+                        Image { source: "qrc:/PrivaTV/assets/jimmy-logo.png"; width: Theme.px(34); height: width; smooth: true; sourceSize.width: 68; sourceSize.height: 68 }
                     }
                 }
                 Text {

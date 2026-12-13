@@ -46,12 +46,16 @@ public:
     // get its metadata and the first and last megabytes, so OK starts fast.
     // Forgotten after a couple of minutes if it is not played.
     Q_INVOKABLE void warm(const QString &url);
+    // The next episode, while the current one ends: warmed like above but
+    // kept for a couple of minutes even during playback.
+    Q_INVOKABLE void warmNext(const QString &url);
 
     // Used by the streaming connections.
     struct Torrent {
         libtorrent::torrent_handle handle;
         int streams = 0;
         qint64 lastUse = 0;
+        qint64 keepUntil = 0;       // not dropped before this (next episode)
         bool prioritised = false;
     };
     std::shared_ptr<Torrent> torrent(const QString &infoHash, const QStringList &trackers,

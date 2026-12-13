@@ -330,7 +330,7 @@ FocusScope {
                     spacing: Theme.px(6)
                     Repeater {
                         model: Math.max(0, profileGame.lives)
-                        Image { source: "qrc:/PrivaTV/assets/jimmy-logo.png"; width: Theme.px(34); height: width; smooth: true }
+                        Image { source: "qrc:/PrivaTV/assets/jimmy-logo.png"; width: Theme.px(34); height: width; smooth: true; sourceSize.width: 68; sourceSize.height: 68 }
                     }
                 }
                 Text {

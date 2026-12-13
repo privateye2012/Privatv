@@ -5,6 +5,17 @@ import PrivaTV.Core
 // A poster in a catalog row. Grows and gets a white frame when selected.
 Item {
     id: card
+    // The smallest picture the servers offer for a card: less to download
+    // and decode while scrolling. (TMDB sizes, Cinemeta/metahub sizes.)
+    function light(u) {
+        u = String(u || "")
+        if (u.indexOf("image.tmdb.org/t/p/") >= 0)
+            return u.replace(/\/t\/p\/(w\d+|original)\//, card.landscape ? "/t/p/w300/" : "/t/p/w185/")
+        if (u.indexOf("images.metahub.space/") >= 0)
+            return u.replace("/poster/large/", "/poster/medium/")
+                    .replace("/background/large/", "/background/medium/")
+        return u
+    }
     property var item: ({})
     property real progress: -1          // 0..1 for "continue watching"
     property bool landscape: false
@@ -79,13 +90,14 @@ Item {
         Image {
             id: poster
             anchors.fill: parent
-            source: card.landscape ? (card.item.background || card.item.poster || "") : (card.item.poster || "")
+            source: card.light(card.landscape ? (card.item.background || card.item.poster || "") : (card.item.poster || ""))
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: true
             // Decode at display size only: saves a lot of memory and time.
-            sourceSize.width: width
-            sourceSize.height: height
+            // ...and a bit below it (the box moves much more smoothly).
+            sourceSize.width: Math.round(width * 0.8)
+            sourceSize.height: Math.round(height * 0.8)
             opacity: status === Image.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
         }

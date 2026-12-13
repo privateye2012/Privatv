@@ -97,7 +97,7 @@ FocusScope {
             y: -(height - parent.height) * 0.3
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            sourceSize.width: 1280
+            sourceSize.width: 960
             opacity: page.front === 0 && status === Image.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
             onStatusChanged: if (status === Image.Ready && String(source) === page.pendingBackdrop) page.front = 0
@@ -111,7 +111,7 @@ FocusScope {
             y: -(height - parent.height) * 0.3
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            sourceSize.width: 1280
+            sourceSize.width: 960
             opacity: page.front === 1 && status === Image.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
             onStatusChanged: if (status === Image.Ready && String(source) === page.pendingBackdrop) page.front = 1
