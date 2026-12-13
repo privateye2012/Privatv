@@ -445,10 +445,5 @@
  "sleepEndShort": "at the end",
  "sleepOff": "Sleep timer off",
  "sleepSet": "Stops in %1 min",
- "sleepDone": "Good night! The sleep timer stopped playback (your place is saved).",
- "stillTitle": "Are you still watching?",
- "stillHint": "OK continue   ·   Back stop",
- "screensaver": "Screensaver",
- "screensaverHint": "After a few minutes without a key in the menus, dims the screen and shows a clock (protects the TV).",
- "minutesShort": "%1 min"
+ "sleepDone": "Good night! The sleep timer stopped playback (your place is saved)."
 }

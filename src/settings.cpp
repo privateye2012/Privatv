@@ -10,7 +10,7 @@ bool Settings::isDeviceKey(const QString &key)
 {
     static const QSet<QString> device{"uiScale", "hwdec", "lowPower", "cacheSecs", "audioDevice",
                                       "streamingServer", "remoteEnabled", "remotePort", "remotePin",
-                                      "animations", "navSounds", "guestChosen", "screensaver"};
+                                      "animations", "navSounds", "guestChosen"};
     return device.contains(key);
 }
 
@@ -167,7 +167,6 @@ QVariantMap Settings::defaults()
         {"streamingServer", "http://127.0.0.1:11470"},
         // Interface
         {"animations", true},
-        {"screensaver", 5},             // minutes without a key in the menus (0 = off)
         {"navSounds", true},            // sounds when moving in the menus
         // Jimmy's game (while films load, and in the profile)
         {"gameBest", 0},

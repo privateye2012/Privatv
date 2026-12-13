@@ -1008,7 +1008,7 @@ FocusScope {
     }
     property bool upNextDismissed: false
     property int upNextLeft: 0
-    readonly property bool upNextShown: !!nextEpisode && started && ready && !upNextDismissed && !menuOpen && sleepMode !== -1 && !stillAsk
+    readonly property bool upNextShown: !!nextEpisode && started && ready && !upNextDismissed && !menuOpen && sleepMode !== -1
                                         && mpv.duration > 120 && mpv.duration - mpv.position <= Math.min(40, mpv.duration * 0.05)
     onUpNextShownChanged: {
         if (upNextShown) { upNextLeft = 15; upNextTimer.restart(); prefetchNext() }
@@ -1073,31 +1073,12 @@ FocusScope {
     }
     Timer { interval: 15000; repeat: true; running: page.sleepMode > 0; onTriggered: page.sleepTick() }
 
-    // ------------------------------------------------ are you still watching?
-    // Three episodes in a row with nobody touching the remote: ask before
-    // the next, so a sleeping viewer doesn't stream all night.
-    property int unattended: 0
-    property bool stillAsk: false
+    // At the end of an episode (or when its countdown ends): the next one,
+    // unless the sleep timer says "at the end of this episode".
     function autoNextEpisode() {
         if (sleepMode === -1) { sleepNow(); return }
-        unattended = Playback.idleSeconds() > 20 * 60 ? unattended + 1 : 0
-        if (unattended >= 3) {
-            stillAsk = true
-            mpv.setProp("pause", true)
-            controlsVisible = false; menuOpen = false
-            toVideo()
-            stillTimer.restart()
-            return
-        }
         goNextEpisode()
     }
-    function answerStill(go) {
-        stillAsk = false
-        stillTimer.stop()
-        unattended = 0
-        if (go) goNextEpisode(); else exit()
-    }
-    Timer { id: stillTimer; interval: 5 * 60000; onTriggered: page.answerStill(false) }
 
     function goNextEpisode() {
         var n = nextEpisode
@@ -1347,21 +1328,6 @@ FocusScope {
     }
 
     // ------------------------------------------------------------ tracks menu
-
-    // "Ainda estás a ver?"
-    Rectangle {
-        anchors.fill: parent
-        visible: page.stillAsk
-        color: "#cc07080d"
-        Column {
-            anchors.centerIn: parent
-            spacing: Theme.px(18)
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: I18n.s.stillTitle
-                   color: "white"; font.pixelSize: Theme.fontTitle; font.bold: true }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: (page.nextEpisode ? page.episodeLabel(page.nextEpisode) + "   ·   " : "") + I18n.s.stillHint
-                   color: Theme.dim; font.pixelSize: Theme.fontNormal }
-        }
-    }
 
     // The −/+ panel of "Acertar", at the top centre over the playing film.
     Rectangle {
@@ -1693,12 +1659,6 @@ FocusScope {
     Keys.onPressed: (event) => {
         const k = event.key
         if (page.gameOn && page.menuOpen) page.menuOpen = false
-        if (page.stillAsk) {
-            if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space) page.answerStill(true)
-            else if (k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Backspace) page.answerStill(false)
-            event.accepted = true
-            return
-        }
         if (page.manualSync) {
             if (k === Qt.Key_Left || k === Qt.Key_Minus) page.nudgeSub(-0.1)
             else if (k === Qt.Key_Right || k === Qt.Key_Plus) page.nudgeSub(0.1)
