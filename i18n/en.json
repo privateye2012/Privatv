@@ -478,5 +478,11 @@
  "introShared": "Intro marked and shared. Thank you!",
  "introSaved": "Intro marked",
  "introAuto": "Skip intros automatically",
- "introAutoHint": "Skips intros marked by you or the community, without asking."
+ "introAutoHint": "Skips intros marked by you or the community, without asking.",
+ "tvFavorites": "Favourites",
+ "tvFavorite": "Favourite",
+ "tvFavAdded": "Channel added to favourites",
+ "tvFavRemoved": "Channel removed from favourites",
+ "tvGuide": "Guide",
+ "tvNoGuide": "No guide for this channel"
 }

@@ -6,20 +6,40 @@ import PrivaTV.Core
 // the schedule of the selected channel on the right.
 FocusScope {
     id: page
+    readonly property string favGroup: "\u2605"     // the "Favoritos" group
     property string group: ""
-    property var channels: Iptv.channels(group)
+    property var channels: channelsOf(group)
     property int tick: 0     // refreshes "now playing" every minute
+    property bool gridMode: false
 
     Timer { interval: 60000; repeat: true; running: true; onTriggered: page.tick++ }
 
     Connections {
         target: Iptv
-        function onChannelsChanged() { page.channels = Iptv.channels(page.group) }
+        function onChannelsChanged() { page.channels = page.channelsOf(page.group); page.goToLast() }
+    }
+
+    // ------------------------------------------------ favourites
+    readonly property var favorites: Settings.values.tvFavorites || []
+    function isFav(c) { return !!c && favorites.indexOf(c.name) >= 0 }
+    function toggleFav(c) {
+        if (!c) return
+        var f = favorites.slice()
+        var i = f.indexOf(c.name)
+        if (i >= 0) f.splice(i, 1); else f.push(c.name)
+        Settings.set("tvFavorites", f)
+        Theme.nav.toast(i >= 0 ? I18n.s.tvFavRemoved : I18n.s.tvFavAdded)
+        if (group === favGroup) { channels = channelsOf(group); if (!channels.length) selectGroup("") }
+    }
+    function channelsOf(name) {
+        if (name !== favGroup) return Iptv.channels(name)
+        var all = Iptv.channels("")
+        return all.filter(function(c) { return page.favorites.indexOf(c.name) >= 0 })
     }
 
     function selectGroup(name) {
         group = name
-        channels = Iptv.channels(name)
+        channels = channelsOf(name)
         channelList.currentIndex = 0
     }
 
@@ -27,7 +47,23 @@ FocusScope {
         Theme.nav.play({ channels: page.channels, channelIndex: index })
     }
 
-    Component.onCompleted: (Iptv.channelCount > 0 ? channelList : groupList).forceActiveFocus()
+    // Opens on the last channel watched (OK goes straight back to it).
+    property bool wentToLast: false
+    function goToLast() {
+        if (wentToLast || !Settings.values.tvLast || !channels.length) return
+        for (var i = 0; i < channels.length; ++i)
+            if (channels[i].name === Settings.values.tvLast) {
+                wentToLast = true
+                channelList.currentIndex = i
+                channelList.positionViewAtIndex(i, ListView.Center)
+                return
+            }
+    }
+
+    Component.onCompleted: {
+        goToLast()
+        ;(Iptv.channelCount > 0 ? channelList : groupList).forceActiveFocus()
+    }
 
     Text {
         id: heading
@@ -54,7 +90,9 @@ FocusScope {
         spacing: Theme.px(4)
         keyNavigationEnabled: true
         highlightMoveDuration: Theme.normal
-        model: [{ name: "", count: Iptv.channelCount }].concat(Iptv.groups)
+        model: [{ name: "", count: Iptv.channelCount }]
+               .concat(page.favorites.length ? [{ name: page.favGroup, count: page.channelsOf(page.favGroup).length }] : [])
+               .concat(Iptv.groups)
         visible: Iptv.channelCount > 0
 
         delegate: Rectangle {
@@ -67,7 +105,7 @@ FocusScope {
             Behavior on color { ColorAnimation { duration: Theme.fast } }
             Text {
                 anchors { left: parent.left; leftMargin: Theme.px(20); right: countText.left; rightMargin: Theme.px(10); verticalCenter: parent.verticalCenter }
-                text: modelData.name || I18n.s.allChannels
+                text: modelData.name === page.favGroup ? "★  " + I18n.s.tvFavorites : (modelData.name || I18n.s.allChannels)
                 color: parent.sel ? "#111" : Theme.text
                 font.pixelSize: Theme.fontSmall
                 font.bold: parent.chosen
@@ -151,7 +189,7 @@ FocusScope {
                 spacing: Theme.px(6)
                 Text {
                     width: parent.width
-                    text: modelData.name
+                    text: (page.isFav(modelData) ? "★ " : "") + modelData.name
                     color: ch.sel ? "#111" : Theme.text
                     font.pixelSize: Theme.fontNormal
                     font.bold: true
@@ -181,6 +219,7 @@ FocusScope {
             }
         }
         Keys.onLeftPressed: groupList.forceActiveFocus()
+        Keys.onRightPressed: favBtn.forceActiveFocus()
         Keys.onReturnPressed: if (currentIndex >= 0) page.play(currentIndex)
         Keys.onEnterPressed: if (currentIndex >= 0) page.play(currentIndex)
     }
@@ -209,14 +248,34 @@ FocusScope {
             font.bold: true
             elide: Text.ElideRight
         }
+        Row {
+            id: panelActions
+            anchors { left: parent.left; top: schedTitle.bottom; leftMargin: Theme.px(10); topMargin: Theme.px(6) }
+            spacing: Theme.px(4)
+            TvButton {
+                id: favBtn
+                text: (page.isFav(schedulePanel.current) ? "★ " : "☆ ") + I18n.s.tvFavorite
+                selected: page.isFav(schedulePanel.current)
+                onClicked: page.toggleFav(schedulePanel.current)
+                KeyNavigation.right: gridBtn
+                Keys.onLeftPressed: channelList.forceActiveFocus()
+            }
+            TvButton {
+                id: gridBtn
+                text: "▦ " + I18n.s.tvGuide
+                onClicked: page.openGrid()
+                KeyNavigation.left: favBtn
+            }
+            Keys.onDownPressed: channelList.forceActiveFocus()
+        }
         Text {
-            anchors { left: parent.left; top: schedTitle.bottom; leftMargin: Theme.px(24); topMargin: Theme.px(4) }
+            anchors { left: parent.left; top: panelActions.bottom; leftMargin: Theme.px(24); topMargin: Theme.px(8) }
             text: I18n.s.schedule
             color: Theme.accent2
             font.pixelSize: Theme.fontSmall
         }
         ListView {
-            anchors { fill: parent; topMargin: Theme.px(110); margins: Theme.px(24) }
+            anchors { fill: parent; topMargin: Theme.px(190); margins: Theme.px(24) }
             clip: true
             interactive: true
             spacing: Theme.px(16)
@@ -269,6 +328,192 @@ FocusScope {
             text: I18n.s.settings
             focus: Iptv.channelCount === 0
             onClicked: Theme.nav.selectSection("settings", true)
+        }
+    }
+
+    // ------------------------------------------------------------ guide grid
+    // Every channel of the group against time: ↑↓ channels, ←→ programmes,
+    // OK watches the channel, Back returns to the list.
+
+    property double gridFrom: 0          // left edge (ms), on a half hour
+    property double gridAt: 0            // the moment chosen (ms)
+    readonly property double gridSpan: 3 * 3600000
+    readonly property double halfHour: 1800000
+    function openGrid() {
+        var now = Date.now()
+        gridFrom = Math.floor(now / halfHour) * halfHour
+        gridAt = now
+        gridMode = true
+        guide.currentIndex = Math.max(0, channelList.currentIndex)
+        guide.positionViewAtIndex(guide.currentIndex, ListView.Center)
+        guide.forceActiveFocus()
+    }
+    function closeGrid() {
+        var i = guide.currentIndex
+        gridMode = false
+        channelList.currentIndex = Math.max(0, i)
+        channelList.forceActiveFocus()
+    }
+    function rowItems(c) { return c && Iptv.epgLoaded ? Iptv.schedule(c.epgKey) : [] }
+    // The programme at `at` on that channel, or null.
+    function programmeAt(items, at) {
+        for (var i = 0; i < items.length; ++i)
+            if (items[i].start.getTime() <= at && at < items[i].stop.getTime()) return items[i]
+        return null
+    }
+    function gridStep(dir) {
+        var items = rowItems(page.channels[guide.currentIndex])
+        var cur = programmeAt(items, gridAt)
+        var target = gridAt + dir * halfHour
+        if (cur) target = dir > 0 ? cur.stop.getTime() + 1 : cur.start.getTime() - 1
+        target = Math.max(Date.now(), target)
+        if (dir < 0 && cur && cur.start.getTime() <= Date.now()) target = Date.now()
+        // Keep it in sight, half an hour at a time.
+        while (target >= gridFrom + gridSpan - halfHour / 2) gridFrom += halfHour
+        while (target < gridFrom) gridFrom -= halfHour
+        gridAt = target
+    }
+    readonly property var gridChosen: { page.tick; return gridMode ? programmeAt(rowItems(page.channels[guide.currentIndex]), gridAt) : null }
+
+    Rectangle {
+        id: gridView
+        anchors.fill: parent
+        color: Theme.bg
+        visible: page.gridMode
+        readonly property real labelW: Theme.px(330)
+        readonly property real timeW: width - labelW - Theme.px(100)
+        readonly property real msPx: timeW / page.gridSpan
+        readonly property real x0: Theme.px(60) + labelW
+
+        Text {
+            id: gridTitle
+            x: Theme.px(60); y: Theme.px(40)
+            text: I18n.s.tvGuide + (page.group ? "  ·  " + (page.group === page.favGroup ? I18n.s.tvFavorites : page.group) : "")
+            color: Theme.text
+            font.pixelSize: Theme.fontTitle
+            font.bold: true
+        }
+        // What the chosen programme is.
+        Column {
+            id: gridInfo
+            anchors { left: gridTitle.left; right: parent.right; rightMargin: Theme.px(60); top: gridTitle.bottom; topMargin: Theme.px(14) }
+            height: Theme.px(110)
+            spacing: Theme.px(4)
+            Text {
+                width: parent.width
+                text: page.gridChosen ? page.gridChosen.title : (Iptv.epgLoaded ? "—" : I18n.s.loading)
+                color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
+                elide: Text.ElideRight
+            }
+            Text {
+                text: page.gridChosen ? Qt.formatTime(page.gridChosen.start, "hh:mm") + " – " + Qt.formatTime(page.gridChosen.stop, "hh:mm")
+                                        + "   ·   " + (page.channels[guide.currentIndex] || {}).name : ""
+                color: Theme.accent2; font.pixelSize: Theme.fontSmall
+            }
+            Text {
+                width: parent.width
+                text: page.gridChosen ? (page.gridChosen.desc || "") : ""
+                color: Theme.dim; font.pixelSize: Theme.fontSmall
+                maximumLineCount: 2; wrapMode: Text.WordWrap; elide: Text.ElideRight
+            }
+        }
+        // Time ruler.
+        Item {
+            id: ruler
+            anchors { top: gridInfo.bottom; topMargin: Theme.px(10) }
+            x: gridView.x0
+            width: gridView.timeW
+            height: Theme.px(40)
+            Repeater {
+                model: 6
+                Text {
+                    x: index * page.halfHour * gridView.msPx + Theme.px(8)
+                    text: Qt.formatTime(new Date(page.gridFrom + index * page.halfHour), "hh:mm")
+                    color: Theme.dim; font.pixelSize: Theme.px(19)
+                }
+            }
+        }
+        ListView {
+            id: guide
+            anchors { top: ruler.bottom; bottom: parent.bottom; bottomMargin: Theme.px(30); left: parent.left; leftMargin: Theme.px(60); right: parent.right; rightMargin: Theme.px(40) }
+            clip: true
+            spacing: Theme.px(6)
+            model: page.gridMode ? page.channels : []
+            highlightMoveDuration: Theme.normal
+            highlightRangeMode: ListView.ApplyRange
+            preferredHighlightBegin: Theme.px(80)
+            preferredHighlightEnd: height - Theme.px(80)
+            cacheBuffer: Theme.px(400)
+            delegate: Item {
+                id: gr
+                width: guide.width
+                height: Theme.px(78)
+                readonly property bool cur: ListView.isCurrentItem
+                readonly property var items: { page.tick; return page.rowItems(modelData) }
+                Rectangle {
+                    width: gridView.labelW - Theme.px(10); height: parent.height
+                    radius: Theme.px(12)
+                    color: gr.cur && guide.activeFocus ? Theme.panel2 : Theme.panel
+                    Text {
+                        anchors { left: parent.left; leftMargin: Theme.px(18); right: parent.right; rightMargin: Theme.px(12); verticalCenter: parent.verticalCenter }
+                        text: (index + 1) + "   " + (page.isFav(modelData) ? "★ " : "") + modelData.name
+                        color: gr.cur ? Theme.text : Theme.dim
+                        font.pixelSize: Theme.fontSmall; font.bold: gr.cur
+                        elide: Text.ElideRight
+                    }
+                }
+                Item {
+                    x: gridView.labelW
+                    width: gridView.timeW; height: parent.height
+                    clip: true
+                    Repeater {
+                        model: gr.items
+                        Rectangle {
+                            readonly property double s: Math.max(modelData.start.getTime(), page.gridFrom)
+                            readonly property double e: Math.min(modelData.stop.getTime(), page.gridFrom + page.gridSpan)
+                            readonly property bool chosen: gr.cur && guide.activeFocus && modelData.start.getTime() <= page.gridAt && page.gridAt < modelData.stop.getTime()
+                            readonly property bool onNow: modelData.start.getTime() <= Date.now()
+                            visible: e > s
+                            x: (s - page.gridFrom) * gridView.msPx + Theme.px(2)
+                            width: Math.max(0, (e - s) * gridView.msPx - Theme.px(4))
+                            height: parent.height
+                            radius: Theme.px(10)
+                            color: chosen ? Theme.focus : (onNow ? "#2a2c40" : Theme.panel)
+                            Text {
+                                anchors { left: parent.left; leftMargin: Theme.px(14); right: parent.right; rightMargin: Theme.px(10); verticalCenter: parent.verticalCenter }
+                                text: modelData.title
+                                color: parent.chosen ? "#111" : Theme.text
+                                font.pixelSize: Theme.px(20); font.bold: parent.chosen
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+                    Text {
+                        visible: gr.items.length === 0
+                        anchors { left: parent.left; leftMargin: Theme.px(14); verticalCenter: parent.verticalCenter }
+                        text: Iptv.epgLoaded ? I18n.s.tvNoGuide : ""
+                        color: Theme.dim; font.pixelSize: Theme.px(19)
+                    }
+                }
+            }
+            Keys.onLeftPressed: page.gridStep(-1)
+            Keys.onRightPressed: page.gridStep(1)
+            Keys.onReturnPressed: if (currentIndex >= 0) page.play(currentIndex)
+            Keys.onEnterPressed: if (currentIndex >= 0) page.play(currentIndex)
+            Keys.onEscapePressed: page.closeGrid()
+            Keys.onBackPressed: page.closeGrid()
+            Keys.onPressed: (event) => { if (event.key === Qt.Key_Backspace) { page.closeGrid(); event.accepted = true } }
+        }
+        // Now.
+        Rectangle {
+            readonly property double t: (page.tick, Date.now())
+            visible: t >= page.gridFrom && t < page.gridFrom + page.gridSpan
+            x: gridView.x0 + (t - page.gridFrom) * gridView.msPx
+            y: ruler.y
+            width: Theme.px(3)
+            height: parent.height - y - Theme.px(30)
+            color: Theme.accent
+            opacity: 0.8
         }
     }
 }

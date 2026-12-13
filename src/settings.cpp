@@ -2,6 +2,7 @@
 #include "paths.h"
 
 #include <QFile>
+#include <QJSValue>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSet>
@@ -148,6 +149,8 @@ QVariantMap Settings::defaults()
         {"passthrough", false},         // Dolby/DTS straight to a soundbar
         {"subCommunity", true},
         {"introAuto", false},
+        {"tvFavorites", QStringList{}},   // live TV: favourite channels (names)
+        {"tvLast", QString()},            // live TV: last channel watched
         {"voice", "off"},               // clearer voices: off, clear, night        // use subtitle fixes shared by others
         {"audioLang", "por,pt,eng,en"},
         {"subLang", "por,pt,pt-PT,pob,pb"},  // Portugal first, Brazil only as fallback
@@ -181,8 +184,12 @@ QVariantMap Settings::defaults()
     };
 }
 
-void Settings::set(const QString &key, const QVariant &value)
+void Settings::set(const QString &key, const QVariant &v)
 {
+    // A list from QML arrives as a JS value: store it as a plain list.
+    QVariant value = v.metaType() == QMetaType::fromType<QJSValue>() ? v.value<QJSValue>().toVariant() : v;
+    if (defaults().value(key).metaType().id() == QMetaType::QStringList)
+        value = value.toStringList();
     if (m_values.value(key) == value)
         return;
     m_values.insert(key, value);

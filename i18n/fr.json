@@ -478,5 +478,11 @@
  "introShared": "Intro marquée et partagée. Merci !",
  "introSaved": "Intro marquée",
  "introAuto": "Passer les intros automatiquement",
- "introAutoHint": "Passe les intros marquées par vous ou la communauté, sans demander."
+ "introAutoHint": "Passe les intros marquées par vous ou la communauté, sans demander.",
+ "tvFavorites": "Favoris",
+ "tvFavorite": "Favori",
+ "tvFavAdded": "Chaîne ajoutée aux favoris",
+ "tvFavRemoved": "Chaîne retirée des favoris",
+ "tvGuide": "Grille",
+ "tvNoGuide": "Pas de guide pour cette chaîne"
 }

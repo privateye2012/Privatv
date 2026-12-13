@@ -478,5 +478,11 @@
  "introShared": "Intro marcada e partilhada. Obrigado!",
  "introSaved": "Intro marcada",
  "introAuto": "Saltar intros sozinho",
- "introAutoHint": "Salta as intros que tu ou a comunidade marcaram, sem perguntar."
+ "introAutoHint": "Salta as intros que tu ou a comunidade marcaram, sem perguntar.",
+ "tvFavorites": "Favoritos",
+ "tvFavorite": "Favorito",
+ "tvFavAdded": "Canal juntado aos favoritos",
+ "tvFavRemoved": "Canal tirado dos favoritos",
+ "tvGuide": "Grelha",
+ "tvNoGuide": "Sem guia para este canal"
 }

@@ -28,6 +28,8 @@ FocusScope {
     property int channelIndex: -1
     readonly property bool isLive: channels.length > 0
     readonly property var channel: isLive ? channels[channelIndex] : null
+    // Live TV opens on the last channel watched.
+    onChannelChanged: if (channel && channel.name && Settings.values.tvLast !== channel.name) Settings.set("tvLast", channel.name)
 
     property bool controlsVisible: true
     // Subtitles move up while the bar is on screen, so they never sit on it.
