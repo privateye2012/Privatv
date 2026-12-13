@@ -25,10 +25,19 @@ class SystemControl : public QObject
     // Hottest thermal zone in °C (-1 when the board exposes none).
     Q_PROPERTY(int temperature READ temperature NOTIFY temperatureChanged)
     Q_PROPERTY(bool hot READ hot NOTIFY temperatureChanged)
+    // Internet speed test: "", "running", "done" or "error".
+    Q_PROPERTY(QString speedState READ speedState NOTIFY speedChanged)
+    Q_PROPERTY(double speedMbps READ speedMbps NOTIFY speedChanged)
+    // The quality that speed comfortably carries: 4K, 1080p, 720p or SD.
+    Q_PROPERTY(QString speedQuality READ speedQuality NOTIFY speedChanged)
 
 public:
     int temperature() const { return m_temp; }
     bool hot() const { return m_temp >= 80; }
+    QString speedState() const { return m_speedState; }
+    double speedMbps() const { return m_speedMbps; }
+    QString speedQuality() const;
+    Q_INVOKABLE void speedTest();
     explicit SystemControl(QObject *parent = nullptr);
 
     bool wifiAvailable() const { return m_hasNmcli; }
@@ -56,6 +65,7 @@ public:
     Q_INVOKABLE void forgetBtDevice(const QString &mac);
 
 signals:
+    void speedChanged();
     void temperatureChanged();
     void wifiChanged();
     void btChanged();
@@ -66,6 +76,9 @@ private:
     void readTemperature();
     int m_temp = -1;
     bool m_warned = false;
+    QString m_speedState;
+    double m_speedMbps = 0;
+    class QNetworkAccessManager *m_nam = nullptr;
     void run(const QString &program, const QStringList &args, int timeoutMs,
              std::function<void(int code, QString out)> done);
     void loadBtDevices(const QStringList &macs);

@@ -51,6 +51,22 @@ AddonManager::AddonManager(Settings *settings, Tmdb *tmdb, QNetworkAccessManager
     : QObject(parent), m_settings(settings), m_tmdb(tmdb), m_nam(nam)
 {
     load();
+    QFile f(Paths::cacheDir() + QStringLiteral("/home-rows.json"));
+    if (f.open(QIODevice::ReadOnly))
+        m_rowCache = QJsonDocument::fromJson(f.readAll()).object();
+    m_rowSave.setSingleShot(true);
+    m_rowSave.setInterval(3000);
+    connect(&m_rowSave, &QTimer::timeout, this, &AddonManager::saveRowCache);
+}
+
+void AddonManager::saveRowCache()
+{
+    // Keep it small: at most 60 rows.
+    while (m_rowCache.size() > 60)
+        m_rowCache.remove(m_rowCache.begin().key());
+    QFile f(Paths::cacheDir() + QStringLiteral("/home-rows.json"));
+    if (f.open(QIODevice::WriteOnly))
+        f.write(QJsonDocument(m_rowCache).toJson(QJsonDocument::Compact));
 }
 
 QString AddonManager::normalizeUrl(QString url)
@@ -486,7 +502,31 @@ void AddonManager::loadCatalogGenre(const QString &transportUrl, const QString &
                                     const QString &genre, const QJSValue &callback)
 {
     QJSValue cb = callback;
-    loadCatalog(transportUrl, type, id, skip, std::function<void(QVariantList)>([this, cb](QVariantList items) {
+    if (skip > 0) {
+        loadCatalog(transportUrl, type, id, skip, std::function<void(QVariantList)>([this, cb](QVariantList items) {
+            call(cb, {QVariant(items)});
+        }), genre);
+        return;
+    }
+    // First page: answer at once from the disk copy, then refresh from the
+    // network and answer again only if something changed.
+    const QString key = transportUrl + QLatin1Char('|') + type + QLatin1Char('|') + id + QLatin1Char('|') + genre
+                        + QLatin1Char('|') + m_tmdb->language();
+    const QJsonArray cached = m_rowCache.value(key).toArray();
+    if (!cached.isEmpty())
+        call(cb, {QVariant(cached.toVariantList())});
+    loadCatalog(transportUrl, type, id, 0, std::function<void(QVariantList)>([this, cb, key, cached](QVariantList items) {
+        const QJsonArray fresh = QJsonArray::fromVariantList(items.mid(0, 40));
+        if (items.isEmpty()) {
+            if (cached.isEmpty())
+                call(cb, {QVariant(items)});
+            return;
+        }
+        if (fresh == cached)
+            return;
+        m_rowCache.remove(key);
+        m_rowCache.insert(key, fresh);
+        m_rowSave.start();
         call(cb, {QVariant(items)});
     }), genre);
 }

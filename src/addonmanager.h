@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
+#include <QTimer>
 #include <QVariantList>
 #include <functional>
 
@@ -96,6 +97,10 @@ private:
     QNetworkAccessManager *m_nam;
     QJSEngine *m_engine = nullptr;
     QList<Addon> m_addons;
+    // First page of each catalog, kept on disk so Home shows instantly.
+    QJsonObject m_rowCache;
+    QTimer m_rowSave;
+    void saveRowCache();
     QJsonArray m_collection;      // cached official collection
     qint64 m_collectionAt = 0;    // when it was fetched (ms)
     QVariantList markInstalled(const QJsonArray &collection) const;

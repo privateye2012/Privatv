@@ -453,5 +453,11 @@
  "passthroughHint": "Envia o som Dolby e DTS tal como está pelo HDMI. Liga só se tiveres uma soundbar ou receiver; numa TV sem suporte pode ficar sem som.",
  "boxHot": "A box está muito quente; põe-na num sítio arejado. Temperatura:",
  "boxTemp": "Temperatura da box",
- "boxTempHot": "quente: a poupar o processador"
+ "boxTempHot": "quente: a poupar o processador",
+ "speedTest": "Testar a velocidade da Internet",
+ "speedRunning": "A medir a velocidade…",
+ "speedResult": "Velocidade: %1 Mbps · testar de novo",
+ "speedError": "Não foi possível medir · tentar de novo",
+ "speedUse": "Usar a qualidade recomendada: %1",
+ "speedApplied": "Qualidade atualizada"
 }

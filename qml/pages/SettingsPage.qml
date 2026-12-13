@@ -282,6 +282,17 @@ FocusScope {
                 value: Settings.values.quality || "auto"
                 onChosen: (v) => Settings.set("quality", v)
             }
+            ActionRow {
+                text: System.speedState === "running" ? I18n.s.speedRunning
+                      : System.speedState === "done" ? I18n.s.speedResult.replace("%1", System.speedMbps.toFixed(System.speedMbps < 10 ? 1 : 0))
+                      : System.speedState === "error" ? I18n.s.speedError : I18n.s.speedTest
+                onClicked: System.speedTest()
+            }
+            ActionRow {
+                visible: System.speedState === "done" && Settings.values.quality !== System.speedQuality
+                text: I18n.s.speedUse.replace("%1", System.speedQuality === "SD" ? I18n.s.qualitySD : System.speedQuality)
+                onClicked: { Settings.set("quality", System.speedQuality); Theme.nav.toast(I18n.s.speedApplied) }
+            }
             OptionRow {
                 objectName: "row"; width: col.width
                 label: I18n.s.passthrough

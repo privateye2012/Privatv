@@ -453,5 +453,11 @@
  "passthroughHint": "Envía el sonido Dolby y DTS tal cual por HDMI. Actívalo solo con barra de sonido o receptor; una TV sin soporte puede quedarse sin sonido.",
  "boxHot": "La caja está muy caliente; ponla en un sitio ventilado. Temperatura:",
  "boxTemp": "Temperatura de la caja",
- "boxTempHot": "caliente: ahorrando procesador"
+ "boxTempHot": "caliente: ahorrando procesador",
+ "speedTest": "Probar la velocidad de Internet",
+ "speedRunning": "Midiendo la velocidad…",
+ "speedResult": "Velocidad: %1 Mbps · probar de nuevo",
+ "speedError": "No se pudo medir · reintentar",
+ "speedUse": "Usar la calidad recomendada: %1",
+ "speedApplied": "Calidad actualizada"
 }

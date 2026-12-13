@@ -153,6 +153,10 @@ Ao mudar de qualidade dentro do filme, enquanto a nova carrega aparece o jogo do
 
 **Temperatura da box**: aparece em Definições, junto à versão. A partir de 80 °C, os torrents usam menos ligações para poupar o processador; a partir de 85 °C aparece um aviso.
 
+**Teste de velocidade**: em Definições → Reprodutor, «Testar a velocidade da Internet» descarrega durante 8 segundos do servidor de testes da Cloudflare e mostra os Mbps. Depois aparece «Usar a qualidade recomendada» (4K a partir de 40 Mbps, 1080p a partir de 15, 720p a partir de 6).
+
+**Arranque rápido**: o Início guarda a primeira página de cada fila e mostra-a logo ao abrir; quando chegam dados novos da Internet, a fila atualiza-se (mas não mexe na fila onde estás).
+
 **Limpeza automática**: a cache de imagens fica limitada a 200 MB e a cache de sinopses recomeça quando passa de 4000 títulos. Se o disco tiver menos de 800 MB livres ao arrancar, as caches de imagens e de rede são apagadas (voltam a encher-se sozinhas).
 
 **Vozes mais claras**: em Definições → Reprodutor (ou no botão **Áudio** dentro do filme) escolhes **Claras** — realça as falas e equilibra o som — ou **Noite**, que também baixa explosões e música alta. Só mexe no som e gasta menos de 1% do processador, por isso não afeta a imagem.

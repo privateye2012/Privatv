@@ -453,5 +453,11 @@
  "passthroughHint": "Envoie le son Dolby et DTS tel quel par HDMI. À activer seulement avec une barre de son ou un ampli ; une TV non compatible peut rester muette.",
  "boxHot": "Le boîtier est très chaud ; mettez-le dans un endroit aéré. Température :",
  "boxTemp": "Température du boîtier",
- "boxTempHot": "chaud : le processeur est ménagé"
+ "boxTempHot": "chaud : le processeur est ménagé",
+ "speedTest": "Tester la vitesse Internet",
+ "speedRunning": "Mesure en cours…",
+ "speedResult": "Vitesse : %1 Mbps · retester",
+ "speedError": "Mesure impossible · réessayer",
+ "speedUse": "Utiliser la qualité conseillée : %1",
+ "speedApplied": "Qualité mise à jour"
 }

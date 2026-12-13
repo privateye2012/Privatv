@@ -1,5 +1,8 @@
 #include "systemcontrol.h"
 #include <QDir>
+#include <QElapsedTimer>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QFile>
 
 #include <QProcess>
@@ -406,5 +409,72 @@ void SystemControl::forgetBtDevice(const QString &mac)
     run("bluetoothctl", {"remove", mac}, 8000, [this](int code, QString) {
         emit message(code == 0 ? QStringLiteral("forgotten") : QStringLiteral("failed"), QString(), code == 0);
         refreshBluetooth();
+    });
+}
+
+// ---------------------------------------------------------------- speed test
+
+QString SystemControl::speedQuality() const
+{
+    // Room for the bit-rate swings of a real film, not just its average.
+    if (m_speedMbps >= 40)
+        return QStringLiteral("4K");
+    if (m_speedMbps >= 15)
+        return QStringLiteral("1080p");
+    if (m_speedMbps >= 6)
+        return QStringLiteral("720p");
+    return QStringLiteral("SD");
+}
+
+void SystemControl::speedTest()
+{
+    if (m_speedState == QLatin1String("running"))
+        return;
+    if (!m_nam)
+        m_nam = new QNetworkAccessManager(this);
+    QString url = qEnvironmentVariable("PRIVATV_SPEEDTEST_URL");
+    if (url.isEmpty())
+        url = QStringLiteral("https://speed.cloudflare.com/__down?bytes=200000000");
+    QNetworkRequest req{QUrl(url)};
+    req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+    req.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
+    req.setTransferTimeout(15000);
+    m_speedState = QStringLiteral("running");
+    m_speedMbps = 0;
+    emit speedChanged();
+
+    QNetworkReply *reply = m_nam->get(req);
+    auto clock = std::make_shared<QElapsedTimer>();
+    auto bytes = std::make_shared<qint64>(0);
+    auto finished = std::make_shared<bool>(false);
+    auto finish = [this, reply, clock, bytes, finished](bool failed) {
+        if (*finished)
+            return;
+        *finished = true;
+        const qint64 ms = clock->isValid() ? clock->elapsed() : 0;
+        // Too little data means the measure is meaningless.
+        if (failed && *bytes < 1000000) {
+            m_speedState = QStringLiteral("error");
+        } else {
+            m_speedMbps = ms > 0 ? double(*bytes) * 8.0 / 1000.0 / double(ms) : 0;
+            m_speedState = QStringLiteral("done");
+        }
+        emit speedChanged();
+        reply->abort();
+        reply->deleteLater();
+    };
+    // The clock starts with the first byte, so the connection set-up
+    // doesn't count; 8 s of data is plenty.
+    connect(reply, &QNetworkReply::readyRead, this, [this, reply, clock, bytes, finish] {
+        if (!clock->isValid()) {
+            clock->start();
+            reply->readAll();
+            QTimer::singleShot(8000, this, [finish] { finish(false); });
+            return;
+        }
+        *bytes += reply->readAll().size();
+    });
+    connect(reply, &QNetworkReply::finished, this, [reply, finish] {
+        finish(reply->error() != QNetworkReply::NoError);
     });
 }

@@ -453,5 +453,11 @@
  "passthroughHint": "Sends Dolby and DTS sound as is over HDMI. Only turn on with a soundbar or receiver; a TV without support may play no sound.",
  "boxHot": "The box is very hot; give it some air. Temperature:",
  "boxTemp": "Box temperature",
- "boxTempHot": "hot: saving the processor"
+ "boxTempHot": "hot: saving the processor",
+ "speedTest": "Test Internet speed",
+ "speedRunning": "Measuring speed…",
+ "speedResult": "Speed: %1 Mbps · test again",
+ "speedError": "Couldn't measure · try again",
+ "speedUse": "Use the recommended quality: %1",
+ "speedApplied": "Quality updated"
 }

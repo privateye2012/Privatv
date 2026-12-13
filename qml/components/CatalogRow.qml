@@ -32,9 +32,14 @@ FocusScope {
             if (!items.length) items = descriptor.items || []
         } else {
             loading = true
+            // Called once from the saved copy (instantly) and again when the
+            // network brings something new; don't move the row under the user.
             Addons.loadCatalogGenre(descriptor.addon, descriptor.type, descriptor.id, 0, descriptor.genre || "", function(list) {
-                row.items = list
                 row.loading = false
+                if (row.items.length && (row.activeFocus || row.loadingMore || row.items.length > 40))
+                    return
+                row.items = list
+                row.exhausted = false
             })
         }
     }
