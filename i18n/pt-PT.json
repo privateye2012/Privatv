@@ -171,7 +171,7 @@
  "aiAsk": "Pedir à IA",
  "aiThinking": "A pensar…",
  "aiThinkingLong": "A IA está a escolher… (pode demorar uns segundos)",
- "aiHint": "✨ Escreve ou dita no telemóvel o que te apetece, ex.: «comédias dos anos 90 para ver em família», e carrega em Pedir à IA.",
+ "aiHint": "✨ Escreve ou fala no telemóvel (🎤) o que te apetece, ex.: «comédias dos anos 90 para ver em família». Quando é um pedido, a IA procura sozinha.",
  "aiError_off": "O assistente IA está desligado (Definições → Assistente IA).",
  "aiError_key": "A chave da IA não foi aceite. Verifica-a nas Definições.",
  "aiError_network": "Não foi possível falar com a IA. Tenta outra vez ou escolhe outro serviço nas Definições.",

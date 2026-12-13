@@ -12,19 +12,45 @@ FocusScope {
     property string aiError: ""
 
     // "What do you feel like watching?": the AI's list goes first.
-    function askAi() {
+    property string aiAsked: ""
+    function askAi(auto) {
         var q = field.text.trim()
-        if (q.length < 3 || thinking) return
+        if (q.length < 3 || q === aiAsked) return
+        aiAsked = q
         thinking = true
         aiError = ""
         Ai.suggest(q, function(r) {
+            if (page.aiAsked !== q) return          // a newer request took over
             page.thinking = false
-            if (!r.ok) { page.aiError = I18n.s["aiError_" + r.error] || I18n.s.aiError_network; return }
+            if (!r.ok) {
+                if (!(auto && r.error === "none")) page.aiError = I18n.s["aiError_" + r.error] || I18n.s.aiError_network
+                return
+            }
             var rest = page.groups.filter(function(g) { return !g.ai })
             page.groups = [{ kind: "preset", ai: true, items: r.items, name: r.title || q, type: "" }].concat(rest)
             results.currentIndex = 0
-            results.forceActiveFocus()
+            if (!auto || !field.activeFocus) results.forceActiveFocus()
         })
+    }
+
+    // A name ("Inception") or a request ("comédias dos anos 90 em família")?
+    // Requests also go to the AI on their own, written or spoken.
+    function looksLikeRequest(q) {
+        var words = q.trim().split(/\s+/).filter(function(w) { return w }).length
+        return words >= 4 || (words >= 2 && /(apetece|quero|algo|parecid|tipo|sobre|anos ?\d0|para ver|filmes? de|s[ée]ries? de|que (seja|tenha|n[ãa]o)|com |sem |recomend|sugere|melhores|engra[çc]ad|assustador|rom[âa]ntic|infantil|fam[íi]lia)/i.test(q))
+    }
+    Timer {
+        id: aiTimer
+        interval: 1500   // once the typing (or dictation) stops
+        onTriggered: if (Ai.enabled && page.looksLikeRequest(field.text)) page.askAi(true)
+    }
+    // The 🔍 key (or "Falar e procurar" on the phone): start over.
+    Keys.onPressed: (event) => {
+        if (event.key === Qt.Key_Search) {
+            field.text = ""; aiAsked = ""; groups = []; aiError = ""; thinking = false
+            field.forceActiveFocus()
+            event.accepted = true
+        }
     }
 
     Component.onCompleted: field.forceActiveFocus()
@@ -60,8 +86,12 @@ FocusScope {
             border.color: field.activeFocus ? Theme.focus : Theme.panel2
             border.width: Theme.px(3)
         }
-        onTextChanged: debounce.restart()
-        Keys.onReturnPressed: { debounce.stop(); page.run() }
+        onTextChanged: { debounce.restart(); aiTimer.restart(); if (text.trim() === "") { page.aiAsked = ""; page.thinking = false } }
+        Keys.onReturnPressed: {
+            debounce.stop(); page.run()
+            aiTimer.stop()
+            if (Ai.enabled && page.looksLikeRequest(text)) page.askAi(true)
+        }
         Keys.onDownPressed: if (results.count) results.forceActiveFocus()
         Keys.onRightPressed: (event) => {
             if (aiBtn.visible && cursorPosition === text.length) aiBtn.forceActiveFocus()
@@ -76,7 +106,7 @@ FocusScope {
         icon: "✨"
         text: page.thinking ? I18n.s.aiThinking : I18n.s.aiAsk
         primary: field.text.trim().length >= 3
-        onClicked: page.askAi()
+        onClicked: { page.aiAsked = ""; page.askAi(false) }
         Keys.onLeftPressed: field.forceActiveFocus()
         Keys.onDownPressed: if (results.count) results.forceActiveFocus()
     }

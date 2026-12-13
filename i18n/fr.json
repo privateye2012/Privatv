@@ -171,7 +171,7 @@
  "aiAsk": "Demander à l'IA",
  "aiThinking": "Réflexion…",
  "aiThinkingLong": "L'IA choisit… (quelques secondes)",
- "aiHint": "✨ Écrivez ou dictez sur le téléphone ce qui vous tente, ex. « comédies des années 90 en famille », puis Demander à l'IA.",
+ "aiHint": "✨ Écrivez ou parlez sur le téléphone (🎤) ce qui vous tente, ex. « comédies des années 90 en famille ». Si c'est une demande, l'IA cherche seule.",
  "aiError_off": "L'assistant IA est désactivé (Paramètres → Assistant IA).",
  "aiError_key": "La clé de l'IA a été refusée. Vérifiez-la dans les Paramètres.",
  "aiError_network": "Impossible de joindre l'IA. Réessayez ou choisissez un autre service.",

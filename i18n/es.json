@@ -171,7 +171,7 @@
  "aiAsk": "Pedir a la IA",
  "aiThinking": "Pensando…",
  "aiThinkingLong": "La IA está eligiendo… (puede tardar unos segundos)",
- "aiHint": "✨ Escribe o dicta en el móvil lo que te apetece, p. ej. «comedias de los 90 en familia», y pulsa Pedir a la IA.",
+ "aiHint": "✨ Escribe o habla en el móvil (🎤) lo que te apetece, p. ej. «comedias de los 90 en familia». Si es una petición, la IA busca sola.",
  "aiError_off": "El asistente IA está apagado (Ajustes → Asistente IA).",
  "aiError_key": "La clave de la IA no fue aceptada. Revísala en Ajustes.",
  "aiError_network": "No se pudo hablar con la IA. Inténtalo de nuevo o elige otro servicio.",

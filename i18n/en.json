@@ -171,7 +171,7 @@
  "aiAsk": "Ask the AI",
  "aiThinking": "Thinking…",
  "aiThinkingLong": "The AI is choosing… (it can take a few seconds)",
- "aiHint": "✨ Type or dictate on the phone what you feel like, e.g. “90s family comedies”, and press Ask the AI.",
+ "aiHint": "✨ Type or speak on the phone (🎤) what you feel like, e.g. “90s family comedies”. When it is a request, the AI searches on its own.",
  "aiError_off": "The AI assistant is off (Settings → AI assistant).",
  "aiError_key": "The AI key was not accepted. Check it in Settings.",
  "aiError_network": "Could not reach the AI. Try again or pick another service in Settings.",

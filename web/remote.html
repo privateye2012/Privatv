@@ -125,6 +125,7 @@
       <input id="text" placeholder="Escrever na TV…" autocomplete="off">
       <button class="send" id="sendText">Enviar</button>
     </div>
+    <button class="btn" id="tvMic" style="width:100%;margin-top:10px;height:54px">🎤 Falar e procurar na TV</button>
   </section>
 
   <section id="touch" class="hidden">
@@ -137,8 +138,9 @@
   </section>
 
   <section id="watch" class="hidden">
-    <div class="type"><input id="wq" placeholder="Procurar, ou dizer o que te apetece…" enterkeyhint="search"><button class="send" id="wgo">🔍</button><button class="send" id="wai" title="Pedir à IA">✨</button></div>
-    <p style="color:var(--dim);font-size:13px;margin:8px 2px 0">✨ Diz o que te apetece (usa o 🎤 do teclado), ex.: «terror que não seja muito assustador», e toca em ✨.</p>
+    <div class="type"><input id="wq" placeholder="Procurar, ou dizer o que te apetece…" enterkeyhint="search"><button class="send" id="wmic" title="Falar">🎤</button><button class="send" id="wgo">🔍</button><button class="send" id="wai" title="Pedir à IA">✨</button></div>
+    <p style="color:var(--dim);font-size:13px;margin:8px 2px 0">Escreve ou fala (🎤) um nome, ou o que te apetece, ex.: «terror que não seja muito assustador». Quando é um pedido, a ✨ IA procura sozinha.</p>
+    <div id="waiBox"></div>
     <div id="wrows"></div>
   </section>
 
@@ -445,31 +447,69 @@ async function loadHome() {
   const names = { Popular: "Populares", Featured: "Em destaque", New: "Novidades" };
   renderRows(rows.map(r => ({ name: (names[r.name] || r.name) + " · " + (r.type === "movie" ? "Filmes" : r.type === "series" ? "Séries" : r.type), items: r.items })));
 }
+// A name ("Inception") or a request ("comédias dos anos 90 em família")?
+// Requests also go to the AI, on their own.
+function looksLikeRequest(q) {
+  const words = q.trim().split(/\s+/).filter(Boolean).length;
+  return words >= 4 || (words >= 2 && /(apetece|quero|algo|parecid|tipo|sobre|anos ?\d0|para ver|filmes? de|s[ée]ries? de|que (seja|tenha|n[ãa]o)|com |sem |recomend|sugere|melhores|engra[çc]ad|assustador|rom[âa]ntic|infantil|fam[íi]lia)/i.test(q));
+}
 async function doSearch() {
-  const q = $("wq").value.trim(); if (!q) return loadHome();
+  const q = $("wq").value.trim(); if (!q) { $("waiBox").innerHTML = ""; return loadHome(); }
+  $("waiBox").innerHTML = "";
+  if (looksLikeRequest(q)) askAi(true);
   $("wrows").innerHTML = "<p style='color:var(--dim)'>A procurar…</p>";
   const res = await api("/api/search?q=" + encodeURIComponent(q));
   renderRows([{ name: "Filmes", items: res.filter(i => i.type === "movie") }, { name: "Séries", items: res.filter(i => i.type === "series") }].filter(r => r.items.length));
 }
-async function askAi() {
+let aiAsked = "";
+async function askAi(auto) {
   const q = $("wq").value.trim();
   if (q.length < 3) return toast("Escreve ou dita o que te apetece ver");
   $("wq").blur();
-  $("wrows").innerHTML = "<p style='color:var(--dim)'>✨ A IA está a escolher… (pode demorar uns segundos)</p>";
-  const r = await api("/api/ai?q=" + encodeURIComponent(q));
+  aiAsked = q;
+  const box = $("waiBox");
+  box.innerHTML = "<p style='color:var(--dim)'>✨ A IA está a escolher… (pode demorar uns segundos)</p>";
+  if (auto !== true) $("wrows").innerHTML = "";
+  const r = await api("/api/ai?q=" + encodeURIComponent(q)).catch(() => null);
+  if (aiAsked !== q) return;   // a newer search took over
   const errors = { off: "O assistente IA está desligado. Liga-o em Config.", key: "A chave da IA não foi aceite. Verifica-a em Config.",
     network: "Não foi possível falar com a IA. Tenta outra vez ou escolhe outro serviço em Config.",
     answer: "A IA respondeu de forma estranha. Tenta com outras palavras.", none: "Nenhum dos títulos sugeridos foi encontrado nas tuas extensões." };
-  if (!r || !r.ok) { $("wrows").innerHTML = `<p style='color:var(--dim)'>⚠ ${esc(errors[(r && r.error) || "network"] || errors.network)}</p>`; return; }
-  items = {};
+  if (!r || !r.ok) {
+    // Searching on its own with the AI switched off: just the normal results.
+    if (auto === true && r && (r.error === "off" || r.error === "none")) { box.innerHTML = ""; return; }
+    box.innerHTML = `<p style='color:var(--dim)'>⚠ ${esc(errors[(r && r.error) || "network"] || errors.network)}</p>`; return;
+  }
   r.items.forEach(it => items[it.type + ":" + it.id] = it);
-  $("wrows").innerHTML = `<div class="wrow"><h3>✨ ${esc(r.title || q)}</h3></div>` + r.items.map(it =>
+  box.innerHTML = `<div class="wrow"><h3>✨ ${esc(r.title || q)}</h3></div>` + r.items.map(it =>
     `<div class="ai" data-id="${esc(it.id)}" data-type="${esc(it.type)}"><div class="aip" style="background-image:url('${esc(it.poster || "")}')"></div>
       <div><b>${esc(it.name)}</b><small>${esc([it.releaseInfo || it.year, it.type === "series" ? "Série" : "Filme", it.imdbRating && "★ " + it.imdbRating].filter(Boolean).join(" · "))}</small><p>${esc(it.why || "")}</p></div></div>`).join("");
   document.querySelectorAll(".ai").forEach(p => p.onclick = () => openDetail(items[p.dataset.type + ":" + p.dataset.id]));
 }
-$("wai").onclick = askAi;
+$("wai").onclick = () => askAi(false);
 $("wgo").onclick = doSearch;
+
+// Microphone: the browser's speech recognition when it has it; otherwise the
+// keyboard's own 🎤 (Gboard, iOS) does the same in the text box.
+function listen(btn, input, done, busy) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const fallback = () => { input.focus(); toast("Toca no 🎤 do teclado do telemóvel e fala"); };
+  if (!SR) return fallback();
+  const rec = new SR();
+  rec.lang = "pt-PT"; rec.interimResults = false; rec.maxAlternatives = 1;
+  const label = btn.textContent;
+  btn.textContent = busy || "🔴 A ouvir…";
+  rec.onresult = e => { const t = e.results[0][0].transcript.trim(); if (t) done(t); };
+  rec.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "network") fallback(); else if (e.error === "no-speech") toast("Não ouvi nada. Tenta outra vez."); };
+  rec.onend = () => { btn.textContent = label; };
+  try { rec.start(); } catch (err) { btn.textContent = label; fallback(); }
+}
+$("wmic").onclick = () => listen($("wmic"), $("wq"), t => { $("wq").value = t; doSearch(); }, "🔴");
+// Say it and the TV opens Pesquisar with it (the AI joins in for requests).
+$("tvMic").onclick = () => listen($("tvMic"), $("text"), t => {
+  key("search");
+  setTimeout(() => api("/api/text", { text: t }).then(() => key("ok")).catch(() => {}), 900);
+});
 $("wq").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
 
 const sheet = html => { $("sheetIn").innerHTML = html; $("sheet").classList.remove("hidden"); $("sheetIn").scrollTop = 0; };

@@ -125,6 +125,8 @@ O serviço escolhe-se em Definições → Assistente IA (ou no telemóvel, em Co
 
 O texto que escreves é enviado ao serviço escolhido.
 
+
+A pesquisa (na TV e no separador **Ver** do telemóvel) percebe se escreveste um nome («Inception») ou um pedido («comédias dos anos 90 para ver em família»): com um pedido, a IA entra sozinha e as sugestões dela aparecem primeiro, com os resultados normais por baixo. Também se pode falar: no telemóvel há o botão 🎤 na pesquisa e **🎤 Falar e procurar na TV** no Comando, que abre a Pesquisar na TV com o que disseste. Se o browser do telemóvel não deixar usar o microfone na página (alguns só o permitem em sites https), usa o 🎤 do teclado do telemóvel, que faz o mesmo.
 ## Capas com o teu estado
 
 Cada capa mostra o que já fizeste com ela, só com o símbolo, sem botões: **♥** nos favoritos, **▶ A ver** com a barra de progresso no que estás a ver, e **✓** verde (capa um pouco mais escura) no que já viste até ao fim. Nas séries aparece **✓ 3 ep.** com os episódios vistos, e na lista de episódios cada episódio visto tem o seu ✓. Na página do filme ou série, **Marcar como visto** faz o mesmo à mão (e desfaz). Os vistos sincronizam com a conta, como os favoritos.
