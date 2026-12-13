@@ -160,12 +160,60 @@ FocusScope {
                     else event.accepted = false            // to the menu
                 }
                 Keys.onRightPressed: if (index < tabRep.count - 1) tabRep.itemAt(index + 1).forceActiveFocus()
+                                     else gameTile.forceActiveFocus()
                 Keys.onUpPressed: if (accountBtn.visible) accountBtn.forceActiveFocus()
                 Keys.onDownPressed: page.toGrid()
                 Keys.onReturnPressed: page.toGrid()
                 MouseArea { anchors.fill: parent; onClicked: tile.forceActiveFocus() }
             }
         }
+    }
+
+    // Jimmy's game: the level you got to and your best, OK to play.
+    FocusScope {
+        id: gameTile
+        anchors { left: tabRow.right; leftMargin: Theme.px(20); top: tabRow.top }
+        width: Theme.px(400); height: Theme.px(130)
+        scale: activeFocus ? 1.05 : 1
+        Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.px(20)
+            color: gameTile.activeFocus ? "#33fbbf24" : Theme.panel
+            border.color: gameTile.activeFocus ? Theme.focus : "transparent"
+            border.width: Theme.px(3)
+        }
+        AnimatedSprite {
+            id: tileDog
+            anchors { right: parent.right; rightMargin: Theme.px(18); verticalCenter: parent.verticalCenter }
+            width: Theme.px(84); height: width
+            source: "qrc:/PrivaTV/assets/jimmy-run.png"
+            frameWidth: 128; frameHeight: 128
+            frameCount: 48; frameRate: 16
+            interpolate: false
+            running: gameTile.activeFocus
+        }
+        Text {
+            x: Theme.px(28); y: Theme.px(18)
+            text: I18n.s.gameLevel.replace("%1", Math.max(1, Number(Settings.values.gameLevel) || 1)).replace("!", "")
+            color: gameTile.activeFocus ? Theme.text : "#fbbf24"
+            font.pixelSize: Theme.px(40); font.bold: true
+        }
+        Text {
+            x: Theme.px(28)
+            anchors { bottom: parent.bottom; bottomMargin: Theme.px(18) }
+            width: tileDog.x - x - Theme.px(10)
+            elide: Text.ElideRight
+            text: I18n.s.gameBest.replace("%1", Number(Settings.values.gameBest) || 0)
+            color: gameTile.activeFocus ? "#fbbf24" : Theme.dim
+            font.pixelSize: Theme.fontSmall; font.bold: true
+        }
+        Keys.onLeftPressed: tabRep.itemAt(tabRep.count - 1).forceActiveFocus()
+        Keys.onUpPressed: if (accountBtn.visible) accountBtn.forceActiveFocus()
+        Keys.onDownPressed: page.toGrid()
+        Keys.onReturnPressed: gameLayer.open()
+        Keys.onEnterPressed: gameLayer.open()
+        MouseArea { anchors.fill: parent; onClicked: gameLayer.open() }
     }
 
     // ------------------------------------------------------------ posters
@@ -221,6 +269,65 @@ FocusScope {
                   : page.tab === "favorites" ? I18n.s.profileEmptyFavorites : I18n.s.profileEmptyWatched
             color: Theme.dim
             font.pixelSize: Theme.fontNormal
+        }
+    }
+
+    // ------------------------------------------------------------ the game
+    FocusScope {
+        id: gameLayer
+        anchors.fill: parent
+        visible: false
+        z: 10
+        function open() { visible = true; forceActiveFocus() }
+        function close() { visible = false; gameTile.forceActiveFocus() }
+
+        Rectangle { anchors.fill: parent; color: Theme.bg }
+        MouseArea { anchors.fill: parent }   // nothing underneath
+        Column {
+            anchors.centerIn: parent
+            spacing: Theme.px(14)
+            Item {
+                width: profileGame.width; height: Theme.px(52)
+                Text {
+                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                    text: (profileGame.played ? I18n.s.gameName : I18n.s.gameStartProfile)
+                          + "   ·   " + I18n.s.gameLevel.replace("%1", profileGame.level).replace("!", "")
+                    color: "white"; font.pixelSize: Theme.fontNormal; font.bold: true
+                }
+                Row {
+                    anchors { right: profScore.left; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
+                    spacing: Theme.px(6)
+                    Repeater {
+                        model: Math.max(0, profileGame.lives)
+                        Image { source: "qrc:/PrivaTV/assets/jimmy-logo.png"; width: Theme.px(34); height: width; smooth: true }
+                    }
+                }
+                Text {
+                    id: profScore
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    text: profileGame.score + "   ·   " + I18n.s.gameBest.replace("%1", Math.max(profileGame.best, profileGame.score))
+                    color: Theme.accent2; font.pixelSize: Theme.fontNormal; font.bold: true
+                }
+            }
+            LoadingGame {
+                id: profileGame
+                active: gameLayer.visible
+                width: Math.min(gameLayer.width - Theme.px(80), (gameLayer.height - Theme.px(200)) * cols / rows)
+                height: width * rows / cols
+            }
+            Text {
+                text: I18n.s.gameHintProfile
+                color: Theme.dim; font.pixelSize: Theme.fontSmall
+            }
+        }
+        Keys.onPressed: (event) => {
+            const k = event.key
+            if (k === Qt.Key_Left) profileGame.turn(-1, 0)
+            else if (k === Qt.Key_Right) profileGame.turn(1, 0)
+            else if (k === Qt.Key_Up) profileGame.turn(0, -1)
+            else if (k === Qt.Key_Down) profileGame.turn(0, 1)
+            else if (k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Backspace) gameLayer.close()
+            event.accepted = true
         }
     }
 }

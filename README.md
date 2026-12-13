@@ -168,6 +168,14 @@ Em **Extensões**, no canto superior direito: «Partilhar as tuas extensões com
 
 O amigo **continua com as extensões que já tinha**; só se juntam as novas. As que já tem ficam como estão, incluindo as configuradas. Com sessão iniciada, ficam também na conta dele. Extensões com dados pessoais no endereço (conta ou chave de um serviço) nunca são partilhadas. O código só vale 30 minutos e enquanto o QR estiver aberto.
 
+## O jogo do Jimmy enquanto o filme abre
+
+Se o filme demorar a abrir, aparece um pequeno jogo de labirinto: com as setas guias o Jimmy a comer os biscoitos e a fugir dos gatos. Os gatos só saem de casa quando começas a jogar e dão uns segundos de avanço. Os ossos nos cantos assustam os gatos durante uns segundos, e aí é o Jimmy que os pode apanhar.
+
+Quando o filme estiver pronto, aparece «O filme está pronto! Carrega OK para ver». O filme fica em pausa e vai carregando mais enquanto continuas a jogar. Carregas em OK quando quiseres. Se ninguém estiver a jogar, o filme entra sozinho. Nos canais de TV o jogo não aparece, porque as setas servem para mudar de canal.
+
+Em **O meu perfil** há um cartão com o **nível** a que chegaste e o teu **recorde**. Com OK joga-se ali também, e Voltar sai. Cada jogo continua no nível a que chegaste. O nível e o recorde seguem a conta.
+
 ## Sons nos menus
 
 A navegação pelos menus (setas, OK e voltar) tem sons curtos e discretos. Nunca há som durante um filme ou canal. Para os desligar: Definições › Geral › Sons nos menus.

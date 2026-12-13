@@ -59,6 +59,7 @@ FocusScope {
         errorText = ""
         subtitlesLoaded = false
         started = false
+        wasReady = false
         subDelay = 0; subSpeed = 1
         subsTouched = false
         SubSync.cancel()
@@ -564,10 +565,43 @@ FocusScope {
         if (mpv.buffering) return I18n.s.buffering + " " + mpv.bufferingPercent + "%"
         return started ? I18n.s.loadPreparing : I18n.s.loadConnecting
     }
+    // A little game while it opens (not for live TV, where the arrows zap).
+    // It appears if loading takes more than a moment and closes by itself
+    // when the film is ready, with a short "ready" message.
+    property bool gameShown: false
+    property bool gameHold: false
+    property bool wasReady: false       // only while the film first opens
+    readonly property bool gameOn: gameShown && !isLive && errorText === "" && (!ready || gameHold)
+    Timer {
+        interval: 1500
+        running: !page.ready && !page.wasReady && !page.isLive && page.errorText === "" && !page.gameShown
+        onTriggered: { page.gameShown = true; page.controlsVisible = false }
+    }
+    onReadyChanged: {
+        if (ready) wasReady = true
+        if (ready && gameShown && errorText === "") {
+            // The film waits (paused, still loading more) while the person
+            // plays; OK starts it. Nobody playing: it starts by itself.
+            gameHold = true
+            mpv.setProp("pause", true)
+            if (!loadingGame.played) gameHoldTimer.restart()
+        }
+    }
+    function startFilm() {
+        gameHoldTimer.stop()
+        gameHold = false; gameShown = false
+        mpv.setProp("pause", false)
+    }
+    Timer {
+        id: gameHoldTimer
+        interval: 1800
+        onTriggered: page.startFilm()
+    }
+
     Item {
         id: loadingScreen
         anchors.fill: parent
-        opacity: page.ready && page.errorText === "" ? 0 : 1
+        opacity: page.ready && page.errorText === "" && !page.gameHold ? 0 : 1
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.slow } }
 
@@ -589,7 +623,56 @@ FocusScope {
             }
         }
         Column {
-            anchors { left: parent.left; leftMargin: Theme.px(90); bottom: parent.bottom; bottomMargin: Theme.px(110) }
+            id: gameBox
+            visible: opacity > 0
+            opacity: page.gameOn ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.px(36) }
+            spacing: Theme.px(14)
+            Item {
+                width: loadingGame.width; height: Theme.px(52)
+                Text {
+                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                    text: page.ready ? I18n.s.gameReady
+                          : loadingGame.played ? I18n.s.gameTitle : I18n.s.gameStart
+                    color: page.ready ? "#4ade80" : "white"; font.pixelSize: Theme.fontNormal; font.bold: true
+                    SequentialAnimation on opacity {
+                        running: page.ready && page.gameOn
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 0.45; duration: 600 }
+                        NumberAnimation { to: 1; duration: 600 }
+                    }
+                }
+                Row {
+                    id: livesRow
+                    anchors { right: scoreText.left; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
+                    spacing: Theme.px(6)
+                    Repeater {
+                        model: Math.max(0, loadingGame.lives)
+                        Image { source: "qrc:/PrivaTV/assets/jimmy-logo.png"; width: Theme.px(34); height: width; smooth: true }
+                    }
+                }
+                Text {
+                    id: scoreText
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    text: loadingGame.score
+                          + "   ·   " + I18n.s.gameBest.replace("%1", Math.max(loadingGame.best, loadingGame.score))
+                    color: Theme.accent2; font.pixelSize: Theme.fontNormal; font.bold: true
+                }
+            }
+            LoadingGame {
+                id: loadingGame
+                active: page.gameOn
+                width: Math.min(page.width - Theme.px(120), (page.height - Theme.px(330)) * cols / rows)
+                height: width * rows / cols
+            }
+            Text {
+                text: I18n.s.gameHint
+                color: Theme.dim; font.pixelSize: Theme.fontSmall
+            }
+        }
+        Column {
+            anchors { left: parent.left; leftMargin: Theme.px(90); bottom: parent.bottom; bottomMargin: Theme.px(page.gameOn ? 40 : 110) }
             spacing: Theme.px(14)
             Text {
                 text: page.title
@@ -886,6 +969,16 @@ FocusScope {
             }
             event.accepted = true
             return
+        }
+        if (page.gameOn) {
+            if (k === Qt.Key_Left) { loadingGame.turn(-1, 0); event.accepted = true; return }
+            if (k === Qt.Key_Right) { loadingGame.turn(1, 0); event.accepted = true; return }
+            if (k === Qt.Key_Up) { loadingGame.turn(0, -1); event.accepted = true; return }
+            if (k === Qt.Key_Down) { loadingGame.turn(0, 1); event.accepted = true; return }
+            if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space) {
+                if (page.ready) page.startFilm()
+                event.accepted = true; return
+            }
         }
         switch (k) {
         case Qt.Key_Escape: case Qt.Key_Back: case Qt.Key_Backspace:

@@ -162,6 +162,9 @@ QVariantMap Settings::defaults()
         // Interface
         {"animations", true},
         {"navSounds", true},            // sounds when moving in the menus
+        // Jimmy's game (while films load, and in the profile)
+        {"gameBest", 0},
+        {"gameLevel", 1},
         // Phone remote
         {"remoteEnabled", true},
         {"remotePort", 8080},
