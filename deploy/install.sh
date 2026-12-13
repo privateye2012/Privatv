@@ -24,6 +24,7 @@ apt-get install -y --no-install-recommends \
     qt6-base-dev qt6-declarative-dev libqt6opengl6-dev qt6-qpa-plugins \
     qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
     qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript \
+    qt6-image-formats-plugins \
     libmpv-dev zlib1g-dev libtorrent-rasterbar-dev ffmpeg \
     libgl1-mesa-dri libegl1 libgles2 libgbm1 \
     alsa-utils fonts-dejavu-core fonts-noto-core
