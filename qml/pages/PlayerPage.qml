@@ -188,10 +188,10 @@ FocusScope {
         var cur = rank[current.q.res]
         for (var i = 0; i < candidates.length; ++i) {
             var c = candidates[i]
-            if (tried[c.url] || !(rank[c.q.res] < cur)) continue
+            if (tried[c.url] || c.q.cam || !(rank[c.q.res] < cur)) continue
             // The best one of the next quality down (candidates are in order).
             var next = c.q.res
-            var pick = candidates.filter(function(x) { return x.q.res === next && !tried[x.url] })[0]
+            var pick = candidates.filter(function(x) { return x.q.res === next && !tried[x.url] && !x.q.cam })[0]
             stalls = []
             stallSince = Date.now()
             if (started && mpv.position > 5) resumeAt = mpv.position
@@ -974,10 +974,32 @@ FocusScope {
             Item {
                 width: loadingGame.width; height: Theme.px(52)
                 Text {
+                    visible: !page.ready
                     anchors { left: parent.left; right: livesRow.left; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
                     text: loadingGame.played ? I18n.s.gameTitle : I18n.s.gameStart
                     color: "white"; font.pixelSize: Theme.fontNormal; font.bold: true
                     elide: Text.ElideRight
+                }
+                // The film is ready: above the board (never over it), blinking.
+                Rectangle {
+                    visible: page.ready
+                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                    width: readyText.implicitWidth + Theme.px(40)
+                    height: Theme.px(48)
+                    radius: height / 2
+                    color: "#16a34a"
+                    Text {
+                        id: readyText
+                        anchors.centerIn: parent
+                        text: "▶  " + I18n.s.gameReadyTitle + "  " + I18n.s.gameReadyOk
+                        color: "white"; font.pixelSize: Theme.fontNormal; font.bold: true
+                    }
+                    SequentialAnimation on opacity {
+                        running: page.ready && page.gameOn
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 0.35; duration: 550 }
+                        NumberAnimation { to: 1; duration: 550 }
+                    }
                 }
                 Row {
                     id: livesRow
@@ -1003,41 +1025,6 @@ FocusScope {
                 width: Math.min(page.width - Theme.px(120), (page.height - Theme.px(36 + 52 + 14 + 120)) * cols / rows)
                 height: width * rows / cols
 
-                // The film is ready: said over the board, big and clear.
-                Rectangle {
-                    anchors.centerIn: parent
-                    visible: opacity > 0
-                    opacity: page.ready && page.gameOn ? 1 : 0
-                    scale: opacity > 0.5 ? 1 : 0.85
-                    Behavior on opacity { NumberAnimation { duration: Theme.normal } }
-                    Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutBack } }
-                    width: readyCol.implicitWidth + Theme.px(80)
-                    height: readyCol.implicitHeight + Theme.px(48)
-                    radius: Theme.px(24)
-                    color: "#f20c0d13"
-                    border.color: "#4ade80"; border.width: Theme.px(3)
-                    Column {
-                        id: readyCol
-                        anchors.centerIn: parent
-                        spacing: Theme.px(8)
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: I18n.s.gameReadyTitle
-                            color: "#4ade80"; font.pixelSize: Theme.fontLarge; font.bold: true
-                        }
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: I18n.s.gameReadyKeys
-                            color: "white"; font.pixelSize: Theme.fontNormal
-                            SequentialAnimation on opacity {
-                                running: page.ready && page.gameOn
-                                loops: Animation.Infinite
-                                NumberAnimation { to: 0.5; duration: 700 }
-                                NumberAnimation { to: 1; duration: 700 }
-                            }
-                        }
-                    }
-                }
             }
         }
         // While the game is on: the film's line in one slim bar at the bottom.
@@ -1069,7 +1056,7 @@ FocusScope {
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: page.ready ? I18n.s.gameReadyShort : page.loadingText()
+                    text: page.ready ? I18n.s.gameReadyMore : page.loadingText()
                     color: page.ready ? "#4ade80" : Theme.dim
                     font.pixelSize: Theme.fontSmall
                     width: Math.min(implicitWidth, Theme.px(460)); elide: Text.ElideRight

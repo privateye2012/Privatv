@@ -356,5 +356,8 @@
  "gameReadyTitle": "The film is ready!",
  "gameReadyKeys": "OK to watch  ·  or keep playing",
  "gameReadyShort": "ready to watch",
- "gameHintShort": "Arrows: move · a bone makes Jimmy big and scares the cats"
+ "gameHintShort": "Arrows: move · a bone makes Jimmy big and scares the cats",
+ "sourceCam": "Filmed in cinema",
+ "gameReadyOk": "Press OK to watch",
+ "gameReadyMore": "ready · or keep playing"
 }

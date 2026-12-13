@@ -356,5 +356,8 @@
  "gameReadyTitle": "Le film est prêt !",
  "gameReadyKeys": "OK pour regarder  ·  ou continue à jouer",
  "gameReadyShort": "prêt à regarder",
- "gameHintShort": "Flèches : bouger · l'os fait grandir Jimmy et effraie les chats"
+ "gameHintShort": "Flèches : bouger · l'os fait grandir Jimmy et effraie les chats",
+ "sourceCam": "Filmé au cinéma",
+ "gameReadyOk": "Appuie sur OK pour regarder",
+ "gameReadyMore": "prêt · ou continue à jouer"
 }

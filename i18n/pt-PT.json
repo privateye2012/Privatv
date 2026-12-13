@@ -356,5 +356,8 @@
  "gameReadyTitle": "O filme está pronto!",
  "gameReadyKeys": "OK para ver  ·  ou continua a jogar",
  "gameReadyShort": "pronto a ver",
- "gameHintShort": "Setas: mexer · o osso faz o Jimmy crescer e assusta os gatos"
+ "gameHintShort": "Setas: mexer · o osso faz o Jimmy crescer e assusta os gatos",
+ "sourceCam": "Gravado no cinema",
+ "gameReadyOk": "Carrega OK para ver",
+ "gameReadyMore": "pronto · ou continua a jogar"
 }

@@ -139,7 +139,7 @@ Por baixo das letras JIMMY, em pequeno, está **O meu perfil**: ao passar por l�
 
 Num filme ou série há uma só ação, **▶ Ver** (por baixo diz o que vai dar: duração, «a melhor fonte, escolhida sozinha», ou o episódio e os minutos que faltam, com um anel do que já viste) (ou **Continuar · T2E5 · faltam 23 min**). O JIMMY procura as fontes de todas as extensões e começa logo a **melhor**; se essa não arrancar (torrent sem ligações, link morto, erro), passa sozinho à seguinte, e assim até uma funcionar. A fonte que usaste da última vez começa primeiro. Quem quiser escolher à mão, nos filmes há ao lado «Escolher a fonte à mão ›», que mostra a linha de fontes.
 
-As fontes são ordenadas por **720p**, **1080p**, **4K** (no fim as sem informação), e dentro de cada uma pelas com mais **seeders** e tamanho razoável. As de 4K/HEVC/10-bit têm **⚠ Pesado**.
+As fontes são ordenadas por **720p**, **1080p**, **4K** (no fim as sem informação), e dentro de cada uma pelo **tipo de gravação** (BluRay e WEB-DL primeiro), pelas com mais **seeders** e pelo tamanho razoável. As **gravadas no cinema** (CAM, TS, telesync, screener...) vão sempre para o fim, mesmo que digam 1080p, e nunca começam se houver outra: se em 720p só houver CAM, começa uma boa em 1080p. Aparecem marcadas a vermelho com **⚠ Gravado no cinema**; as de 4K/HEVC/10-bit têm **⚠ Pesado**.
 
 **Qualidade**: em Definições → Reprodutor → **Qualidade predefinida** escolhes com que qualidade tudo abre (Automática, 4K, 1080p, 720p, SD); se não houver essa, usa a mais próxima abaixo. Dentro do filme, o botão **Qualidade** muda só para esse filme, no mesmo ponto. Se a ligação não aguenta (o vídeo pára várias vezes, ou mais de 20 s seguidos), o JIMMY desce sozinho para a qualidade abaixo, sem perder o ponto.
 
@@ -195,7 +195,7 @@ Quando o filme estiver pronto, aparece «O filme está pronto! Carrega OK para v
 
 Em **O meu perfil** há um cartão com o **nível** a que chegaste e o teu **recorde**. Com OK joga-se ali também, e Voltar sai. Cada jogo continua no nível a que chegaste. O nível e o recorde seguem a conta.
 
-O Jimmy anda sem parar de casa em casa e vira exatamente onde carregas: se carregares na seta um instante depois de passar uma saída, ele volta a ela e vira; virar para trás é imediato. Quando come um **osso**, o Jimmy fica **maior** e os gatos ficam azuis e fogem. Os gatos têm orelhas, bigodes, olhos de gato e cauda a abanar. Durante o jogo, o nome do filme e o estado ficam numa barra fina em baixo; quando o filme está pronto, aparece por cima do jogo «O filme está pronto! OK para ver · ou continua a jogar».
+O Jimmy anda sem parar de casa em casa e vira exatamente onde carregas: se carregares na seta um instante depois de passar uma saída, ele volta a ela e vira; virar para trás é imediato. Quando come um **osso**, o Jimmy fica **maior** e os gatos ficam azuis e fogem. Os gatos têm orelhas, bigodes, olhos de gato e cauda a abanar. Durante o jogo, o nome do filme e o estado ficam numa barra fina em baixo; quando o filme está pronto, aparece por cima do tabuleiro (fora do jogo), a piscar, «▶ O filme está pronto! Carrega OK para ver».
 
 ## Sons nos menus
 

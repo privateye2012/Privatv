@@ -158,16 +158,30 @@ FocusScope {
                     spacing: Theme.px(10)
                     Text {
                         text: card.q.res || "—"
-                        color: card.sel ? "#111" : (card.q.heavy ? "#fbbf24" : Theme.text)
+                        color: card.sel ? "#111" : (card.q.cam ? Theme.danger : card.q.heavy ? "#fbbf24" : Theme.text)
                         font.pixelSize: Theme.px(30); font.bold: true
                     }
                     Text {
                         anchors.baseline: parent.children[0].baseline
-                        visible: (card.q.res === "720p" || card.q.res === "1080p" || card.q.res === "4K")
+                        visible: !card.q.cam && (card.q.res === "720p" || card.q.res === "1080p" || card.q.res === "4K")
                                  && (index === 0 || row.sources[index - 1].q.res !== card.q.res)
                         text: "★ " + I18n.s.sourceBest
                         color: card.sel ? Theme.accent : Theme.accent2
                         font.pixelSize: Theme.px(17); font.bold: true
+                    }
+                    Text {
+                        anchors.baseline: parent.children[0].baseline
+                        visible: card.q.cam
+                        text: "⚠ " + I18n.s.sourceCam
+                        color: card.sel ? "#b91c1c" : Theme.danger
+                        font.pixelSize: Theme.px(17); font.bold: true
+                    }
+                    Text {
+                        anchors.baseline: parent.children[0].baseline
+                        visible: !card.q.cam && !!card.q.rip
+                        text: card.q.rip
+                        color: card.sel ? "#444" : Theme.dim
+                        font.pixelSize: Theme.px(17)
                     }
                     Text {
                         anchors.baseline: parent.children[0].baseline

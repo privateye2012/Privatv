@@ -356,5 +356,8 @@
  "gameReadyTitle": "¡La película está lista!",
  "gameReadyKeys": "OK para ver  ·  o sigue jugando",
  "gameReadyShort": "lista para ver",
- "gameHintShort": "Flechas: mover · el hueso hace crecer a Jimmy y asusta a los gatos"
+ "gameHintShort": "Flechas: mover · el hueso hace crecer a Jimmy y asusta a los gatos",
+ "sourceCam": "Grabado en el cine",
+ "gameReadyOk": "Pulsa OK para ver",
+ "gameReadyMore": "lista · o sigue jugando"
 }
