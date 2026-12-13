@@ -147,18 +147,20 @@ static const char *kCollection = "https://api.strem.io/addonscollection.json";
 
 static QJsonArray builtinCollection()
 {
-    auto e = [](const char *url, const char *id, const char *name, const char *desc) {
+    auto e = [](const char *url, const char *id, const char *name, const char *desc, QJsonArray types,
+                QJsonArray resources = {}) {
         return QJsonObject{{"transportUrl", url},
-                           {"manifest", QJsonObject{{"id", id}, {"name", name}, {"description", desc}}}};
+                           {"manifest", QJsonObject{{"id", id}, {"name", name}, {"description", desc},
+                                                    {"types", types}, {"resources", resources}}}};
     };
     return {
-        e(kCinemeta, "com.linvo.cinemeta", "Cinemeta", "The official add-on for movie and series catalogs"),
+        e(kCinemeta, "com.linvo.cinemeta", "Cinemeta", "The official add-on for movie and series catalogs", {"movie", "series"}),
         e("https://opensubtitles-v3.strem.io/manifest.json", "org.stremio.opensubtitlesv3", "OpenSubtitles v3",
-          "Subtitles in many languages"),
+          "Subtitles in many languages", {"movie", "series"}, {"subtitles"}),
         e("https://watchhub.strem.io/manifest.json", "org.stremio.watchhub", "WatchHub",
-          "Where to watch legally (Netflix, HBO Max, Disney+...)"),
+          "Where to watch legally (Netflix, HBO Max, Disney+...)", {"movie", "series"}),
         e("https://v3-channels.strem.io/manifest.json", "com.linvo.stremiochannels", "YouTube",
-          "YouTube channels and videos"),
+          "YouTube channels and videos", {"channel"}),
     };
 }
 
@@ -177,6 +179,21 @@ QVariantList AddonManager::markInstalled(const QJsonArray &collection) const
         const QJsonObject hints = m["behaviorHints"].toObject();
         if (hints["adult"].toBool())
             continue;
+        // Categories for browsing: from the types and resources it declares.
+        const QStringList types = toStringList(m["types"]);
+        QStringList resources;
+        for (const QJsonValue &r : m["resources"].toArray())
+            resources << (r.isObject() ? r.toObject()["name"].toString() : r.toString());
+        const QString text = (m["name"].toString() + " " + m["description"].toString()).toLower();
+        QStringList cats;
+        if (types.contains("movie")) cats << "movie";
+        if (types.contains("series")) cats << "series";
+        if (types.contains("anime") || text.contains("anime") || text.contains("kitsu") || text.contains("myanimelist"))
+            cats << "anime";
+        if (resources.contains("subtitles") || text.contains("subtitle") || text.contains("legenda"))
+            cats << "subtitles";
+        if (types.contains("tv") || types.contains("channel") || text.contains("live tv") || text.contains("iptv"))
+            cats << "tv";
         out.append(QVariantMap{
             {"transportUrl", url},
             {"id", m["id"].toString()},
@@ -187,6 +204,7 @@ QVariantList AddonManager::markInstalled(const QJsonArray &collection) const
             {"types", toStringList(m["types"])},
             {"installed", installed},
             {"needsSetup", hints["configurationRequired"].toBool()},
+            {"categories", cats},
         });
     }
     return out;

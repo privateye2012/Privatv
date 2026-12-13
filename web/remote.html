@@ -45,6 +45,9 @@
   .addon button { background:var(--panel2); color:var(--text); border:0; border-radius:10px; padding:8px 12px; margin-left:8px; }
   .addon .acts { display:flex; flex:0 0 auto; } .addon button.go { background:var(--accent); color:#fff; } .addon button.done { color:var(--dim); }
   .addon button:disabled { opacity:.6; }
+  .chips { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; margin:10px 0 4px; }
+  .chip { flex:0 0 auto; background:var(--panel); color:var(--dim); border:0; border-radius:18px; padding:8px 14px; font-size:14px; }
+  .chip.on { background:var(--accent); color:#fff; }
   h3.sub { font-size:15px; margin:22px 0 4px; } small.note { display:block; color:var(--dim); margin-top:14px; line-height:1.4; }
   .save { width:100%; margin-top:22px; height:50px; }
   #pinbox { max-width:320px; margin:20vh auto 0; text-align:center; }
@@ -157,11 +160,12 @@
       <input id="addonUrl" type="url" placeholder="https://…/manifest.json" autocomplete="off" autocapitalize="off" spellcheck="false">
       <button class="send" id="install">Instalar</button>
     </div>
+    <h3 class="sub">Descobrir (catálogo oficial do Stremio, um toque para instalar)</h3>
+    <input id="addonFind" type="search" placeholder="🔍 Procurar extensões…" autocomplete="off" style="margin-top:6px">
+    <div id="addonCats" class="chips"></div>
+    <div id="addonSuggest"></div>
     <h3 class="sub">Instaladas</h3>
     <div id="addonList"></div>
-    <h3 class="sub">Descobrir (catálogo oficial do Stremio, um toque para instalar)</h3>
-    <input id="addonFind" placeholder="Procurar extensões…" autocomplete="off" style="margin-top:6px">
-    <div id="addonSuggest"></div>
     <small class="note">Extensões com «Configurar» abrem a página delas aqui no telemóvel; no fim copia o link de instalação e cola-o em cima. Qualquer outra extensão do Stremio instala-se colando o endereço.</small>
   </section>
 
@@ -368,14 +372,30 @@ async function loadAddons() {
   });
   catalog = await api("/api/addon/browse");
   if (!Array.isArray(catalog)) catalog = [];
+  showCats();
   showCatalog();
 }
 
 let catalog = [];
+let addonCat = "";
+const CATS = [["", "Todas"], ["movie", "🎬 Filmes"], ["series", "📺 Séries"], ["anime", "🍥 Anime"], ["subtitles", "💬 Legendas"], ["tv", "📡 TV e canais"]];
+function showCats() {
+  const box = $("addonCats"); box.innerHTML = "";
+  CATS.forEach(([id, label]) => {
+    const n = id ? catalog.filter(x => (x.categories || []).includes(id)).length : catalog.length;
+    if (id && !n) return;
+    const b = document.createElement("button");
+    b.className = "chip" + (addonCat === id ? " on" : "");
+    b.textContent = label + " " + n;
+    b.onclick = () => { addonCat = id; showCats(); showCatalog(); };
+    box.append(b);
+  });
+}
 function showCatalog() {
   const q = $("addonFind").value.trim().toLowerCase();
   const sug = $("addonSuggest"); sug.innerHTML = "";
-  catalog.filter(x => !q || (x.name + " " + x.description).toLowerCase().includes(q)).forEach(x => {
+  catalog.filter(x => (!addonCat || (x.categories || []).includes(addonCat))
+                   && (!q || (x.name + " " + x.description).toLowerCase().includes(q))).forEach(x => {
     const have = x.installed || installed.some(a => norm(a.transportUrl) === norm(x.transportUrl));
     const btns = have ? [["Instalada ✓", () => {}, "done"]]
       : x.needsSetup ? [["Configurar", () => window.open(x.transportUrl.replace(/manifest\.json$/, "configure"), "_blank"), "go"]]
