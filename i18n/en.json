@@ -101,7 +101,7 @@
  "subLang": "Preferred subtitle language",
  "subScale": "Subtitle size",
  "subtitles": "Subtitles",
- "tmdbHint": "Free at themoviedb.org → Settings → API. Without a key, posters and synopses stay in English.",
+ "tmdbHint": "Free at themoviedb.org → Settings → API. Without a key, synopses come from Wikipedia; with one, titles, posters and more trailers are also in your language.",
  "tmdbKey": "TMDB API key",
  "torrent": "Torrent",
  "tv": "TV",
@@ -139,5 +139,8 @@
  "forgotten": "Forgotten",
  "failed": "Failed",
  "pairFailed": "Could not pair with",
- "unavailable": "Unavailable"
+ "unavailable": "Unavailable",
+ "trailerDub": "dubbed",
+ "trailerSub": "subtitled",
+ "trailerAutoSubs": "auto subtitles"
 }

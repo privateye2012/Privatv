@@ -101,7 +101,7 @@
  "subLang": "Língua das legendas preferida",
  "subScale": "Tamanho das legendas",
  "subtitles": "Legendas",
- "tmdbHint": "Gratuita em themoviedb.org → Definições → API. Sem chave, as capas e sinopses ficam em inglês.",
+ "tmdbHint": "Gratuita em themoviedb.org → Definições → API. Sem chave, as sinopses vêm da Wikipédia em português; com chave, também os títulos, as capas e mais trailers ficam em português.",
  "tmdbKey": "Chave da API do TMDB",
  "torrent": "Torrent",
  "tv": "TV",
@@ -139,5 +139,8 @@
  "forgotten": "Esquecido",
  "failed": "Falhou",
  "pairFailed": "Não foi possível emparelhar com",
- "unavailable": "Indisponível"
+ "unavailable": "Indisponível",
+ "trailerDub": "dobrado",
+ "trailerSub": "legendado",
+ "trailerAutoSubs": "legendas automáticas"
 }

@@ -18,6 +18,7 @@ FocusScope {
     property string videoId: ""
     property string videoTitle: ""
     property bool isTrailer: false
+    property bool trailerSubs: false    // original trailer: add YouTube's subtitles
     property var channels: []          // live TV: channel list for zapping
     property int channelIndex: -1
     readonly property bool isLive: channels.length > 0
@@ -38,6 +39,15 @@ FocusScope {
         mpv.applySettings(Settings.values)
         // H.264 up to 720p from YouTube: the easiest format for the box.
         mpv.setProp("ytdl-format", "bv*[height<=720][vcodec^=avc1]+ba/b[height<=720]/b")
+        if (isTrailer) {
+            // A trailer in the original language gets YouTube's subtitles in
+            // the chosen language (made by YouTube when there are none);
+            // a dubbed or subtitled one is shown as it is.
+            var sl = Tmdb.language().split("-")[0]
+            mpv.setProp("ytdl-raw-options", trailerSubs ? "write-subs=,write-auto-subs=,sub-langs=" + sl + ".*" : "")
+            mpv.setProp("slang", Tmdb.language() + "," + sl + "," + (sl === "pt" ? "pt-BR," : "") + "en")
+            mpv.setProp("sid", trailerSubs ? "auto" : "no")
+        }
         load(isLive ? channel.url : url, isLive ? channel.headers : headers)
     }
 

@@ -9,7 +9,8 @@ FocusScope {
     property var preview: ({})
     property var meta: preview
     property bool loaded: false
-    property var trailer: null          // {key, language}
+    property var trailer: null          // {key, language, kind, subs}
+    property string localDescription: ""  // synopsis in the chosen language
     property var seasons: []
     property int seasonIndex: 0
     property var episodes: []
@@ -27,6 +28,7 @@ FocusScope {
             page.loaded = true
             page.buildSeasons()
             page.findTrailer()
+            Tmdb.describe(page.meta.type, page.meta.id, page.meta.description || "", function(t) { if (t) page.localDescription = t })
         })
         playBtn.forceActiveFocus()
     }
@@ -61,13 +63,26 @@ FocusScope {
     }
 
     function findTrailer() {
-        Tmdb.trailer(meta.type, meta.id, function(t) {
+        var year = String(meta.releaseInfo || meta.year || meta.released || "").substring(0, 4)
+        Tmdb.trailer(meta.type, meta.id, meta.name || "", year, function(t) {
             if (t) { page.trailer = t; return }
-            // Without TMDB, fall back to the add-on's own trailer (English).
+            // Nothing dubbed or subtitled: the add-on's trailer (English),
+            // with YouTube's automatic subtitles in the chosen language.
+            var en = Tmdb.language().indexOf("en") === 0
             var ts = meta.trailerStreams || []
-            if (ts.length && ts[0].ytId) page.trailer = { key: ts[0].ytId, language: "en" }
-            else if (meta.trailers && meta.trailers.length) page.trailer = { key: meta.trailers[0].source, language: "en" }
+            var key = ts.length && ts[0].ytId ? ts[0].ytId : (meta.trailers && meta.trailers.length ? meta.trailers[0].source : "")
+            if (key) page.trailer = { key: key, language: "en", kind: "", subs: !en }
         })
+    }
+    function trailerLabel() {
+        var t = page.trailer
+        if (!t) return "Trailer"
+        var parts = String(t.language || "").split("-")
+        var code = (parts.length > 1 ? parts[1] : parts[0]).toUpperCase()
+        if (t.subs) return "Trailer (" + code + " · " + I18n.s.trailerAutoSubs + ")"
+        if (t.kind === "dub") return "Trailer (" + code + " · " + I18n.s.trailerDub + ")"
+        if (t.kind === "sub") return "Trailer (" + code + " · " + I18n.s.trailerSub + ")"
+        return "Trailer (" + code + ")"
     }
 
     function episodeLabel(v) {
@@ -89,7 +104,8 @@ FocusScope {
         Theme.nav.play({
             url: "https://www.youtube.com/watch?v=" + trailer.key,
             title: "Trailer · " + (meta.name || ""),
-            isTrailer: true
+            isTrailer: true,
+            trailerSubs: !!trailer.subs
         })
     }
 
@@ -172,7 +188,7 @@ FocusScope {
         }
         Text {
             width: parent.width
-            text: meta.description || (page.loaded ? I18n.s.noDescription : I18n.s.loading)
+            text: page.localDescription || meta.description || (page.loaded ? I18n.s.noDescription : I18n.s.loading)
             color: "#dcdce6"
             font.pixelSize: Theme.fontNormal
             wrapMode: Text.WordWrap
@@ -208,7 +224,7 @@ FocusScope {
                 id: trailerBtn
                 visible: page.trailer !== null
                 icon: "▷"
-                text: "Trailer" + (page.trailer ? " (" + page.trailer.language.split("-").pop().toUpperCase() + ")" : "")
+                text: page.trailerLabel()
                 onClicked: page.playTrailer()
                 KeyNavigation.left: playBtn
                 KeyNavigation.right: favBtn

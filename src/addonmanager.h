@@ -21,6 +21,7 @@ class AddonManager : public QObject
 
 public:
     AddonManager(Settings *settings, Tmdb *tmdb, QNetworkAccessManager *nam, QObject *parent = nullptr);
+    Tmdb *tmdb() const { return m_tmdb; }
     void setEngine(QJSEngine *engine) { m_engine = engine; }
 
     QVariantList addons() const;

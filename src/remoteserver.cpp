@@ -1,4 +1,5 @@
 #include "remoteserver.h"
+#include "tmdb.h"
 #include "addonmanager.h"
 #include "dlna.h"
 #include "iptv.h"
@@ -370,7 +371,20 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
                                           {"thumbnail", e["thumbnail"].toString()}});
             }
             o["videos"] = videos;
-            replyJson(sock, o);
+            // The synopsis in the chosen language when the add-on's is not
+            // (as on the box); never keep the page waiting long for it.
+            auto sent = std::make_shared<bool>(false);
+            auto send = [this, sock, o, sent](const QString &text) mutable {
+                if (*sent || !sock)
+                    return;
+                *sent = true;
+                if (!text.isEmpty())
+                    o["description"] = text;
+                replyJson(sock, o);
+            };
+            QTimer::singleShot(4000, this, [send]() mutable { send(QString()); });
+            m_addons->tmdb()->describe(meta.value("type").toString(), meta.value("id").toString(),
+                                       o["description"].toString(), std::function<void(QString)>(send));
         }));
         return true;
     }

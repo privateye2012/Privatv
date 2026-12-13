@@ -9,6 +9,7 @@ FocusScope {
     property string filterType: ""     // "" = everything, "movie", "series"
     property var rows: []
     property var hero: null
+    property string heroDescription: ""   // synopsis in the chosen language
 
     Component.onCompleted: build()
 
@@ -64,6 +65,9 @@ FocusScope {
         interval: 650   // change only after the user stops moving
         onTriggered: {
             page.hero = page.focused
+            page.heroDescription = ""
+            var h = page.hero
+            if (h && h.id) Tmdb.describe(h.type, h.id, h.description || "", function(t) { if (t && page.hero === h) page.heroDescription = t })
             var src = page.hero ? (page.hero.background || "") : ""
             if (!src || src === page.pendingBackdrop) return
             page.pendingBackdrop = src
@@ -149,7 +153,7 @@ FocusScope {
             }
             Text {
                 width: parent.width
-                text: page.hero ? (page.hero.description || "") : ""
+                text: page.heroDescription || (page.hero ? (page.hero.description || "") : "")
                 color: "#d0d0dc"
                 font.pixelSize: Theme.fontNormal
                 wrapMode: Text.WordWrap

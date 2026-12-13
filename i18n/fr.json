@@ -101,7 +101,7 @@
  "subLang": "Langue des sous-titres préférée",
  "subScale": "Taille des sous-titres",
  "subtitles": "Sous-titres",
- "tmdbHint": "Gratuite sur themoviedb.org → Paramètres → API. Sans clé, affiches et résumés restent en anglais.",
+ "tmdbHint": "Gratuite sur themoviedb.org → Paramètres → API. Sans clé, les résumés viennent de Wikipédia ; avec une clé, les titres, affiches et plus de bandes-annonces sont aussi dans votre langue.",
  "tmdbKey": "Clé API TMDB",
  "torrent": "Torrent",
  "tv": "TV",
@@ -139,5 +139,8 @@
  "forgotten": "Oublié",
  "failed": "Échec",
  "pairFailed": "Impossible d'appairer",
- "unavailable": "Indisponible"
+ "unavailable": "Indisponible",
+ "trailerDub": "VF",
+ "trailerSub": "VOSTFR",
+ "trailerAutoSubs": "sous-titres auto"
 }
