@@ -151,6 +151,10 @@ Ao mudar de qualidade dentro do filme, enquanto a nova carrega aparece o jogo do
 
 **Som para soundbar/receiver**: envia Dolby e DTS tal como estão pelo HDMI (liga só se tiveres soundbar ou receiver).
 
+**Temperatura da box**: aparece em Definições, junto à versão. A partir de 80 °C, os torrents usam menos ligações para poupar o processador; a partir de 85 °C aparece um aviso.
+
+**Limpeza automática**: a cache de imagens fica limitada a 200 MB e a cache de sinopses recomeça quando passa de 4000 títulos. Se o disco tiver menos de 800 MB livres ao arrancar, as caches de imagens e de rede são apagadas (voltam a encher-se sozinhas).
+
 **Vozes mais claras**: em Definições → Reprodutor (ou no botão **Áudio** dentro do filme) escolhes **Claras** — realça as falas e equilibra o som — ou **Noite**, que também baixa explosões e música alta. Só mexe no som e gasta menos de 1% do processador, por isso não afeta a imagem.
 
 **Géneros**: em **Filmes** e **Séries** a primeira linha (sobe uma vez) tem os géneros — Todos, Ação, Comédia, Terror, Ficção científica… Escolhe um e todas as linhas passam a mostrar só esse género. Os nomes das categorias das extensões (Popular, Trending, Top Rated…) aparecem na tua língua.

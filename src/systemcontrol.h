@@ -22,8 +22,13 @@ class SystemControl : public QObject
     Q_PROPERTY(bool btPowered READ btPowered NOTIFY btChanged)
     Q_PROPERTY(bool btScanning READ btScanning NOTIFY btChanged)
     Q_PROPERTY(QVariantList btDevices READ btDevices NOTIFY btChanged)
+    // Hottest thermal zone in °C (-1 when the board exposes none).
+    Q_PROPERTY(int temperature READ temperature NOTIFY temperatureChanged)
+    Q_PROPERTY(bool hot READ hot NOTIFY temperatureChanged)
 
 public:
+    int temperature() const { return m_temp; }
+    bool hot() const { return m_temp >= 80; }
     explicit SystemControl(QObject *parent = nullptr);
 
     bool wifiAvailable() const { return m_hasNmcli; }
@@ -51,12 +56,16 @@ public:
     Q_INVOKABLE void forgetBtDevice(const QString &mac);
 
 signals:
+    void temperatureChanged();
     void wifiChanged();
     void btChanged();
     // Shown as a toast: key is an I18n string, detail is a name or error.
     void message(const QString &key, const QString &detail, bool ok);
 
 private:
+    void readTemperature();
+    int m_temp = -1;
+    bool m_warned = false;
     void run(const QString &program, const QStringList &args, int timeoutMs,
              std::function<void(int code, QString out)> done);
     void loadBtDevices(const QStringList &macs);

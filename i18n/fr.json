@@ -450,5 +450,8 @@
  "subStyleOutline": "Contour",
  "subStyleStrong": "Contour épais",
  "passthrough": "Son vers barre/ampli",
- "passthroughHint": "Envoie le son Dolby et DTS tel quel par HDMI. À activer seulement avec une barre de son ou un ampli ; une TV non compatible peut rester muette."
+ "passthroughHint": "Envoie le son Dolby et DTS tel quel par HDMI. À activer seulement avec une barre de son ou un ampli ; une TV non compatible peut rester muette.",
+ "boxHot": "Le boîtier est très chaud ; mettez-le dans un endroit aéré. Température :",
+ "boxTemp": "Température du boîtier",
+ "boxTempHot": "chaud : le processeur est ménagé"
 }

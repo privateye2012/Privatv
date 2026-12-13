@@ -190,6 +190,9 @@ void Tmdb::loadCache()
     QFile f(Paths::cacheDir() + QStringLiteral("/tmdb-cache.json"));
     if (f.open(QIODevice::ReadOnly)) {
         const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
+        // Automatic cleanup: a cache that grew too big is started afresh.
+        if (root.size() > 4000)
+            return;
         for (auto it = root.begin(); it != root.end(); ++it) {
             // Entries from older versions kept English synopses: drop them.
             if (!it.key().startsWith(QLatin1String(kCacheVersion)))

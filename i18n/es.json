@@ -450,5 +450,8 @@
  "subStyleOutline": "Contorno",
  "subStyleStrong": "Contorno fuerte",
  "passthrough": "Sonido a barra/receptor",
- "passthroughHint": "Envía el sonido Dolby y DTS tal cual por HDMI. Actívalo solo con barra de sonido o receptor; una TV sin soporte puede quedarse sin sonido."
+ "passthroughHint": "Envía el sonido Dolby y DTS tal cual por HDMI. Actívalo solo con barra de sonido o receptor; una TV sin soporte puede quedarse sin sonido.",
+ "boxHot": "La caja está muy caliente; ponla en un sitio ventilado. Temperatura:",
+ "boxTemp": "Temperatura de la caja",
+ "boxTempHot": "caliente: ahorrando procesador"
 }

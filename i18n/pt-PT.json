@@ -450,5 +450,8 @@
  "subStyleOutline": "Contorno",
  "subStyleStrong": "Contorno forte",
  "passthrough": "Som para soundbar/receiver",
- "passthroughHint": "Envia o som Dolby e DTS tal como está pelo HDMI. Liga só se tiveres uma soundbar ou receiver; numa TV sem suporte pode ficar sem som."
+ "passthroughHint": "Envia o som Dolby e DTS tal como está pelo HDMI. Liga só se tiveres uma soundbar ou receiver; numa TV sem suporte pode ficar sem som.",
+ "boxHot": "A box está muito quente; põe-na num sítio arejado. Temperatura:",
+ "boxTemp": "Temperatura da box",
+ "boxTempHot": "quente: a poupar o processador"
 }

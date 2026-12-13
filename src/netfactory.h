@@ -14,7 +14,7 @@ public:
         auto *nam = new QNetworkAccessManager(parent);
         auto *cache = new QNetworkDiskCache(nam);
         cache->setCacheDirectory(Paths::cacheDir() + QStringLiteral("/images"));
-        cache->setMaximumCacheSize(300 * 1024 * 1024);
+        cache->setMaximumCacheSize(200 * 1024 * 1024);
         nam->setCache(cache);
         nam->setTransferTimeout(20000);
         return nam;

@@ -67,7 +67,12 @@ public:
 signals:
     void runningChanged();
 
+public:
+    // A hot box: fewer peer connections (less CPU), until it cools down.
+    void setHot(bool hot) { if (hot != m_hot) { m_hot = hot; applyPlaybackLimits(); } }
+
 private:
+    bool m_hot = false;
     void applyPlaybackLimits();
     void onConnection(QTcpSocket *s);
     void ensureSession();

@@ -1,4 +1,6 @@
 #include "systemcontrol.h"
+#include <QDir>
+#include <QFile>
 
 #include <QProcess>
 #include <QRegularExpression>
@@ -48,6 +50,36 @@ SystemControl::SystemControl(QObject *parent) : QObject(parent)
         refreshWifi(false);
         refreshBluetooth();
     });
+    readTemperature();
+    auto *thermal = new QTimer(this);
+    connect(thermal, &QTimer::timeout, this, &SystemControl::readTemperature);
+    thermal->start(30000);
+}
+
+void SystemControl::readTemperature()
+{
+    // The hottest of the thermal zones (on the H6: CPU, GPU, DDR).
+    int best = -1;
+    const QDir dir(QStringLiteral("/sys/class/thermal"));
+    for (const QString &zone : dir.entryList({QStringLiteral("thermal_zone*")}, QDir::Dirs | QDir::System)) {
+        QFile f(dir.filePath(zone + QStringLiteral("/temp")));
+        if (!f.open(QIODevice::ReadOnly))
+            continue;
+        bool ok = false;
+        const int milli = f.readAll().trimmed().toInt(&ok);
+        if (ok && milli > 0)
+            best = qMax(best, milli / 1000);
+    }
+    if (best != m_temp) {
+        m_temp = best;
+        emit temperatureChanged();
+        if (m_temp < 75)
+            m_warned = false;
+        if (m_temp >= 85 && !m_warned) {
+            m_warned = true;
+            emit message(QStringLiteral("boxHot"), QString::number(m_temp) + QStringLiteral(" °C"), false);
+        }
+    }
 }
 
 void SystemControl::run(const QString &program, const QStringList &args, int timeoutMs,

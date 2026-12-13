@@ -508,6 +508,8 @@ FocusScope {
             }
 
             Header { text: I18n.s.about }
+            Info { visible: System.temperature > 0
+                   text: I18n.s.boxTemp + ": " + System.temperature + " °C" + (System.hot ? "  ·  " + I18n.s.boxTempHot : "") }
             Info { text: "JIMMY · " + I18n.s.version + " " + Qt.application.version + (Updater.version ? " (" + Updater.version + ")" : "") }
             ActionRow {
                 text: Updater.state === "checking" ? I18n.s.updateChecking

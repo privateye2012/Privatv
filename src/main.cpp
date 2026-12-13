@@ -10,6 +10,8 @@
 #include <QCursor>
 #include <QMouseEvent>
 #include <QTimer>
+#include <QDir>
+#include <QStorageInfo>
 #include <clocale>
 #if defined(__GLIBC__)
 #include <malloc.h>
@@ -84,6 +86,17 @@ int main(int argc, char *argv[])
     cli.addOption(windowed);
     cli.process(app);
 
+    // Automatic cleanup: when the disk holding the cache is nearly full,
+    // throw away the image and HTTP caches (they refill on their own).
+    {
+        const QStorageInfo disk(Paths::cacheDir());
+        if (disk.isValid() && disk.bytesAvailable() < 800LL * 1024 * 1024) {
+            for (const char *sub : {"/images", "/http"})
+                QDir(Paths::cacheDir() + QLatin1String(sub)).removeRecursively();
+            qInfo("Low disk space: image and HTTP caches cleared");
+        }
+    }
+
     // One network manager for add-ons, TMDB and playlists, with a disk
     // cache so catalogs open instantly the second time.
     auto *nam = new QNetworkAccessManager(&app);
@@ -131,7 +144,9 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Tmdb", tmdb);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Torrents", torrents);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Dlna", dlna);
-    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "System", new SystemControl(&app));
+    auto *system = new SystemControl(&app);
+    QObject::connect(system, &SystemControl::temperatureChanged, torrents, [system, torrents] { torrents->setHot(system->hot()); });
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "System", system);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Updater", new Updater(settings, &app));
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Ai", ai);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "SubSync", new SubSync(&app));

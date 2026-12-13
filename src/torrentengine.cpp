@@ -489,6 +489,7 @@ void TorrentEngine::applyPlaybackLimits()
         return;
     lt::settings_pack sp;
     sp.set_int(lt::settings_pack::upload_rate_limit, Playback::isActive() ? 256 * 1024 : 0);
+    sp.set_int(lt::settings_pack::connections_limit, m_hot ? 50 : 120);
     m_session->apply_settings(std::move(sp));
 }
 
@@ -550,7 +551,7 @@ void TorrentEngine::ensureSession()
     lt::settings_pack sp;
     sp.set_int(lt::settings_pack::alert_mask, lt::alert_category::error);
     sp.set_str(lt::settings_pack::user_agent, "PrivaTV/1.0");
-    sp.set_int(lt::settings_pack::connections_limit, 120);
+    sp.set_int(lt::settings_pack::connections_limit, m_hot ? 50 : 120);
     sp.set_bool(lt::settings_pack::enable_dht, true);
     sp.set_bool(lt::settings_pack::enable_lsd, true);
     sp.set_bool(lt::settings_pack::enable_upnp, true);

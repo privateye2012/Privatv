@@ -450,5 +450,8 @@
  "subStyleOutline": "Outline",
  "subStyleStrong": "Strong outline",
  "passthrough": "Sound to soundbar/receiver",
- "passthroughHint": "Sends Dolby and DTS sound as is over HDMI. Only turn on with a soundbar or receiver; a TV without support may play no sound."
+ "passthroughHint": "Sends Dolby and DTS sound as is over HDMI. Only turn on with a soundbar or receiver; a TV without support may play no sound.",
+ "boxHot": "The box is very hot; give it some air. Temperature:",
+ "boxTemp": "Box temperature",
+ "boxTempHot": "hot: saving the processor"
 }
