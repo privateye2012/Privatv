@@ -56,7 +56,8 @@ main() {
         PRIVATV_NO_RESTART=1 "$SRC/deploy/install.sh" || fail "o instalador falhou"
     else
         step "A compilar"
-        cmake --build "$SRC/build" -j"$(nproc)" || fail "a compilação falhou"
+        find "$SRC/build" -name "*.o" -size 0 -delete 2>/dev/null || true
+        cmake --build "$SRC/build" -j2 || fail "a compilação falhou"
         install -m 755 "$SRC/build/privatv" /usr/local/bin/privatv || fail "não foi possível instalar"
     fi
 
