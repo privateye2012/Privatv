@@ -41,6 +41,19 @@ namespace {
 // a mouse that is plugged in (or an air-mouse remote) does nothing, so no
 // pointer appears and nothing gets highlighted by accident.
 // PRIVATV_MOUSE=1 turns it back on (for working on a computer).
+// Every key pressed (remote, keyboard, the phone's): the person is there.
+class InputWatch : public QObject
+{
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() == QEvent::KeyPress && o->isWindowType())
+            Playback::instance()->touchInput();
+        return false;
+    }
+};
+
 class NoMouse : public QObject
 {
 public:
@@ -72,6 +85,7 @@ int main(int argc, char *argv[])
     // libmpv needs C number formatting (decimal point, not comma).
     std::setlocale(LC_NUMERIC, "C");
 
+    app.installEventFilter(new InputWatch(&app));
     if (qEnvironmentVariableIntValue("PRIVATV_MOUSE") != 1) {
         QGuiApplication::setOverrideCursor(QCursor(Qt::BlankCursor));
         app.installEventFilter(new NoMouse(&app));

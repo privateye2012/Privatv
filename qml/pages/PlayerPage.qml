@@ -392,11 +392,11 @@ FocusScope {
     // ←/→/↓ keep working (and OK opens the menu again).
     property Item menuFrom: null
     function openMenu(mode) {
-        menuFrom = mode === "audio" ? audioBtn : mode === "quality" ? qualityBtn : subsBtn
+        menuFrom = mode === "audio" ? audioBtn : mode === "quality" ? qualityBtn : mode === "sleep" ? sleepBtn : subsBtn
         menuMode = mode
         menuOpen = true
         showControls();
-        (mode === "subs" ? subList : mode === "quality" ? qualityList : audioList).forceActiveFocus()
+        (mode === "subs" ? subList : mode === "quality" ? qualityList : mode === "sleep" ? sleepList : audioList).forceActiveFocus()
     }
     function closeMenu() {
         menuOpen = false
@@ -579,7 +579,8 @@ FocusScope {
         }
         onEndOfFile: {
             if (page.isLive) return
-            if (page.nextEpisode && !page.upNextDismissed) { page.goNextEpisode(); return }
+            if (page.nextEpisode && !page.upNextDismissed) { page.autoNextEpisode(); return }
+            if (page.sleepMode === -1) page.sleepMode = 0
             // Played to the end: counts as watched (✓ on the poster).
             if (!page.isTrailer && page.meta.id && mpv.duration > 0)
                 Library.saveProgress(page.meta, page.videoId, page.videoTitle, mpv.duration, mpv.duration)
@@ -823,8 +824,8 @@ FocusScope {
                 text: I18n.s.subtitles
                 onClicked: page.openMenu("subs")
                 KeyNavigation.left: audioBtn
-                KeyNavigation.right: qualityBtn.visible ? qualityBtn : null
-                KeyNavigation.down: qualityBtn.visible ? qualityBtn : null
+                KeyNavigation.right: qualityBtn.visible ? qualityBtn : sleepBtn
+                KeyNavigation.down: qualityBtn.visible ? qualityBtn : sleepBtn
             }
             TvButton {
                 id: qualityBtn
@@ -833,6 +834,15 @@ FocusScope {
                 text: I18n.s.quality + (page.current && page.current.q.res ? " · " + page.current.q.res : "")
                 onClicked: page.openMenu("quality")
                 KeyNavigation.left: subsBtn
+                KeyNavigation.right: sleepBtn
+            }
+            TvButton {
+                id: sleepBtn
+                anchors.verticalCenter: playPauseBtn.verticalCenter
+                text: "☾" + (page.sleepMode > 0 ? "  " + page.sleepLeft + " min" : page.sleepMode === -1 ? "  " + I18n.s.sleepEndShort : "")
+                selected: page.sleepMode !== 0
+                onClicked: page.openMenu("sleep")
+                KeyNavigation.left: qualityBtn.visible ? qualityBtn : subsBtn
             }
             Keys.onUpPressed: page.toVideo()
         }
@@ -998,7 +1008,7 @@ FocusScope {
     }
     property bool upNextDismissed: false
     property int upNextLeft: 0
-    readonly property bool upNextShown: !!nextEpisode && started && ready && !upNextDismissed && !menuOpen
+    readonly property bool upNextShown: !!nextEpisode && started && ready && !upNextDismissed && !menuOpen && sleepMode !== -1 && !stillAsk
                                         && mpv.duration > 120 && mpv.duration - mpv.position <= Math.min(40, mpv.duration * 0.05)
     onUpNextShownChanged: {
         if (upNextShown) { upNextLeft = 15; upNextTimer.restart(); prefetchNext() }
@@ -1031,13 +1041,64 @@ FocusScope {
         id: upNextTimer
         interval: 1000
         repeat: true
-        onTriggered: if (--page.upNextLeft <= 0) page.goNextEpisode()
+        onTriggered: if (--page.upNextLeft <= 0) page.autoNextEpisode()
     }
     function episodeLabel(v) {
         var n = v.name || v.title || ""
         if (/^(episode|episódio|episodio|épisode)\s*\d+$/i.test(n)) n = ""
         return "T" + (v.season || 0) + "E" + (v.episode || v.number || 0) + (n ? " · " + n : "")
     }
+    // ------------------------------------------------ sleep timer
+    // Off, in N minutes, or at the end of this episode/film: the film stops
+    // (the place is kept) and the TV goes back to the menu.
+    property int sleepMode: 0
+    property double sleepAt: 0
+    property int sleepLeft: 0
+    function setSleep(m) {
+        sleepMode = m
+        sleepAt = m > 0 ? Date.now() + m * 60000 : 0
+        sleepTick()
+        Theme.nav.toast(m === 0 ? I18n.s.sleepOff : m > 0 ? I18n.s.sleepSet.arg(m)
+                                : (meta.type === "series" ? I18n.s.sleepEndEpisode : I18n.s.sleepEndFilm))
+    }
+    function sleepTick() {
+        if (sleepMode <= 0) return
+        sleepLeft = Math.max(0, Math.ceil((sleepAt - Date.now()) / 60000))
+        if (Date.now() >= sleepAt) sleepNow()
+    }
+    function sleepNow() {
+        sleepMode = 0
+        Theme.nav.toast(I18n.s.sleepDone)
+        exit()
+    }
+    Timer { interval: 15000; repeat: true; running: page.sleepMode > 0; onTriggered: page.sleepTick() }
+
+    // ------------------------------------------------ are you still watching?
+    // Three episodes in a row with nobody touching the remote: ask before
+    // the next, so a sleeping viewer doesn't stream all night.
+    property int unattended: 0
+    property bool stillAsk: false
+    function autoNextEpisode() {
+        if (sleepMode === -1) { sleepNow(); return }
+        unattended = Playback.idleSeconds() > 20 * 60 ? unattended + 1 : 0
+        if (unattended >= 3) {
+            stillAsk = true
+            mpv.setProp("pause", true)
+            controlsVisible = false; menuOpen = false
+            toVideo()
+            stillTimer.restart()
+            return
+        }
+        goNextEpisode()
+    }
+    function answerStill(go) {
+        stillAsk = false
+        stillTimer.stop()
+        unattended = 0
+        if (go) goNextEpisode(); else exit()
+    }
+    Timer { id: stillTimer; interval: 5 * 60000; onTriggered: page.answerStill(false) }
+
     function goNextEpisode() {
         var n = nextEpisode
         if (!n) return
@@ -1287,6 +1348,21 @@ FocusScope {
 
     // ------------------------------------------------------------ tracks menu
 
+    // "Ainda estás a ver?"
+    Rectangle {
+        anchors.fill: parent
+        visible: page.stillAsk
+        color: "#cc07080d"
+        Column {
+            anchors.centerIn: parent
+            spacing: Theme.px(18)
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: I18n.s.stillTitle
+                   color: "white"; font.pixelSize: Theme.fontTitle; font.bold: true }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: (page.nextEpisode ? page.episodeLabel(page.nextEpisode) + "   ·   " : "") + I18n.s.stillHint
+                   color: Theme.dim; font.pixelSize: Theme.fontNormal }
+        }
+    }
+
     // The −/+ panel of "Acertar", at the top centre over the playing film.
     Rectangle {
         id: syncPanel
@@ -1344,7 +1420,7 @@ FocusScope {
         width: Theme.px(660)
         color: "#f0101119"
         readonly property bool subs: page.menuMode === "subs"
-        onVisibleChanged: if (visible) { page.syncMsg = ""; (subs ? subList : page.menuMode === "quality" ? qualityList : audioList).forceActiveFocus() }
+        onVisibleChanged: if (visible) { page.syncMsg = ""; (subs ? subList : page.menuMode === "quality" ? qualityList : page.menuMode === "sleep" ? sleepList : audioList).forceActiveFocus() }
 
         readonly property var audioTracks: mpv.tracks.filter(function(t) { return t.type === "audio" })
         // Only the languages chosen in Definições (subtitles inside the
@@ -1377,7 +1453,7 @@ FocusScope {
 
         Text {
             x: Theme.px(40); y: Theme.px(40)
-            text: menu.subs ? I18n.s.subtitles : page.menuMode === "quality" ? I18n.s.quality : I18n.s.audio
+            text: menu.subs ? I18n.s.subtitles : page.menuMode === "quality" ? I18n.s.quality : page.menuMode === "sleep" ? I18n.s.sleepTimer : I18n.s.audio
             color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
         }
         TrackList {
@@ -1434,6 +1510,15 @@ FocusScope {
                    .concat(Sources.qualities(page.candidates).map(function(r) {
                        return { id: r, title: r === "SD" ? I18n.s.qualitySD : r, selected: page.quality === r }
                    }))
+        }
+        TrackList {
+            id: sleepList
+            visible: page.menuMode === "sleep"
+            kind: "sleep"
+            model: [0, 15, 30, 45, 60, 90, 120].map(function(m) {
+                       return { id: m, title: m === 0 ? I18n.s.off : I18n.s.sleepIn.arg(m), selected: page.sleepMode === m }
+                   }).concat(page.isLive ? [] : [{ id: -1, title: page.meta.type === "series" ? I18n.s.sleepEndEpisode : I18n.s.sleepEndFilm,
+                                                   selected: page.sleepMode === -1 }])
         }
         TrackList {
             id: subList
@@ -1594,6 +1679,7 @@ FocusScope {
         }
         function choose(id) {
             if (kind === "quality") { page.setQuality(id); return }
+            if (kind === "sleep") { page.setSleep(id); page.closeMenu(); return }
             if (id === "more") { menu.showAllSubs = true; return }
             mpv.setTrack(kind, id)
             if (kind === "sid") page.subPicked()
@@ -1607,6 +1693,12 @@ FocusScope {
     Keys.onPressed: (event) => {
         const k = event.key
         if (page.gameOn && page.menuOpen) page.menuOpen = false
+        if (page.stillAsk) {
+            if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space) page.answerStill(true)
+            else if (k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Backspace) page.answerStill(false)
+            event.accepted = true
+            return
+        }
         if (page.manualSync) {
             if (k === Qt.Key_Left || k === Qt.Key_Minus) page.nudgeSub(-0.1)
             else if (k === Qt.Key_Right || k === Qt.Key_Plus) page.nudgeSub(0.1)

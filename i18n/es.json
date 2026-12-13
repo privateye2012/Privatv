@@ -437,5 +437,15 @@
  "subSyncAutoShort": "Automático",
  "subOtherLangs": "Otros idiomas (%1)",
  "subSyncSaved": "Subtítulo ajustado (%1) y guardado",
- "subSyncKeys": "← → 0,1 s   ·   ↑ ↓ 1 s   ·   OK guardar   ·   Atrás cancelar"
+ "subSyncKeys": "← → 0,1 s   ·   ↑ ↓ 1 s   ·   OK guardar   ·   Atrás cancelar",
+ "sleepTimer": "Temporizador",
+ "sleepIn": "Dentro de %1 min",
+ "sleepEndEpisode": "Al final de este episodio",
+ "sleepEndFilm": "Al final de la película",
+ "sleepEndShort": "al final",
+ "sleepOff": "Temporizador apagado",
+ "sleepSet": "Se detiene en %1 min",
+ "sleepDone": "¡Buenas noches! El temporizador detuvo la reproducción (se guarda el punto).",
+ "stillTitle": "¿Sigues viendo?",
+ "stillHint": "OK continuar   ·   Atrás parar"
 }

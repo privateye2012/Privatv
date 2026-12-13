@@ -1,6 +1,7 @@
 #pragma once
 #include <QObject>
 #include <QVariantMap>
+#include <QDateTime>
 
 // "A film is on": set from QML while the player is open. Background work
 // that uses the network (account sync, update checks, looking for TVs...)
@@ -30,12 +31,19 @@ public:
     // seconds), "stop".
     void requestControl(const QString &action, double value) { emit control(action, value); }
 
+    // The last key from the remote, keyboard or phone (for "are you still
+    // watching?" and the screensaver).
+    void touchInput() { m_lastInput = QDateTime::currentMSecsSinceEpoch(); emit input(); }
+    Q_INVOKABLE double idleSeconds() const { return (QDateTime::currentMSecsSinceEpoch() - m_lastInput) / 1000.0; }
+
 signals:
     void activeChanged();
+    void input();
     void control(const QString &action, double value);
 
 private:
     Playback() = default;
     bool m_active = false;
     QVariantMap m_info;
+    qint64 m_lastInput = QDateTime::currentMSecsSinceEpoch();
 };

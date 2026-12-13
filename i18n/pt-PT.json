@@ -437,5 +437,15 @@
  "subSyncAutoShort": "Automático",
  "subOtherLangs": "Outras línguas (%1)",
  "subSyncSaved": "Legenda acertada (%1) e guardada",
- "subSyncKeys": "← → 0,1 s   ·   ↑ ↓ 1 s   ·   OK guardar   ·   Voltar cancelar"
+ "subSyncKeys": "← → 0,1 s   ·   ↑ ↓ 1 s   ·   OK guardar   ·   Voltar cancelar",
+ "sleepTimer": "Temporizador",
+ "sleepIn": "Daqui a %1 min",
+ "sleepEndEpisode": "No fim deste episódio",
+ "sleepEndFilm": "No fim do filme",
+ "sleepEndShort": "no fim",
+ "sleepOff": "Temporizador desligado",
+ "sleepSet": "O filme para daqui a %1 min",
+ "sleepDone": "Boa noite! O temporizador parou o filme (o ponto fica guardado).",
+ "stillTitle": "Ainda estás a ver?",
+ "stillHint": "OK continuar   ·   Voltar parar"
 }
