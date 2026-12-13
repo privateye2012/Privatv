@@ -37,7 +37,7 @@ FocusScope {
 
     focus: true
     Component.onCompleted: start()
-    Component.onDestruction: saveProgress()
+    Component.onDestruction: { saveProgress(); flushSubs() }
 
     function start() {
         mpv.applySettings(Settings.values)
@@ -60,6 +60,7 @@ FocusScope {
         subtitlesLoaded = false
         started = false
         subDelay = 0; subSpeed = 1
+        subsTouched = false
         SubSync.cancel()
         mpv.setProp("http-header-fields", (hdrs || []).join(","))
         var startAt = (!isLive && !isTrailer) ? Library.progress(videoId) : 0
@@ -74,6 +75,7 @@ FocusScope {
 
     function exit() {
         saveProgress()
+        flushSubs()
         mpv.stop()
         Theme.nav.goBack()
     }
@@ -117,11 +119,13 @@ FocusScope {
     function nudgeSub(step) {
         subDelay = Math.round((subDelay + step) * 100) / 100
         mpv.setProp("sub-delay", subDelay)
+        subsChanged()
     }
     function resetSub() {
         subDelay = 0; subSpeed = 1
         mpv.setProp("sub-delay", 0)
         mpv.setProp("sub-speed", 1)
+        subsChanged()
     }
     property string menuMode: "subs"     // which panel: "audio" or "subs"
     function openMenu(mode) {
@@ -166,6 +170,7 @@ FocusScope {
             page.subDelay = delay; page.subSpeed = speed
             mpv.setProp("sub-speed", speed)
             mpv.setProp("sub-delay", delay)
+            page.subsChanged()
             // Got it: straight back to the film.
             page.closeMenu()
             page.controlsVisible = false
@@ -174,9 +179,58 @@ FocusScope {
     }
 
     // Subtitles from add-ons (OpenSubtitles etc.) in the preferred languages.
+    // ------------------------------------------------ the subtitle you chose
+    // Saved per film/episode in the library (so it follows the account to
+    // other devices): which subtitle and its delay/speed. Only saved once
+    // you change something; restored when the video opens again.
+    readonly property string subKey: videoId || (meta.id || "")
+    property bool subsTouched: false
+    function subsChanged() { if (!isLive && !isTrailer) { subsTouched = true; subSaveTimer.restart() } }
+    Timer { id: subSaveTimer; interval: 1500; onTriggered: page.rememberSubs() }
+
+    // Save now a change still waiting for the timer (closing the video).
+    function flushSubs() { if (subSaveTimer.running) { subSaveTimer.stop(); rememberSubs() } }
+    function rememberSubs() {
+        if (isLive || isTrailer || !subKey || !started || !mpv.tracks.length) return
+        var all = mpv.tracks.filter(function(t) { return t.type === "sub" })
+        var t = all.filter(function(t) { return t.selected })[0]
+        var sub
+        if (!t) sub = { kind: "none" }
+        else if (t.external && t["external-filename"]) sub = { kind: "ext", url: String(t["external-filename"]), lang: t.lang || "", title: t.title || "" }
+        else sub = { kind: "emb", lang: t.lang || "", title: t.title || "",
+                     index: all.filter(function(x) { return !x.external }).indexOf(t) }
+        Library.saveSubtitle(subKey, { sub: sub, delay: subDelay, speed: subSpeed })
+    }
+
+    // What was saved for this video, or null.
+    function savedSubs() {
+        var s = (isLive || isTrailer || !subKey) ? null : Library.subtitleFor(subKey)
+        return s && s.sub ? s : null
+    }
+    function applySavedTiming(s) {
+        subDelay = Number(s.delay) || 0
+        subSpeed = Number(s.speed) || 1
+        mpv.setProp("sub-speed", subSpeed)
+        mpv.setProp("sub-delay", subDelay)
+    }
+    // A subtitle inside the video (or none): pick it again.
+    function restoreEmbedded(s) {
+        if (s.sub.kind === "none") { mpv.setTrack("sid", "no"); applySavedTiming(s); return true }
+        if (s.sub.kind !== "emb") return false
+        var emb = mpv.tracks.filter(function(t) { return t.type === "sub" && !t.external })
+        var t = emb.filter(function(t) { return (t.lang || "") === s.sub.lang && (t.title || "") === s.sub.title })[0]
+                || emb[s.sub.index]
+        if (!t) return false
+        mpv.setTrack("sid", t.id)
+        applySavedTiming(s)
+        return true
+    }
+
     function loadAddonSubtitles() {
-        if (subtitlesLoaded || isLive || isTrailer || !meta.type) return
+        if (subtitlesLoaded || isLive || isTrailer) return
         subtitlesLoaded = true
+        var saved = savedSubs()
+        if (!meta.type) { if (saved) restoreEmbedded(saved); return }
         Addons.loadSubtitles(meta.type, videoId, function(subs) {
             function langs(v) { return String(v || "").split(",").map(function(s) { return s.trim() }).filter(function(s) { return s && s !== "none" }) }
             var main = langs(Settings.values.subLang)
@@ -201,11 +255,20 @@ FocusScope {
             var keepEmbedded = mpv.tracks.some(function(t) { return t.type === "sub" && t.selected && rank(t.lang) <= best })
             var names = { por: "Português (PT)", pt: "Português (PT)", pob: "Português (BR)", pb: "Português (BR)",
                           eng: "English", spa: "Español", fre: "Français" }
+            // The subtitle chosen last time wins over the automatic pick.
+            var savedExt = null
+            if (saved && saved.sub.kind === "ext") {
+                savedExt = subs.filter(function(x) { return x.url === saved.sub.url })[0] || null
+                if (savedExt && picked.indexOf(savedExt) < 0) picked.push(savedExt)
+            }
+            var restored = !savedExt && saved ? page.restoreEmbedded(saved) : false
             for (var k = 0; k < picked.length; ++k) {
-                var auto = k === 0 && !keepEmbedded && Settings.values.autoSubs
-                mpv.command(["sub-add", picked[k].url, auto ? "select" : "auto",
+                var sel = savedExt ? picked[k] === savedExt
+                                   : (k === 0 && !keepEmbedded && !restored && Settings.values.autoSubs)
+                mpv.command(["sub-add", picked[k].url, sel ? "select" : "auto",
                              (names[picked[k].lang] || picked[k].lang) + " · " + (k + 1), picked[k].lang])
             }
+            if (savedExt) page.applySavedTiming(saved)
         })
     }
 
@@ -226,6 +289,7 @@ FocusScope {
             // Played to the end: counts as watched (✓ on the poster).
             if (!page.isTrailer && page.meta.id && mpv.duration > 0)
                 Library.saveProgress(page.meta, page.videoId, page.videoTitle, mpv.duration, mpv.duration)
+            page.flushSubs()
             mpv.stop()
             Theme.nav.goBack()
         }
@@ -774,12 +838,13 @@ FocusScope {
                     id: tm
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: { tl.currentIndex = index; mpv.setTrack(tl.kind, modelData.id) }
+                    onClicked: { tl.currentIndex = index; tl.choose(modelData.id) }
                 }
             }
         }
-        Keys.onReturnPressed: if (currentIndex >= 0) mpv.setTrack(kind, model[currentIndex].id)
-        Keys.onEnterPressed: if (currentIndex >= 0) mpv.setTrack(kind, model[currentIndex].id)
+        function choose(id) { mpv.setTrack(kind, id); if (kind === "sid") page.subsChanged() }
+        Keys.onReturnPressed: if (currentIndex >= 0) choose(model[currentIndex].id)
+        Keys.onEnterPressed: if (currentIndex >= 0) choose(model[currentIndex].id)
     }
 
     // ------------------------------------------------------------ keys

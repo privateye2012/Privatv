@@ -153,6 +153,8 @@ No leitor há dois botões separados, **Áudio** e **Legendas** (a tecla Menu ab
 - **Acertar automaticamente (pela voz)**: em até 15 segundos a box ouve o áudio à volta do ponto em que estás (vês o tempo a passar), e quando acerta fecha sozinha e volta ao filme. Se não tiver a certeza, diz que não conseguiu e deixa-te nos botões −1 s / +1 s. Ela ouve o áudio, vê onde há vozes e encaixa as falas da legenda. Também corrige legendas feitas para outra velocidade (23,976 / 24 / 25 fps), que se vão atrasando ao longo do filme. Funciona com as legendas das extensões; as que vêm dentro do vídeo acertam-se à mão.
 - **−1 s, −0,1, +0,1, +1 s** para acertar à mão, e **0** para repor. Se a legenda aparece antes da voz, carrega em +; se aparece depois, carrega em −.
 
+A **legenda que escolheste e o acerto** (atraso e velocidade) ficam guardados para esse filme ou episódio. Se fechares e voltares, está tudo como deixaste, incluindo «Nenhuma». Com sessão iniciada, segue a conta para os outros dispositivos.
+
 ## Extensões pelo telemóvel
 
 No telemóvel, o separador **Extensões** mostra as que tens (remover, mudar a ordem, configurar) e o **catálogo oficial do Stremio** com pesquisa e categorias (Filmes, Séries, Anime, Legendas, TV e canais): um toque e fica instalada na box. Na TV, a página Extensões tem o mesmo catálogo em **Descobrir**, também com pesquisa e categorias. Qualquer outra extensão do Stremio instala-se colando o endereço (`…/manifest.json` ou `stremio://…`) no telemóvel ou na TV.

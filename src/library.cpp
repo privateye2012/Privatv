@@ -3,6 +3,7 @@
 
 #include <QDateTime>
 #include <algorithm>
+#include <limits>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -28,15 +29,17 @@ void Library::reload()
         m_continue = o["continue"].toArray().toVariantList();
         m_favorites = o["favorites"].toArray().toVariantList();
         m_watched = o["watched"].toObject().toVariantMap();
+        m_subs = o["subs"].toObject().toVariantMap();
     } else {
         m_watched.clear();
+        m_subs.clear();
     }
     touch();
 }
 
 QVariantMap Library::data() const
 {
-    return {{"continue", m_continue}, {"favorites", m_favorites}, {"watched", m_watched}};
+    return {{"continue", m_continue}, {"favorites", m_favorites}, {"watched", m_watched}, {"subs", m_subs}};
 }
 
 void Library::setData(const QVariantMap &data)
@@ -44,6 +47,9 @@ void Library::setData(const QVariantMap &data)
     m_continue = data.value("continue").toList();
     m_favorites = data.value("favorites").toList();
     m_watched = data.value("watched").toMap();
+    // An older JIMMY sends no subtitles: keep ours instead of wiping them.
+    if (data.contains("subs"))
+        m_subs = data.value("subs").toMap();
     save();
     touch();
 }
@@ -54,6 +60,7 @@ void Library::save() const
     if (f.open(QIODevice::WriteOnly))
         f.write(QJsonDocument(QJsonObject{{"continue", QJsonArray::fromVariantList(m_continue)},
                                 {"watched", QJsonObject::fromVariantMap(m_watched)},
+                                {"subs", QJsonObject::fromVariantMap(m_subs)},
                                           {"favorites", QJsonArray::fromVariantList(m_favorites)}})
                     .toJson(QJsonDocument::Compact));
 }
@@ -129,6 +136,36 @@ void Library::removeProgress(const QString &id)
             m_continue.removeAt(i--);
     save();
     touch();
+}
+
+void Library::saveSubtitle(const QString &videoId, const QVariantMap &state)
+{
+    if (videoId.isEmpty())
+        return;
+    QVariantMap s = state;
+    s.insert("updated", QDateTime::currentSecsSinceEpoch());
+    if (m_subs.value(videoId).toMap().value("sub") == s.value("sub")
+        && m_subs.value(videoId).toMap().value("delay") == s.value("delay")
+        && m_subs.value(videoId).toMap().value("speed") == s.value("speed"))
+        return;
+    m_subs.insert(videoId, s);
+    // Only the most recent 300 titles/episodes.
+    while (m_subs.size() > 300) {
+        QString oldest;
+        qint64 when = std::numeric_limits<qint64>::max();
+        for (auto it = m_subs.cbegin(); it != m_subs.cend(); ++it) {
+            const qint64 u = it.value().toMap().value("updated").toLongLong();
+            if (u < when) { when = u; oldest = it.key(); }
+        }
+        m_subs.remove(oldest);
+    }
+    save();
+    touch();
+}
+
+QVariantMap Library::subtitleFor(const QString &videoId) const
+{
+    return m_subs.value(videoId).toMap();
 }
 
 bool Library::isFavorite(const QString &id) const

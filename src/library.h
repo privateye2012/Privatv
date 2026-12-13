@@ -30,6 +30,11 @@ public:
     Q_INVOKABLE void rememberSource(const QString &id, const QVariantMap &source);
     Q_INVOKABLE QVariantMap lastSource(const QString &id) const;
     Q_INVOKABLE void removeProgress(const QString &id);
+    // The subtitle chosen for a film or episode and its timing, so it comes
+    // back the same on any device: {sub: {kind: ext|emb|none, url, lang,
+    // title, index}, delay, speed}.
+    Q_INVOKABLE void saveSubtitle(const QString &videoId, const QVariantMap &state);
+    Q_INVOKABLE QVariantMap subtitleFor(const QString &videoId) const;
     Q_INVOKABLE bool isFavorite(const QString &id) const;
     Q_INVOKABLE bool toggleFavorite(const QVariantMap &item);
     int revision() const { return m_revision; }
@@ -59,7 +64,8 @@ private:
     void touch();
     void addWatched(const QVariantMap &item, const QStringList &videoIds, bool whole);
     QVariantList m_continue;
-    QVariantMap m_watched;   // id -> {type, name, poster, videos: [ids], all: bool, updated}
+    QVariantMap m_watched;
+    QVariantMap m_subs;      // videoId -> {sub, delay, speed, updated}   // id -> {type, name, poster, videos: [ids], all: bool, updated}
     int m_revision = 0;
     QVariantList m_favorites;
 };
