@@ -157,6 +157,19 @@ No leitor há dois botões separados, **Áudio** e **Legendas** (a tecla Menu ab
 
 No telemóvel, o separador **Extensões** mostra as que tens (remover, mudar a ordem, configurar) e o **catálogo oficial do Stremio** com pesquisa e categorias (Filmes, Séries, Anime, Legendas, TV e canais): um toque e fica instalada na box. Na TV, a página Extensões tem o mesmo catálogo em **Descobrir**, também com pesquisa e categorias. Qualquer outra extensão do Stremio instala-se colando o endereço (`…/manifest.json` ou `stremio://…`) no telemóvel ou na TV.
 
+## Partilhar extensões com um amigo
+
+Em **Extensões**, no canto superior direito: «Partilhar as tuas extensões com um amigo». Aparece um código QR. O amigo lê-o com a câmara do telemóvel e:
+
+- **na mesma rede Wi-Fi**: escolhe a JIMMY dele e aparece um pedido na TV dele. Ele carrega em **Instalar**;
+- **noutra casa**: toca em «Copiar as ligações» e cola-as no comando da JIMMY dele (Extensões), que instala tudo de uma vez.
+
+O amigo **continua com as extensões que já tinha**; só se juntam as novas. As que já tem ficam como estão, incluindo as configuradas. Com sessão iniciada, ficam também na conta dele. Extensões com dados pessoais no endereço (conta ou chave de um serviço) nunca são partilhadas. O código só vale 30 minutos e enquanto o QR estiver aberto.
+
+## Sons nos menus
+
+A navegação pelos menus (setas, OK e voltar) tem sons curtos e discretos. Nunca há som durante um filme ou canal. Para os desligar: Definições › Geral › Sons nos menus.
+
 ## Contas: o mesmo JIMMY em todos os dispositivos
 
 Ao abrir pela primeira vez, o JIMMY pergunta se queres **entrar**, **criar conta** ou **continuar como convidado**. Também dá para fazer isto mais tarde, em Definições → Conta, ou no telemóvel, em Configurar → Conta (é mais fácil escrever o e-mail lá).

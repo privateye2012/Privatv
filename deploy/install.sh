@@ -25,7 +25,7 @@ apt-get install -y --no-install-recommends \
     qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
     qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript \
     qt6-image-formats-plugins \
-    libmpv-dev zlib1g-dev libtorrent-rasterbar-dev ffmpeg bluez \
+    libmpv-dev libasound2-dev zlib1g-dev libtorrent-rasterbar-dev ffmpeg bluez \
     libgl1-mesa-dri libegl1 libgles2 libgbm1 \
     alsa-utils fonts-dejavu-core fonts-noto-core fonts-noto-color-emoji
 

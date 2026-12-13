@@ -22,6 +22,8 @@
 #include "tmdb.h"
 #include "torrentengine.h"
 #include "subsync.h"
+#include "navsound.h"
+#include "addonshare.h"
 #include "dlna.h"
 #include "systemcontrol.h"
 #include "updater.h"
@@ -80,6 +82,8 @@ int main(int argc, char *argv[])
     auto *remote = new RemoteServer(settings, addons, iptv, torrents, dlna, &app);
     auto *ai = new AiAssistant(settings, addons, nam, &app);
     remote->setAi(ai);
+    auto *share = new AddonShare(settings, addons, nam, &app);
+    remote->setShare(share);
 
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Settings", settings);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "I18n", i18n);
@@ -95,6 +99,10 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Updater", new Updater(settings, &app));
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Ai", ai);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "SubSync", new SubSync(&app));
+    auto *navSound = new NavSound(settings, &app);
+    app.installEventFilter(navSound);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "NavSound", navSound);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Share", share);
     qmlRegisterType<MpvObject>("PrivaTV.Core", 1, 0, "MpvObject");
 
     QQmlApplicationEngine engine;
@@ -108,6 +116,7 @@ int main(int argc, char *argv[])
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.addImportPath(QStringLiteral("qrc:/"));
+    engine.addImageProvider(QStringLiteral("qr"), new QrImageProvider);
     engine.load(QUrl(QStringLiteral("qrc:/PrivaTV/qml/Main.qml")));
 
     addons->refreshManifests();

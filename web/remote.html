@@ -158,9 +158,9 @@
   </div>
 
   <section id="addons" class="hidden">
-    <label>Instalar uma extensão: cola o endereço (as mesmas do Stremio, …/manifest.json ou stremio://…)</label>
+    <label>Instalar extensões: cola o endereço (as mesmas do Stremio, …/manifest.json ou stremio://…). Podes colar vários de uma vez, por exemplo os que um amigo te partilhou.</label>
     <div class="type" style="margin-top:0">
-      <input id="addonUrl" type="url" placeholder="https://…/manifest.json" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <textarea id="addonUrl" rows="2" placeholder="https://…/manifest.json" autocomplete="off" autocapitalize="off" spellcheck="false" style="resize:vertical"></textarea>
       <button class="send" id="install">Instalar</button>
     </div>
     <h3 class="sub">Descobrir (catálogo oficial do Stremio, um toque para instalar)</h3>
@@ -333,13 +333,20 @@ async function loadConfig() {
 let installed = [];
 const norm = u => (u || "").replace(/^stremio:\/\//, "https://").replace(/\/manifest\.json$/, "").replace(/\/$/, "").toLowerCase();
 
-async function installAddon(url, btn) {
-  if (!url) return;
+async function installAddon(text, btn) {
+  // One link or several (one per line, as a friend's share gives them).
+  const urls = [...new Set(String(text || "").split(/\s+/).map(u => u.trim()).filter(u => /^(https?|stremio):\/\//i.test(u)))];
+  if (!urls.length) { if (text) toast("Isso não parece um endereço de extensão"); return; }
   if (btn) { btn.disabled = true; btn.textContent = "A instalar…"; }
-  toast("A instalar…");
-  const r = await api("/api/addon/install", { url });
-  toast(r.ok ? "Instalada: " + r.message : "Não foi possível instalar: confirma o endereço");
-  if (r.ok) $("addonUrl").value = "";
+  let ok = 0, last = "";
+  for (let i = 0; i < urls.length; i++) {
+    toast(urls.length > 1 ? `A instalar ${i + 1} de ${urls.length}…` : "A instalar…");
+    const r = await api("/api/addon/install", { url: urls[i] }).catch(() => ({}));
+    if (r.ok) { ok++; last = r.message; }
+  }
+  if (urls.length === 1) toast(ok ? "Instalada: " + last : "Não foi possível instalar: confirma o endereço");
+  else toast(`Instaladas ${ok} de ${urls.length} extensões`);
+  if (ok === urls.length) $("addonUrl").value = "";
   if (btn) { btn.disabled = false; btn.textContent = "Instalar"; }
   loadAddons();
 }
@@ -410,7 +417,7 @@ function showCatalog() {
 $("addonFind").addEventListener("input", showCatalog);
 
 $("install").onclick = () => installAddon($("addonUrl").value.trim(), $("install"));
-$("addonUrl").addEventListener("keydown", e => { if (e.key === "Enter") $("install").click(); });
+$("addonUrl").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !$("addonUrl").value.includes("\n")) { e.preventDefault(); $("install").click(); } });
 
 let aiProviders = [];
 function aiForm() {

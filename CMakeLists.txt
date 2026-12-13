@@ -12,6 +12,8 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network Qml Quick OpenGL)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
 pkg_check_modules(TORRENT REQUIRED IMPORTED_TARGET libtorrent-rasterbar)
+# Menu sounds (optional: without it the app is simply silent in the menus).
+pkg_check_modules(ALSA IMPORTED_TARGET alsa)
 find_package(ZLIB REQUIRED)
 
 qt_standard_project_setup()
@@ -35,6 +37,9 @@ qt_add_executable(privatv
     src/updater.h src/updater.cpp
     src/aiassistant.h src/aiassistant.cpp
     src/subsync.h src/subsync.cpp
+    src/addonshare.h src/addonshare.cpp
+    src/navsound.h src/navsound.cpp
+    third_party/qrcodegen/qrcodegen.hpp third_party/qrcodegen/qrcodegen.cpp
     src/netfactory.h
 )
 
@@ -56,6 +61,8 @@ qt_add_qml_module(privatv
         qml/components/Toast.qml
         qml/components/UpdateDialog.qml
         qml/components/AccountDialog.qml
+        qml/components/ShareDialog.qml
+        qml/components/OfferDialog.qml
         qml/pages/HomePage.qml
         qml/pages/DetailPage.qml
         qml/pages/StreamsPage.qml
@@ -73,6 +80,7 @@ qt_add_qml_module(privatv
         i18n/fr.json
         web/remote.html
         web/tv.html
+        web/share.html
         assets/jimmy-logo.svg
         config/cloud.json
         assets/jimmy-logo.png
@@ -84,5 +92,9 @@ target_link_libraries(privatv PRIVATE
     PkgConfig::MPV PkgConfig::TORRENT ZLIB::ZLIB)
 
 target_compile_definitions(privatv PRIVATE PRIVATV_VERSION="${PROJECT_VERSION}")
+if(ALSA_FOUND)
+    target_link_libraries(privatv PRIVATE PkgConfig::ALSA)
+    target_compile_definitions(privatv PRIVATE PRIVATV_HAVE_ALSA)
+endif()
 
 install(TARGETS privatv RUNTIME DESTINATION bin)

@@ -220,6 +220,14 @@ FocusScope {
                 value: Settings.values.animations
                 onChosen: (v) => Settings.set("animations", v)
             }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.navSounds
+                hint: I18n.s.navSoundsHint
+                options: page.onOff()
+                value: Settings.values.navSounds
+                onChosen: (v) => { Settings.set("navSounds", v); if (v) NavSound.play(1) }
+            }
 
             // ---------------------------------------------- Network
             Header { text: I18n.s.network }

@@ -1,4 +1,5 @@
 #include "remoteserver.h"
+#include "addonshare.h"
 #include "tmdb.h"
 #include "aiassistant.h"
 #include "accounts.h"
@@ -146,6 +147,10 @@ void RemoteServer::handle(QTcpSocket *s, const Request &r)
         reply(s, 200, f.readAll(), svg ? "image/svg+xml" : "image/png");
         return;
     }
+    // Add-ons shared with a friend: the code in the link (or the TV's own
+    // question before installing) stands in for the PIN.
+    if (handleShare(s, r))
+        return;
     // Browsing works without the PIN (the TV page has no keyboard to type
     // it comfortably); anything that changes the box needs it.
     if (handleOpen(s, r))
@@ -658,4 +663,46 @@ void RemoteServer::sendText(const QString &text)
         QGuiApplication::postEvent(w, new QKeyEvent(QEvent::KeyPress, 0, Qt::NoModifier, QString(c)));
         QGuiApplication::postEvent(w, new QKeyEvent(QEvent::KeyRelease, 0, Qt::NoModifier, QString(c)));
     }
+}
+
+bool RemoteServer::handleShare(QTcpSocket *sock, const Request &r)
+{
+    if (!m_share)
+        return false;
+    QPointer<QTcpSocket> s(sock);
+    if (r.method == "GET" && r.path.startsWith("/share/")) {
+        QFile f(QStringLiteral(":/PrivaTV/web/share.html"));
+        f.open(QIODevice::ReadOnly);
+        reply(sock, 200, f.readAll(), "text/html; charset=utf-8");
+        return true;
+    }
+    if (r.path.startsWith("/api/share/")) {
+        QList<QByteArray> parts = r.path.mid(11).split('/');
+        const QString token = QString::fromUtf8(parts.value(0));
+        if (!m_share->validToken(token)) {
+            replyJson(sock, QJsonObject{{"ok", false}, {"error", "expired"}});
+            return true;
+        }
+        if (parts.value(1) == "send" && r.method == "POST") {
+            const QString url = QJsonDocument::fromJson(r.body).object()["url"].toString();
+            m_share->send(token, url, [this, s](bool ok) { if (s) replyJson(s, QJsonObject{{"ok", ok}}); });
+            return true;
+        }
+        QStringList skipped;
+        const QJsonArray addons = m_share->shareable(&skipped);
+        const QString from = m_share->deviceName();
+        m_share->discover([this, s, addons, skipped, from](QJsonArray devices) {
+            if (s)
+                replyJson(s, QJsonObject{{"ok", true}, {"from", from}, {"addons", addons},
+                                         {"skipped", QJsonArray::fromStringList(skipped)}, {"devices", devices}});
+        });
+        return true;
+    }
+    if (r.path == "/api/addon/offer" && r.method == "POST") {
+        const QJsonObject o = QJsonDocument::fromJson(r.body).object();
+        const bool ok = m_share->receiveOffer(o["from"].toString(), o["addons"].toArray());
+        replyJson(sock, QJsonObject{{"ok", ok}});
+        return true;
+    }
+    return false;
 }

@@ -21,6 +21,8 @@ ApplicationWindow {
         value: Math.min(win.width / 1920, win.height / 1080) * (Settings.values.uiScale || 1)
     }
     Component.onCompleted: Theme.nav = win
+    // Menu sounds stay quiet while a film or channel is on.
+    Binding { target: NavSound; property: "suppressed"; value: win.playing }
 
     // ------------------------------------------------------------ navigation
 
@@ -155,7 +157,18 @@ ApplicationWindow {
         if (win.playing) updatePending = true   // never on top of a film
         else updateDialog.open()
     }
-    onPlayingChanged: if (!playing && updatePending) { updatePending = false; updateDialog.open() }
+    onPlayingChanged: {
+        if (!playing && updatePending) { updatePending = false; updateDialog.open() }
+        if (!playing && Share.offer.length) offerDialog.open()
+    }
+
+    // Another JIMMY shares its add-ons with this one: ask (after the film).
+    OfferDialog { id: offerDialog }
+    Connections {
+        target: Share
+        function onOfferChanged() { if (Share.offer.length && !win.playing) offerDialog.open() }
+        function onInstalled(count) { win.toast(I18n.s.offerDone.arg(count)) }
+    }
     Connections {
         target: Updater
         function onOffer() { if (Updater.canUpdate) win.showUpdate() }

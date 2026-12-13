@@ -85,6 +85,32 @@ FocusScope {
         font.pixelSize: Theme.fontTitle
         font.bold: true
     }
+    // Top right, small: share these add-ons with a friend (QR code).
+    Item {
+        id: shareLink
+        anchors { right: parent.right; rightMargin: Theme.px(60); verticalCenter: heading.verticalCenter }
+        width: shareText.implicitWidth; height: shareText.implicitHeight + Theme.px(8)
+        readonly property bool lit: activeFocus || shareMouse.containsMouse
+        Text {
+            id: shareText
+            text: "▦  " + I18n.s.shareLink + "  ›"
+            color: shareLink.lit ? Theme.text : Theme.accent2
+            font.pixelSize: Theme.fontSmall
+            font.bold: shareLink.lit
+        }
+        Rectangle {
+            anchors { top: shareText.bottom; topMargin: Theme.px(2); left: shareText.left }
+            width: shareLink.activeFocus ? shareText.implicitWidth : 0
+            height: Theme.px(2); color: Theme.focus
+            Behavior on width { NumberAnimation { duration: Theme.normal } }
+        }
+        MouseArea { id: shareMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: shareDialog.open() }
+        Keys.onReturnPressed: shareDialog.open()
+        Keys.onEnterPressed: shareDialog.open()
+        Keys.onDownPressed: urlField.forceActiveFocus()
+    }
+    ShareDialog { id: shareDialog }
+
     Text {
         id: hint
         anchors { left: heading.left; top: heading.bottom; topMargin: Theme.px(10) }
@@ -139,6 +165,7 @@ FocusScope {
             }
             Keys.onReturnPressed: page.install()
             Keys.onDownPressed: tabInstalled.forceActiveFocus()
+            Keys.onUpPressed: shareLink.forceActiveFocus()
             KeyNavigation.right: installBtn
         }
         TvButton {
@@ -149,6 +176,7 @@ FocusScope {
             onClicked: page.install()
             KeyNavigation.left: urlField
             Keys.onDownPressed: tabInstalled.forceActiveFocus()
+            Keys.onUpPressed: shareLink.forceActiveFocus()
         }
     }
 

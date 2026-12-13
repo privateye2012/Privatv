@@ -10,7 +10,7 @@ bool Settings::isDeviceKey(const QString &key)
 {
     static const QSet<QString> device{"uiScale", "hwdec", "lowPower", "cacheSecs", "audioDevice",
                                       "streamingServer", "remoteEnabled", "remotePort", "remotePin",
-                                      "animations", "guestChosen"};
+                                      "animations", "navSounds", "guestChosen"};
     return device.contains(key);
 }
 
@@ -161,6 +161,7 @@ QVariantMap Settings::defaults()
         {"streamingServer", "http://127.0.0.1:11470"},
         // Interface
         {"animations", true},
+        {"navSounds", true},            // sounds when moving in the menus
         // Phone remote
         {"remoteEnabled", true},
         {"remotePort", 8080},
