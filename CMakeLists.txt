@@ -75,6 +75,7 @@ qt_add_qml_module(privatv
         assets/jimmy-logo.svg
         config/cloud.json
         assets/jimmy-logo.png
+        assets/jimmy-run.png
 )
 
 target_link_libraries(privatv PRIVATE

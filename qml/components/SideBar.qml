@@ -36,12 +36,15 @@ FocusScope {
     }
 
     // JIMMY, the black-and-tan dog: best friend of movies and series.
+    // On "O meu perfil" (under the name) he starts running.
     Item {
         id: logo
         x: Theme.px(22)
         y: Theme.px(28)
-        width: logoImg.width + (bar.open ? logoText.implicitWidth + Theme.px(14) : 0)
+        width: logoImg.width + (bar.open ? Math.max(logoText.implicitWidth, profileChip.width) + Theme.px(14) : 0)
         height: logoImg.height
+        readonly property bool running: profileChip.activeFocus || chipMouse.containsMouse
+
         Image {
             id: logoImg
             source: "qrc:/PrivaTV/assets/jimmy-logo.png"
@@ -49,87 +52,70 @@ FocusScope {
             sourceSize.width: 128; sourceSize.height: 128
             smooth: true
             mipmap: true
+            visible: !logo.running
+        }
+        AnimatedSprite {
+            anchors.fill: logoImg
+            visible: logo.running
+            running: logo.running
+            source: "qrc:/PrivaTV/assets/jimmy-run.png"
+            frameWidth: 128; frameHeight: 128
+            frameCount: 48
+            frameRate: 16
+            interpolate: false
+            smooth: true
         }
         Text {
             id: logoText
             visible: bar.open
-            anchors { left: logoImg.right; leftMargin: Theme.px(14); verticalCenter: logoImg.verticalCenter }
+            anchors { left: logoImg.right; leftMargin: Theme.px(14); top: logoImg.top; topMargin: -Theme.px(4) }
             text: "JIMMY"
             color: Theme.text
             font.pixelSize: Theme.px(36)
             font.bold: true
             font.letterSpacing: Theme.px(3)
         }
-    }
 
-    // "O meu perfil", small, under the logo: avatar (and name when open).
-    FocusScope {
-        id: profileChip
-        x: Theme.px(14)
-        anchors { top: logo.bottom; topMargin: Theme.px(24) }
-        width: bar.width - Theme.px(28)
-        height: Theme.px(64)
-        readonly property bool signedIn: Accounts.current.signedIn === true
-        readonly property bool isCurrent: bar.current === "profile"
-        readonly property bool lit: activeFocus || chipMouse.containsMouse
-
-        Rectangle {
-            anchors.fill: parent
-            radius: height / 2
-            color: profileChip.lit ? Theme.focus : (profileChip.isCurrent && bar.open ? Theme.panel2 : "transparent")
-            Behavior on color { ColorAnimation { duration: Theme.fast } }
-        }
-        Rectangle {
-            id: chipAvatar
-            x: Theme.px(14)
-            anchors.verticalCenter: parent.verticalCenter
-            width: Theme.px(44); height: width; radius: width / 2
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.accent2 }
-                GradientStop { position: 1.0; color: Theme.accent }
-            }
-            border.color: profileChip.isCurrent ? Theme.focus : "#40ffffff"
-            border.width: Theme.px(profileChip.isCurrent ? 3 : 1)
-            Text {
-                anchors.centerIn: parent
-                text: profileChip.signedIn ? String(Accounts.current.email).charAt(0).toUpperCase() : "☻"
-                color: "white"
-                font.pixelSize: Theme.px(profileChip.signedIn ? 22 : 24); font.bold: true
-            }
-        }
-        Column {
-            anchors { left: chipAvatar.right; leftMargin: Theme.px(14); right: parent.right; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
+        // "O meu perfil", small, right under the name.
+        FocusScope {
+            id: profileChip
             opacity: bar.open ? 1 : 0
-            visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Theme.fast } }
-            Text {
-                width: parent.width
-                text: profileChip.signedIn ? Accounts.current.email : I18n.s.profileGuest
-                color: profileChip.lit ? "#111" : Theme.text
-                font.pixelSize: Theme.px(19); font.bold: true
-                elide: Text.ElideRight
+            anchors { left: logoText.left; leftMargin: -Theme.px(8); top: logoText.bottom; topMargin: -Theme.px(2) }
+            width: chipText.implicitWidth + Theme.px(16)
+            height: chipText.implicitHeight + Theme.px(6)
+            readonly property bool isCurrent: bar.current === "profile"
+            readonly property bool lit: activeFocus || chipMouse.containsMouse
+            Rectangle {
+                anchors.fill: parent
+                radius: height / 2
+                color: profileChip.lit ? Theme.focus : "transparent"
+                Behavior on color { ColorAnimation { duration: Theme.fast } }
             }
             Text {
+                id: chipText
+                anchors.centerIn: parent
                 text: I18n.s.profile
-                color: profileChip.lit ? "#444" : Theme.dim
-                font.pixelSize: Theme.px(15)
+                color: profileChip.lit ? "#111" : (profileChip.isCurrent ? Theme.accent2 : Theme.dim)
+                font.pixelSize: Theme.px(17)
+                font.bold: profileChip.lit || profileChip.isCurrent
             }
+            MouseArea {
+                id: chipMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: bar.selected("profile")
+            }
+            Keys.onReturnPressed: bar.selected("profile")
+            Keys.onEnterPressed: bar.selected("profile")
+            Keys.onDownPressed: menu.forceActiveFocus()
         }
-        MouseArea {
-            id: chipMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: bar.selected("profile")
-        }
-        Keys.onReturnPressed: bar.selected("profile")
-        Keys.onEnterPressed: bar.selected("profile")
-        Keys.onDownPressed: menu.forceActiveFocus()
     }
 
     ListView {
         id: menu
-        anchors { top: profileChip.bottom; topMargin: Theme.px(20); left: parent.left; right: parent.right; bottom: remoteInfo.top }
+        anchors { top: logo.bottom; topMargin: Theme.px(50); left: parent.left; right: parent.right; bottom: remoteInfo.top }
         model: bar.sections
         focus: true
         interactive: false
