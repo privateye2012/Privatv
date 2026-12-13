@@ -143,6 +143,7 @@ QVariantMap Settings::defaults()
         {"subColor", "#FFFFFF"},
         {"audioLang", "por,pt,eng,en"},
         {"subLang", "por,pt,pt-PT,pob,pb"},  // Portugal first, Brazil only as fallback
+        {"subLang2", "eng,en"},         // when there is none in the main language
         {"autoSubs", true},
         {"cacheSecs", 30},
         {"audioDevice", "auto"},

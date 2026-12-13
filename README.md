@@ -36,6 +36,17 @@ Para atualizar à mão:
 sudo ./deploy/update.sh
 ```
 
+### Vídeo pelo chip da box (Allwinner H6)
+
+De origem, o ffmpeg do Ubuntu não sabe usar o descodificador de vídeo do H6 (Cedrus/Hantro) e o vídeo é todo feito pelo processador, o que aquece a box e engasga em HEVC. Este script compila uma vez o mesmo ffmpeg (6.1.1) com o suporte v4l2-request que o LibreELEC usa, e só a JIMMY passa a usá-lo:
+
+```bash
+sudo ./deploy/hwdec.sh            # 30 a 60 minutos na box, só uma vez
+sudo ./deploy/hwdec.sh --remove   # voltar atrás
+```
+
+Depois, com Aceleração de vídeo em **Automática**, a JIMMY usa o chip (no leitor aparece «HW · drm» ou «HW · drm-copy»). Se a imagem ficar preta ou estranha, escolhe **Chip da box (cópia)** em Definições.
+
 Comandos úteis:
 
 ```bash
@@ -124,7 +135,17 @@ Por baixo das letras JIMMY, em pequeno, está **O meu perfil**: ao passar por l�
 
 Num filme, as fontes aparecem logo na página (sem botão «Ver»): ← → para escolher, OK para ver. Ficam agrupadas por **720p**, depois **1080p**, depois **4K** (no fim as sem informação e as de fraca qualidade); dentro de cada grupo, primeiro as com mais **seeders** e tamanho razoável (ficheiros enormes descem). As de 4K/HEVC/10-bit têm o aviso **⚠ Pesado**, porque a box pode não as conseguir mostrar bem. Nas séries, ao escolher um episódio aparece a mesma linha.
 
+Ao voltar a um filme ou episódio do **Continuar a ver**, a linha de fontes fica na que estavas a usar, marcada com **↺ Última usada**: basta OK para continuar com a mesma.
+
 Para o vídeo começar mais depressa, a box já prepara a fonte em que estás (o torrent recebe a informação e os primeiros megabytes antes de carregares em OK). Enquanto carrega, em vez de ecrã preto aparece a imagem do filme com o estado (ligações e velocidade, nos torrents).
+
+## Legendas
+
+Em Definições escolhes a **língua preferida** e uma **língua secundária**, que só entra quando não há legendas na preferida (por exemplo, inglês quando não há em português).
+
+Legenda fora de tempo? No leitor, Menu → **Sincronizar legenda**:
+- **Automático (pela voz)**: a box ouve uns minutos do áudio à volta do ponto em que estás, vê onde há vozes e encaixa as falas da legenda. Também corrige legendas feitas para outra velocidade (23,976 / 24 / 25 fps), que se vão atrasando ao longo do filme. Funciona com as legendas das extensões; as que vêm dentro do vídeo acertam-se à mão.
+- **−1 s, −0,1, +0,1, +1 s** para acertar à mão, e **0** para repor. Se a legenda aparece antes da voz, carrega em +; se aparece depois, carrega em −.
 
 ## Extensões pelo telemóvel
 

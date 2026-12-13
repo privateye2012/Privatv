@@ -259,9 +259,19 @@ void MpvObject::applySettings(const QVariantMap &s)
     auto set = [this](const char *name, const QString &v) {
         mpv_set_property_string(m_mpv.get(), name, v.toUtf8().constData());
     };
-    set("hwdec", s.value("hwdec", "auto-safe").toString());
+    QString hwdec = s.value("hwdec", "auto-safe").toString();
+    // deploy/hwdec.sh installed an ffmpeg that talks to the H6's video
+    // decoder (v4l2-request): "Automática" then means that decoder, straight
+    // to the screen if possible, else copied, else whatever mpv finds.
+    if (hwdec == QLatin1String("auto-safe") && qEnvironmentVariableIsSet("PRIVATV_V4L2REQUEST"))
+        hwdec = QStringLiteral("drm,drm-copy,auto-safe");
+    set("hwdec", hwdec);
     set("alang", s.value("audioLang").toString());
-    set("slang", s.value("subLang").toString());
+    QString slang = s.value("subLang").toString();
+    const QString second = s.value("subLang2").toString();
+    if (!second.isEmpty() && second != QLatin1String("none"))
+        slang += QLatin1Char(',') + second;
+    set("slang", slang);
     set("sid", s.value("autoSubs", true).toBool() ? "auto" : "no");
     set("sub-scale", QString::number(s.value("subScale", 1.0).toDouble()));
     set("sub-color", s.value("subColor", "#FFFFFF").toString());
@@ -304,6 +314,9 @@ void MpvObject::play(const QString &url, double startSeconds)
 {
     mpv_set_property_string(m_mpv.get(), "start",
                             startSeconds > 1 ? QByteArray::number(startSeconds, 'f', 1).constData() : "none");
+    // Subtitle timing fixes belong to one video only.
+    mpv_set_property_string(m_mpv.get(), "sub-delay", "0");
+    mpv_set_property_string(m_mpv.get(), "sub-speed", "1");
     command({"loadfile", url, "replace"});
     mpv_set_property_string(m_mpv.get(), "pause", "no");
 }

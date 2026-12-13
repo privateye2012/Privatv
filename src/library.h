@@ -1,5 +1,6 @@
 #pragma once
 #include <QObject>
+#include <QHash>
 #include <QVariantList>
 
 // The profile's own data: "continue watching" and favourites. Stored as
@@ -24,11 +25,18 @@ public:
     Q_INVOKABLE void saveProgress(const QVariantMap &item, const QString &videoId, const QString &videoTitle,
                                   double position, double duration);
     Q_INVOKABLE double progress(const QString &videoId) const;
+    // The source last played for a title (and which episode), so the
+    // sources row can land on it: {videoId, url, name, title, addonName}.
+    Q_INVOKABLE void rememberSource(const QString &id, const QVariantMap &source);
+    Q_INVOKABLE QVariantMap lastSource(const QString &id) const;
     Q_INVOKABLE void removeProgress(const QString &id);
     Q_INVOKABLE bool isFavorite(const QString &id) const;
     Q_INVOKABLE bool toggleFavorite(const QVariantMap &item);
     int revision() const { return m_revision; }
     QVariantList watchedList() const;
+private:
+    QHash<QString, QVariantMap> m_pendingSource;   // played, progress not saved yet
+public:
 
     // Everything a poster needs: {favorite, watching, progress (0..1), watched,
     // episodesWatched}. A title is "watched" when a movie was seen to the end;

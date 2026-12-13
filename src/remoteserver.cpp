@@ -499,7 +499,8 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
             if (!sock)
                 return;
             // Preferred languages first (PT-PT before PT-BR).
-            const QStringList prefs = m_settings->value("subLang").toString().split(QLatin1Char(','));
+            QStringList prefs = m_settings->value("subLang").toString().split(QLatin1Char(','));
+            prefs += m_settings->value("subLang2").toString().split(QLatin1Char(','));
             auto rank = [&prefs](const QVariant &v) {
                 const qsizetype i = prefs.indexOf(v.toMap()["lang"].toString());
                 return i < 0 ? 99 : int(i);

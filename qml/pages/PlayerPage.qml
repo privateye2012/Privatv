@@ -59,6 +59,8 @@ FocusScope {
         errorText = ""
         subtitlesLoaded = false
         started = false
+        subDelay = 0; subSpeed = 1
+        SubSync.cancel()
         mpv.setProp("http-header-fields", (hdrs || []).join(","))
         var startAt = (!isLive && !isTrailer) ? Library.progress(videoId) : 0
         mpv.play(u, startAt)
@@ -101,24 +103,70 @@ FocusScope {
         volumeOsd.show()
     }
 
+    // ------------------------------------------------------------ subtitle sync
+
+    property real subDelay: 0
+    property real subSpeed: 1
+
+    function delayLabel() {
+        var d = Math.round(subDelay * 10) / 10
+        var s = (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFixed(1).replace(".", ",") + " s"
+        if (Math.abs(subSpeed - 1) > 0.0001) s += " · " + (subSpeed > 1 ? "+" : "−") + (Math.abs(subSpeed - 1) * 100).toFixed(1).replace(".", ",") + "%"
+        return s
+    }
+    function nudgeSub(step) {
+        subDelay = Math.round((subDelay + step) * 100) / 100
+        mpv.setProp("sub-delay", subDelay)
+    }
+    function resetSub() {
+        subDelay = 0; subSpeed = 1
+        mpv.setProp("sub-delay", 0)
+        mpv.setProp("sub-speed", 1)
+    }
+    function autoSync() {
+        if (SubSync.running) { SubSync.cancel(); return }
+        var t = syncBox.current
+        if (!t) return
+        if (!t.external || !t["external-filename"]) { Theme.nav.toast(I18n.s.subSyncEmbedded); return }
+        SubSync.start(String(mpv.getProp("path") || page.url), t["external-filename"], mpv.position)
+    }
+    Connections {
+        target: SubSync
+        function onFinished(ok, delay, speed, message) {
+            if (!page.visible) return
+            if (!ok) {
+                var why = { noSub: I18n.s.subSyncNoSub, noAudio: I18n.s.subSyncNoAudio, timeout: I18n.s.subSyncNoAudio,
+                            noFfmpeg: I18n.s.subSyncNoFfmpeg }
+                Theme.nav.toast(why[message] || I18n.s.subSyncUnsure)
+                return
+            }
+            page.subDelay = delay; page.subSpeed = speed
+            mpv.setProp("sub-speed", speed)
+            mpv.setProp("sub-delay", delay)
+            Theme.nav.toast(I18n.s.subSyncDone.arg(page.delayLabel()))
+        }
+    }
+
     // Subtitles from add-ons (OpenSubtitles etc.) in the preferred languages.
     function loadAddonSubtitles() {
         if (subtitlesLoaded || isLive || isTrailer || !meta.type) return
         subtitlesLoaded = true
         Addons.loadSubtitles(meta.type, videoId, function(subs) {
-            var prefs = String(Settings.values.subLang || "").split(",").map(function(s) { return s.trim() }).filter(Boolean)
+            function langs(v) { return String(v || "").split(",").map(function(s) { return s.trim() }).filter(function(s) { return s && s !== "none" }) }
+            var main = langs(Settings.values.subLang)
+            // The secondary language is only for when the main one has none.
+            var second = langs(Settings.values.subLang2).filter(function(l) { return main.indexOf(l) < 0 })
+            var prefs = main.concat(second)
             var picked = [], count = {}
             for (var p = 0; p < prefs.length; ++p) {
+                var isSecond = p >= main.length
                 for (var i = 0; i < subs.length; ++i) {
                     var l = subs[i].lang
-                    if (l === prefs[p] && (count[l] || 0) < 3) {
+                    if (l === prefs[p] && (count[l] || 0) < (isSecond ? 2 : 3)) {
                         picked.push(subs[i]); count[l] = (count[l] || 0) + 1
                     }
                 }
             }
-            // A couple in English as a last resort.
-            for (var j = 0; j < subs.length && picked.length < 8; ++j)
-                if (subs[j].lang === "eng" && (count.eng || 0) < 2) { picked.push(subs[j]); count.eng = (count.eng || 0) + 1 }
 
             // Keep a subtitle already in the video only if its language is
             // as good as the best add-on one (e.g. PT-PT beats PT-BR).
@@ -512,7 +560,7 @@ FocusScope {
         id: menu
         visible: page.menuOpen
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-        width: Theme.px(780)
+        width: Theme.px(1000)
         color: "#f0101119"
         onVisibleChanged: if (visible) audioList.forceActiveFocus()
 
@@ -551,13 +599,67 @@ FocusScope {
             kind: "sid"
             model: menu.subTracks
             x: menu.width / 2
+            height: syncBox.y - y - Theme.px(16)
+            downTarget: syncAuto
             KeyNavigation.left: audioList
+        }
+
+        // Subtitle out of step: by hand (−/+) or automatically by listening
+        // to the voices.
+        Column {
+            id: syncBox
+            x: menu.width / 2
+            width: menu.width / 2 - Theme.px(40)
+            anchors { bottom: parent.bottom; bottomMargin: Theme.px(36) }
+            spacing: Theme.px(12)
+            readonly property var current: mpv.tracks.filter(function(t) { return t.type === "sub" && t.selected })[0]
+            readonly property bool usable: !!current
+
+            Text {
+                text: I18n.s.subSync + (syncBox.usable ? "   " + page.delayLabel() : "")
+                color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+            }
+            TvButton {
+                id: syncAuto
+                width: parent.width
+                icon: "🎙"
+                text: SubSync.running ? I18n.s.subSyncWorking : I18n.s.subSyncAuto
+                enabled: syncBox.usable
+                opacity: enabled ? 1 : 0.4
+                KeyNavigation.up: subList
+                KeyNavigation.down: syncMinus
+                onClicked: page.autoSync()
+            }
+            Row {
+                spacing: Theme.px(8)
+                TvButton { id: syncMinus; text: "−1 s"; implicitWidth: Theme.px(84); enabled: syncBox.usable; onClicked: page.nudgeSub(-1)
+                           KeyNavigation.right: syncMinusSmall; KeyNavigation.up: syncAuto }
+                TvButton { id: syncMinusSmall; text: "−0,1"; implicitWidth: Theme.px(84); enabled: syncBox.usable; onClicked: page.nudgeSub(-0.1)
+                           KeyNavigation.right: syncPlusSmall; KeyNavigation.left: syncMinus; KeyNavigation.up: syncAuto }
+                TvButton { id: syncPlusSmall; text: "+0,1"; implicitWidth: Theme.px(84); enabled: syncBox.usable; onClicked: page.nudgeSub(0.1)
+                           KeyNavigation.right: syncPlus; KeyNavigation.left: syncMinusSmall; KeyNavigation.up: syncAuto }
+                TvButton { id: syncPlus; text: "+1 s"; implicitWidth: Theme.px(84); enabled: syncBox.usable; onClicked: page.nudgeSub(1)
+                           KeyNavigation.left: syncPlusSmall; KeyNavigation.right: syncReset; KeyNavigation.up: syncAuto }
+                TvButton { id: syncReset; text: "0"; implicitWidth: Theme.px(64); enabled: syncBox.usable; onClicked: page.resetSub()
+                           KeyNavigation.left: syncPlus; KeyNavigation.up: syncAuto }
+            }
+            Text {
+                width: parent.width
+                text: !syncBox.usable ? I18n.s.subSyncPick : I18n.s.subSyncHint
+                color: Theme.dim; font.pixelSize: Theme.fontSmall
+                wrapMode: Text.WordWrap
+            }
         }
     }
 
     component TrackList: ListView {
         id: tl
         property string kind: ""
+        property Item downTarget: null
+        Keys.onDownPressed: (event) => {
+            if (currentIndex < count - 1) incrementCurrentIndex()
+            else if (downTarget && downTarget.enabled) downTarget.forceActiveFocus()
+        }
         y: Theme.px(110)
         width: menu.width / 2 - Theme.px(40)
         height: menu.height - Theme.px(150)

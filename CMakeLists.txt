@@ -34,6 +34,7 @@ qt_add_executable(privatv
     src/systemcontrol.h src/systemcontrol.cpp
     src/updater.h src/updater.cpp
     src/aiassistant.h src/aiassistant.cpp
+    src/subsync.h src/subsync.cpp
     src/netfactory.h
 )
 

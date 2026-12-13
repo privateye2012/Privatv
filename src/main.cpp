@@ -21,6 +21,7 @@
 #include "settings.h"
 #include "tmdb.h"
 #include "torrentengine.h"
+#include "subsync.h"
 #include "dlna.h"
 #include "systemcontrol.h"
 #include "updater.h"
@@ -93,6 +94,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "System", new SystemControl(&app));
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Updater", new Updater(settings, &app));
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Ai", ai);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "SubSync", new SubSync(&app));
     qmlRegisterType<MpvObject>("PrivaTV.Core", 1, 0, "MpvObject");
 
     QQmlApplicationEngine engine;

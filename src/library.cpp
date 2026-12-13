@@ -64,21 +64,27 @@ void Library::saveProgress(const QVariantMap &item, const QString &videoId, cons
     const QString id = item.value("id").toString();
     if (id.isEmpty() || duration <= 0)
         return;
+    QVariantMap source = m_pendingSource.value(id);
     for (int i = 0; i < m_continue.size(); ++i)
-        if (m_continue[i].toMap().value("id") == id)
+        if (m_continue[i].toMap().value("id") == id) {
+            if (source.isEmpty())
+                source = m_continue[i].toMap().value("source").toMap();
             m_continue.removeAt(i--);
+        }
 
     // Finished (or barely started) items do not belong in the list.
     const bool finished = position / duration > 0.92;
     if (finished)
         addWatched(item, {videoId.isEmpty() ? id : videoId}, item.value("type") != QLatin1String("series"));
     if (!finished && position > 30) {
+        m_pendingSource.remove(id);
         m_continue.prepend(QVariantMap{
             {"id", id}, {"type", item.value("type")}, {"name", item.value("name")},
             {"poster", item.value("poster")}, {"background", item.value("background")},
             {"videoId", videoId}, {"videoTitle", videoTitle},
             {"position", position}, {"duration", duration},
             {"updated", QDateTime::currentSecsSinceEpoch()},
+            {"source", source},
         });
         while (m_continue.size() > 30)
             m_continue.removeLast();
@@ -95,6 +101,24 @@ double Library::progress(const QString &videoId) const
             return m.value("position").toDouble();
     }
     return 0;
+}
+
+void Library::rememberSource(const QString &id, const QVariantMap &source)
+{
+    if (!id.isEmpty())
+        m_pendingSource.insert(id, source);
+}
+
+QVariantMap Library::lastSource(const QString &id) const
+{
+    if (m_pendingSource.contains(id))
+        return m_pendingSource.value(id);
+    for (const QVariant &v : m_continue) {
+        const QVariantMap m = v.toMap();
+        if (m.value("id") == id)
+            return m.value("source").toMap();
+    }
+    return {};
 }
 
 void Library::removeProgress(const QString &id)

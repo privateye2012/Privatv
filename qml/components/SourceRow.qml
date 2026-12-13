@@ -43,11 +43,25 @@ FocusScope {
         }
     }
 
+    // The source used last time for this title/episode (Continuar a ver):
+    // the row lands on it, so it is clear which one was playing.
+    property var last: ({})
+    property bool lastApplied: false
+    function isLast(s) {
+        if (!last.url) return false
+        // Same link and same card (some add-ons share one link between
+        // several entries), or the same card with a refreshed link.
+        return s.name === last.name && s.addonName === last.addonName && (s.url === last.url || s.title === last.title)
+    }
+
     property int generation: 0
     function load() {
         var gen = ++generation
         sources = []
         done = false
+        var l = meta && meta.id ? Library.lastSource(meta.id) : ({})
+        last = l && l.videoId === videoId ? l : ({})
+        lastApplied = false
         if (!meta || !meta.type || !videoId) return
         Addons.loadStreams(meta.type, videoId, function(group) {
             if (gen !== row.generation) return
@@ -66,7 +80,13 @@ FocusScope {
             // Keep the one under focus where it is while more arrive.
             var cur = list.length && lv.currentIndex >= 0 && row.sources[lv.currentIndex] ? row.sources[lv.currentIndex].url : ""
             row.sources = list
-            if (cur) for (var j = 0; j < list.length; ++j) if (list[j].url === cur) { lv.currentIndex = j; break }
+            var landed = false
+            if (!row.lastApplied && row.last.url)
+                for (var k = 0; k < list.length; ++k) if (row.isLast(list[k])) {
+                    lv.currentIndex = k; lv.positionViewAtIndex(k, ListView.Center)
+                    row.lastApplied = landed = true; break
+                }
+            if (!landed && cur) for (var j = 0; j < list.length; ++j) if (list[j].url === cur) { lv.currentIndex = j; break }
         }, function() { if (gen === row.generation) { row.done = true; warmTimer.restart() } })
     }
     onVideoIdChanged: Qt.callLater(load)
@@ -86,6 +106,9 @@ FocusScope {
     function play(i) {
         var s = sources[i]
         if (!s) return
+        if (meta && meta.id)
+            Library.rememberSource(meta.id, { videoId: videoId, url: s.url, name: s.name, title: s.title, addonName: s.addonName })
+        last = { videoId: videoId, url: s.url, name: s.name, title: s.title, addonName: s.addonName }
         Theme.nav.play({
             url: s.url,
             headers: s.headers,
@@ -144,7 +167,7 @@ FocusScope {
                 anchors.fill: parent
                 radius: Theme.px(16)
                 color: card.sel ? Theme.focus : (mouse.containsMouse ? Theme.panel2 : "#e6161824")
-                border.color: index === 0 && !card.sel ? Theme.accent : "transparent"
+                border.color: card.sel ? "transparent" : row.isLast(modelData) ? "#4ade80" : index === 0 ? Theme.accent : "transparent"
                 border.width: Theme.px(2)
                 Behavior on color { ColorAnimation { duration: Theme.fast } }
             }
@@ -191,6 +214,14 @@ FocusScope {
                     maximumLineCount: 3
                     elide: Text.ElideRight
                 }
+            }
+            // The one that was playing last time.
+            Text {
+                visible: row.isLast(modelData)
+                anchors { right: parent.right; rightMargin: Theme.px(16); top: parent.top; topMargin: Theme.px(14) }
+                text: "↺ " + I18n.s.sourceLast
+                color: card.sel ? "#14532d" : "#4ade80"
+                font.pixelSize: Theme.px(16); font.bold: true
             }
             // Bottom line: where it comes from, size, seeds.
             Text {

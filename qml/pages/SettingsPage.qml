@@ -249,6 +249,7 @@ FocusScope {
                 options: [
                     { value: "auto-safe", label: I18n.s.auto },
                     { value: "auto-copy-safe", label: I18n.s.hwdecCopy },
+                    { value: "drm,drm-copy", label: I18n.s.hwdecDrmDirect },
                     { value: "drm-copy", label: I18n.s.hwdecDrm },
                     { value: "no", label: I18n.s.off }
                 ]
@@ -301,6 +302,21 @@ FocusScope {
                 ]
                 value: Settings.values.subLang
                 onChosen: (v) => Settings.set("subLang", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.subLang2
+                hint: I18n.s.subLang2Hint
+                options: [
+                    { value: "none", label: I18n.s.none },
+                    { value: "eng,en", label: "English" },
+                    { value: "por,pt,pt-PT", label: "Português (Portugal)" },
+                    { value: "pob,pb", label: "Português (Brasil)" },
+                    { value: "spa,es", label: "Español" },
+                    { value: "fre,fra,fr", label: "Français" }
+                ]
+                value: Settings.values.subLang2
+                onChosen: (v) => Settings.set("subLang2", v)
             }
             OptionRow {
                 objectName: "row"; width: col.width
