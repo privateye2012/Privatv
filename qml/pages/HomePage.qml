@@ -10,14 +10,33 @@ FocusScope {
     property var rows: []
     property var hero: null
     property string heroDescription: ""   // synopsis in the chosen language
+    property string genre: ""          // Filmes/Séries: only this genre ("" = all)
+    property var genreList: []
 
-    Component.onCompleted: build()
+    Component.onCompleted: {
+        build()
+        // Start on the first posters; the genres are one step up.
+        if (rows.length > 1 && rows[0].kind === "genres") rowsView.currentIndex = 1
+    }
+
+    // Add-ons name their catalogs in English ("Popular", "Top Rated
+    // Movies", "Trending"): shown in the chosen language when known.
+    function catName(n) {
+        if (!n) return ""
+        if (I18n.s["cat_" + n]) return I18n.s["cat_" + n]
+        var k = String(n).toLowerCase().replace(/[-_]/g, " ")
+                         .replace(/\b(movies|movie|films|film|series|shows|tv shows|tv)\b/g, "")
+                         .replace(/\s+/g, " ").trim()
+        return I18n.s["cat_" + k] || n
+    }
+    function genreName(g) { return I18n.s["genre_" + g] || g }
 
     function rowTitle(d) {
         if (d.kind === "continue") return I18n.s.continueWatching
         if (d.kind === "favorites") return I18n.s.favorites
         if (d.pickFrom) return I18n.s.picksFrom.arg(d.pickFrom)
-        var name = I18n.s["cat_" + d.name] || d.name
+        var name = page.catName(d.name)
+        if (d.genre) return page.genreName(d.genre) + " · " + name
         if (page.filterType !== "") return name
         var type = d.type === "movie" ? I18n.s.movies : d.type === "series" ? I18n.s.series : d.type
         return name + " · " + type
@@ -31,10 +50,15 @@ FocusScope {
         if (filterType === "")
             for (var p = 0; p < Library.picks.length; ++p)
                 r.push({ kind: "preset", items: Library.picks[p].items, pickFrom: Library.picks[p].from })
-        var cats = Addons.boardCatalogs(filterType)
+        genreList = filterType === "" ? [] : Addons.genres(filterType)
+        if (genreList.indexOf(genre) < 0) genre = ""
+        // Filmes/Séries: the genre choice is the first row.
+        if (filterType !== "" && genreList.length > 0)
+            r.push({ kind: "genres" })
+        var cats = Addons.boardCatalogs(filterType, genre)
         for (var i = 0; i < cats.length; ++i) {
             var c = cats[i]
-            r.push({ kind: "catalog", addon: c.addon, type: c.type, id: c.id, name: c.name })
+            r.push({ kind: "catalog", addon: c.addon, type: c.type, id: c.id, name: c.name, genre: c.genre })
         }
         if (filterType === "" && Library.favorites.length > 0)
             r.push({ kind: "favorites" })
@@ -198,12 +222,24 @@ FocusScope {
         highlightMoveVelocity: -1
         topMargin: Theme.px(20)
 
-        delegate: CatalogRow {
+        delegate: Loader {
+            id: rowLoader
+            required property var modelData
+            required property int index
             width: rowsView.width
-            descriptor: modelData
-            title: page.rowTitle(modelData)
             focus: ListView.isCurrentItem
-            onItemFocused: (item) => page.setHero(item)
+            readonly property bool empty: item ? !!item.empty : true
+            sourceComponent: modelData.kind === "genres" ? genreBar : catalogRow
+            Component {
+                id: catalogRow
+                CatalogRow {
+                    width: rowsView.width
+                    descriptor: rowLoader.modelData
+                    title: page.rowTitle(rowLoader.modelData)
+                    focus: true
+                    onItemFocused: (item) => page.setHero(item)
+                }
+            }
         }
 
         // Skip rows that turned out empty.
@@ -218,6 +254,48 @@ FocusScope {
             if (i >= 0) currentIndex = i
             else event.accepted = false
         }
+    }
+
+    // A row of genres (Todos, Ação, Comédia...): picking one rebuilds the
+    // rows below with only that genre, and the choice stays here.
+    Component {
+        id: genreBar
+        FocusScope {
+            readonly property bool empty: false
+            focus: true
+            width: rowsView.width
+            height: Theme.px(84)
+            ListView {
+                id: genreView
+                anchors.fill: parent
+                orientation: ListView.Horizontal
+                focus: true
+                spacing: Theme.px(6)
+                clip: false
+                keyNavigationEnabled: true
+                highlightRangeMode: ListView.ApplyRange
+                preferredHighlightBegin: Theme.px(60)
+                preferredHighlightEnd: width - Theme.px(200)
+                highlightMoveDuration: Theme.normal
+                model: [""].concat(page.genreList)
+                currentIndex: Math.max(0, model.indexOf(page.genre))
+                delegate: TvButton {
+                    required property var modelData
+                    required property int index
+                    text: modelData === "" ? I18n.s.allGenres : page.genreName(modelData)
+                    selected: page.genre === modelData
+                    focus: ListView.isCurrentItem
+                    onClicked: page.pickGenre(modelData)
+                }
+            }
+        }
+    }
+    function pickGenre(g) {
+        if (g === genre) return
+        genre = g
+        build()
+        rowsView.currentIndex = 0
+        Qt.callLater(function() { rowsView.forceActiveFocus() })
     }
 
     Text {

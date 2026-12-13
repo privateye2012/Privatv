@@ -41,9 +41,14 @@ public:
     void browse(std::function<void(QVariantList)> done);
 
     // Catalogs that can be shown as rows (no required extra like search).
-    Q_INVOKABLE QVariantList boardCatalogs(const QString &type = QString()) const;
+    // With a genre: only the catalogs that can be filtered by it.
+    Q_INVOKABLE QVariantList boardCatalogs(const QString &type = QString(), const QString &genre = QString()) const;
+    // The genres the catalogs of one type can be filtered by (Action, Comedy...).
+    Q_INVOKABLE QStringList genres(const QString &type) const;
     Q_INVOKABLE void loadCatalog(const QString &transportUrl, const QString &type, const QString &id,
                                  int skip, const QJSValue &callback);
+    Q_INVOKABLE void loadCatalogGenre(const QString &transportUrl, const QString &type, const QString &id,
+                                      int skip, const QString &genre, const QJSValue &callback);
     Q_INVOKABLE void search(const QString &query, const QJSValue &onGroup);
     Q_INVOKABLE void loadMeta(const QString &type, const QString &id, const QJSValue &callback);
     Q_INVOKABLE void loadStreams(const QString &type, const QString &videoId,
@@ -52,7 +57,7 @@ public:
 
     // The same calls for C++ (the phone page uses them).
     void loadCatalog(const QString &transportUrl, const QString &type, const QString &id, int skip,
-                     std::function<void(QVariantList)> done);
+                     std::function<void(QVariantList)> done, const QString &genre = QString());
     void search(const QString &query, std::function<void(QVariantMap)> onGroup);
     // A light search for finding known titles: only catalogs of one type
     // ("movie"/"series", empty = all), raw results without TMDB, and

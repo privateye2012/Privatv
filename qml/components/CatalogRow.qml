@@ -32,7 +32,7 @@ FocusScope {
             if (!items.length) items = descriptor.items || []
         } else {
             loading = true
-            Addons.loadCatalog(descriptor.addon, descriptor.type, descriptor.id, 0, function(list) {
+            Addons.loadCatalogGenre(descriptor.addon, descriptor.type, descriptor.id, 0, descriptor.genre || "", function(list) {
                 row.items = list
                 row.loading = false
             })
@@ -43,7 +43,7 @@ FocusScope {
         if (descriptor.kind !== "catalog" || loading || loadingMore || exhausted || items.length < 20)
             return
         loadingMore = true
-        Addons.loadCatalog(descriptor.addon, descriptor.type, descriptor.id, items.length, function(list) {
+        Addons.loadCatalogGenre(descriptor.addon, descriptor.type, descriptor.id, items.length, descriptor.genre || "", function(list) {
             row.loadingMore = false
             if (!list.length) { row.exhausted = true; return }
             row.items = row.items.concat(list)

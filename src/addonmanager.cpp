@@ -24,8 +24,8 @@ const char *kCinemetaFallback = R"({
   "description": "The official add-on for movie and series catalogs",
   "resources": ["catalog", "meta"], "types": ["movie", "series"], "idPrefixes": ["tt"],
   "catalogs": [
-    {"type": "movie", "id": "top", "name": "Popular", "extra": [{"name": "search"}, {"name": "skip"}]},
-    {"type": "series", "id": "top", "name": "Popular", "extra": [{"name": "search"}, {"name": "skip"}]},
+    {"type": "movie", "id": "top", "name": "Popular", "extra": [{"name": "genre", "options": ["Action","Adventure","Animation","Biography","Comedy","Crime","Documentary","Drama","Family","Fantasy","History","Horror","Mystery","Romance","Sci-Fi","Sport","Thriller","War","Western"]}, {"name": "search"}, {"name": "skip"}]},
+    {"type": "series", "id": "top", "name": "Popular", "extra": [{"name": "genre", "options": ["Action","Adventure","Animation","Biography","Comedy","Crime","Documentary","Drama","Family","Fantasy","History","Horror","Mystery","Romance","Sci-Fi","Sport","Thriller","War","Western"]}, {"name": "search"}, {"name": "skip"}]},
     {"type": "movie", "id": "imdbRating", "name": "Featured", "extra": [{"name": "skip"}]},
     {"type": "series", "id": "imdbRating", "name": "Featured", "extra": [{"name": "skip"}]}
   ]
@@ -409,7 +409,25 @@ void AddonManager::refreshManifests()
 
 // ---------------------------------------------------------------- catalogs
 
-QVariantList AddonManager::boardCatalogs(const QString &type) const
+namespace {
+// The genre extra of a catalog (empty object if it has none). Years
+// (Cinemeta's "New" catalog) are not genres.
+QJsonObject genreExtra(const QJsonObject &c)
+{
+    for (const QJsonValue &e : c["extra"].toArray()) {
+        const QJsonObject x = e.toObject();
+        if (x["name"].toString() != QLatin1String("genre"))
+            continue;
+        const QJsonArray opts = x["options"].toArray();
+        if (!opts.isEmpty() && opts[0].toString().toInt() > 1800)
+            return {};
+        return x;
+    }
+    return {};
+}
+} // namespace
+
+QVariantList AddonManager::boardCatalogs(const QString &type, const QString &genre) const
 {
     QVariantList out;
     for (const Addon &a : m_addons) {
@@ -417,42 +435,74 @@ QVariantList AddonManager::boardCatalogs(const QString &type) const
             const QJsonObject c = cv.toObject();
             if (!type.isEmpty() && c["type"].toString() != type)
                 continue;
-            bool required = false;
-            for (const QJsonValue &e : c["extra"].toArray())
-                required = required || e.toObject()["isRequired"].toBool();
-            for (const QJsonValue &e : c["extraRequired"].toArray())
-                required = required || !e.toString().isEmpty();
-            if (required)
-                continue;
+            if (!genre.isEmpty()) {
+                const QJsonObject g = genreExtra(c);
+                if (g.isEmpty() || !g["options"].toArray().contains(genre))
+                    continue;
+            } else {
+                bool required = false;
+                for (const QJsonValue &e : c["extra"].toArray())
+                    required = required || e.toObject()["isRequired"].toBool();
+                for (const QJsonValue &e : c["extraRequired"].toArray())
+                    required = required || !e.toString().isEmpty();
+                if (required)
+                    continue;
+            }
             out.append(QVariantMap{
                 {"addon", a.transportUrl},
                 {"addonName", a.manifest["name"].toString()},
                 {"type", c["type"].toString()},
                 {"id", c["id"].toString()},
                 {"name", c["name"].toString()},
+                {"genre", genre},
             });
         }
     }
     return out;
 }
 
+QStringList AddonManager::genres(const QString &type) const
+{
+    QStringList out;
+    for (const Addon &a : m_addons)
+        for (const QJsonValue &cv : a.manifest["catalogs"].toArray()) {
+            const QJsonObject c = cv.toObject();
+            if (c["type"].toString() != type)
+                continue;
+            for (const QJsonValue &o : genreExtra(c)["options"].toArray())
+                if (!o.toString().isEmpty() && !out.contains(o.toString()))
+                    out << o.toString();
+        }
+    return out;
+}
+
 void AddonManager::loadCatalog(const QString &transportUrl, const QString &type, const QString &id, int skip,
                                const QJSValue &callback)
+{
+    loadCatalogGenre(transportUrl, type, id, skip, QString(), callback);
+}
+
+void AddonManager::loadCatalogGenre(const QString &transportUrl, const QString &type, const QString &id, int skip,
+                                    const QString &genre, const QJSValue &callback)
 {
     QJSValue cb = callback;
     loadCatalog(transportUrl, type, id, skip, std::function<void(QVariantList)>([this, cb](QVariantList items) {
         call(cb, {QVariant(items)});
-    }));
+    }), genre);
 }
 
 void AddonManager::loadCatalog(const QString &transportUrl, const QString &type, const QString &id, int skip,
-                               std::function<void(QVariantList)> cb)
+                               std::function<void(QVariantList)> cb, const QString &genre)
 {
     for (const Addon &a : m_addons) {
         if (a.transportUrl != transportUrl)
             continue;
-        const QString extra = skip > 0 ? QStringLiteral("skip=%1").arg(skip) : QString();
-        getJson(resourceUrl(a, "catalog", type, id, extra), [this, cb, type](QJsonObject o, QString) {
+        QStringList extras;
+        if (!genre.isEmpty())
+            extras << QStringLiteral("genre=") + QString::fromUtf8(QUrl::toPercentEncoding(genre));
+        if (skip > 0)
+            extras << QStringLiteral("skip=%1").arg(skip);
+        getJson(resourceUrl(a, "catalog", type, id, extras.join(QLatin1Char('&'))), [this, cb, type](QJsonObject o, QString) {
             QJsonArray metas = o["metas"].toArray();
             for (int i = 0; i < metas.size(); ++i) {
                 QJsonObject m = metas[i].toObject();
