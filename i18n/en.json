@@ -267,7 +267,7 @@
  "qualitySD": "Low (SD)",
  "qualityDown": "The connection can't keep up with %1: switching to %2",
  "watchNow": "Watch",
- "pickSource": "Choose source",
+ "pickSource": "Pick the source by hand",
  "seasonsOne": "1 season",
  "seasonsMany": "%1 seasons",
  "minutesLeft": "%1 min left",
@@ -350,5 +350,11 @@
  "picksFrom": "Suggested by %1",
  "picksRemove": "Remove these suggestions",
  "upNext": "Up next in %1 s",
- "upNextKeys": "OK now · Back stays for credits"
+ "upNextKeys": "OK now · Back stays for credits",
+ "hideSources": "Hide the sources",
+ "autoBestSource": "the best source, picked for you",
+ "gameReadyTitle": "The film is ready!",
+ "gameReadyKeys": "OK to watch  ·  or keep playing",
+ "gameReadyShort": "ready to watch",
+ "gameHintShort": "Arrows: move · a bone makes Jimmy big and scares the cats"
 }

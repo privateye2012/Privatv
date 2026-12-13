@@ -137,7 +137,7 @@ Por baixo das letras JIMMY, em pequeno, está **O meu perfil**: ao passar por l�
 
 ## Ver: sem escolher fontes
 
-Num filme ou série há um só **▶ Ver** (ou **Continuar · T2E5 · faltam 23 min**). O JIMMY procura as fontes de todas as extensões e começa logo a **melhor**; se essa não arrancar (torrent sem ligações, link morto, erro), passa sozinho à seguinte, e assim até uma funcionar. A fonte que usaste da última vez começa primeiro. Quem quiser escolher à mão, nos filmes as fontes continuam por baixo do Ver.
+Num filme ou série há uma só ação, **▶ Ver** (por baixo diz o que vai dar: duração, «a melhor fonte, escolhida sozinha», ou o episódio e os minutos que faltam, com um anel do que já viste) (ou **Continuar · T2E5 · faltam 23 min**). O JIMMY procura as fontes de todas as extensões e começa logo a **melhor**; se essa não arrancar (torrent sem ligações, link morto, erro), passa sozinho à seguinte, e assim até uma funcionar. A fonte que usaste da última vez começa primeiro. Quem quiser escolher à mão, nos filmes há ao lado «Escolher a fonte à mão ›», que mostra a linha de fontes.
 
 As fontes são ordenadas por **720p**, **1080p**, **4K** (no fim as sem informação), e dentro de cada uma pelas com mais **seeders** e tamanho razoável. As de 4K/HEVC/10-bit têm **⚠ Pesado**.
 
@@ -159,7 +159,7 @@ Na página de um filme ou série, no canto superior direito estão só símbolos
 
 Em Definições escolhes a **língua preferida** e uma **língua secundária**, que só entra quando não há legendas na preferida (por exemplo, inglês quando não há em português).
 
-No leitor há dois botões separados, **Áudio** e **Legendas** (a tecla Menu abre as Legendas). Em Legendas → **Tamanho**, **A−** e **A+** diminuem e aumentam a letra na hora (de 50% a 250%); fica guardado para os próximos filmes e segue a conta. Legenda fora de tempo? Em Legendas → **Sincronizar legenda**:
+No leitor há dois botões separados, **Áudio** e **Legendas** (ao fechar o menu com Voltar, ficas outra vez no botão de onde vieste) (a tecla Menu abre as Legendas). Em Legendas → **Tamanho**, **A−** e **A+** diminuem e aumentam a letra na hora (de 50% a 250%); fica guardado para os próximos filmes e segue a conta. Legenda fora de tempo? Em Legendas → **Sincronizar legenda**:
 - **Acertar automaticamente (pela voz)**: em até 15 segundos a box ouve o áudio à volta do ponto em que estás (vês o tempo a passar), e quando acerta fecha sozinha e volta ao filme. Se não tiver a certeza, diz que não conseguiu e deixa-te nos botões −1 s / +1 s. Ela ouve o áudio, vê onde há vozes e encaixa as falas da legenda. Também corrige legendas feitas para outra velocidade (23,976 / 24 / 25 fps), que se vão atrasando ao longo do filme. Funciona com as legendas das extensões; as que vêm dentro do vídeo acertam-se à mão.
 - **−1 s, −0,1, +0,1, +1 s** para acertar à mão, e **0** para repor. Se a legenda aparece antes da voz, carrega em +; se aparece depois, carrega em −.
 
@@ -194,6 +194,8 @@ Se o filme demorar a abrir, aparece um pequeno jogo de labirinto: com as setas g
 Quando o filme estiver pronto, aparece «O filme está pronto! Carrega OK para ver». O filme fica em pausa e vai carregando mais enquanto continuas a jogar. Carregas em OK quando quiseres. Se ninguém estiver a jogar, o filme entra sozinho. Nos canais de TV o jogo não aparece, porque as setas servem para mudar de canal.
 
 Em **O meu perfil** há um cartão com o **nível** a que chegaste e o teu **recorde**. Com OK joga-se ali também, e Voltar sai. Cada jogo continua no nível a que chegaste. O nível e o recorde seguem a conta.
+
+O Jimmy anda sem parar de casa em casa e vira exatamente onde carregas: se carregares na seta um instante depois de passar uma saída, ele volta a ela e vira; virar para trás é imediato. Quando come um **osso**, o Jimmy fica **maior** e os gatos ficam azuis e fogem. Os gatos têm orelhas, bigodes, olhos de gato e cauda a abanar. Durante o jogo, o nome do filme e o estado ficam numa barra fina em baixo; quando o filme está pronto, aparece por cima do jogo «O filme está pronto! OK para ver · ou continua a jogar».
 
 ## Sons nos menus
 

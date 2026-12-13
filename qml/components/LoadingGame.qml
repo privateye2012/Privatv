@@ -60,11 +60,30 @@ Item {
 
     function wall(c, r) { return r < 0 || r >= rows || c < 0 || c >= cols || maze[r].charAt(c) === "#" }
 
+    // Where Jimmy was one step ago, and when he left it: a turn pressed a
+    // moment too late still happens at the gap he just passed.
+    property int pc: startPos.c
+    property int pr: startPos.r
+    property real lastStep: 0
+
     function turn(x, y) {
         wantC = x; wantR = y
         played = true
-        if (!running && active && lives > 0) { running = true; message = "" }
+        if (!running && active && lives > 0 && message === "") { running = true; return }
+        if (!running) return
+        if (x === dc && y === dr) return
+        // Turning back: at once.
+        if (x === -dc && y === -dr) { dc = x; dr = y; stepNow(); return }
+        // Possible right here: the next step goes that way (stepJimmy).
+        if (!wall(jc + x, jr + y)) return
+        // Just went past the gap: back to it and turn there.
+        var since = Date.now() - lastStep
+        if (since < moveTimer.interval * 0.5 && (pc !== jc || pr !== jr) && !wall(pc + x, pr + y)) {
+            jc = pc; jr = pr
+            stepNow()
+        }
     }
+    function stepNow() { moveTimer.restart(); stepJimmy() }
 
     function reset() {
         score = 0; lives = 3; level = savedLevel
@@ -105,6 +124,8 @@ Item {
         if (!wall(jc + wantC, jr + wantR)) { dc = wantC; dr = wantR }
         if (wall(jc + dc, jr + dr)) { moving = false; return }
         moving = dc !== 0 || dr !== 0
+        pc = jc; pr = jr
+        lastStep = Date.now()
         jc += dc; jr += dr
         if (dc !== 0) faceLeft = dc < 0
         var i = pelletAt(jc, jr)
@@ -162,6 +183,7 @@ Item {
     ListModel { id: pellets }
 
     Timer {
+        id: moveTimer
         interval: Math.max(110, 165 - (game.level - 1) * 10)
         repeat: true
         running: game.active && game.running
@@ -291,6 +313,7 @@ Item {
                     game.checkHits()
                 }
                 Timer {
+                    id: catTimer
                     interval: cat.fleeing ? 300 : Math.max(150, 215 - (game.level - 1) * 12 - index * 8)
                     repeat: true
                     running: game.active && game.running && cat.out
@@ -299,51 +322,115 @@ Item {
 
                 x: c * game.tile; y: r * game.tile
                 width: game.tile; height: game.tile
-                Behavior on x { enabled: cat.out; NumberAnimation { duration: 180 } }
-                Behavior on y { enabled: cat.out; NumberAnimation { duration: 180 } }
-                // A cat face: head, two ears, eyes looking where it goes.
+                Behavior on x { enabled: cat.out; NumberAnimation { duration: catTimer.interval } }
+                Behavior on y { enabled: cat.out; NumberAnimation { duration: catTimer.interval } }
+                // A cat: pointed ears (pink inside), a wide head with cheeks,
+                // almond eyes with slit pupils looking where it goes, a pink
+                // nose, whiskers, and a tail that swishes behind. Scared (a
+                // bone): blue, round eyes and a wobbly mouth.
                 Item {
                     id: face
                     anchors.centerIn: parent
-                    width: game.tile * 0.82; height: width
-                    opacity: cat.out ? 1 : 0.6
-                    readonly property color fur: cat.fleeing ? "#60a5fa" : ["#fb923c", "#a3a3a3", "#f472b6"][index]
-                    Repeater {
-                        model: 2
-                        Rectangle {
-                            width: face.width * 0.36; height: width
-                            color: face.fur
-                            rotation: 45
-                            x: index ? face.width * 0.6 : face.width * 0.04
-                            y: face.height * 0.06
+                    width: game.tile * 1.05; height: width
+                    opacity: cat.out ? 1 : 0.65
+                    readonly property color fur: cat.fleeing ? "#60a5fa" : ["#f28c38", "#9ca3af", "#f9a8d4"][index]
+                    readonly property color dark: cat.fleeing ? "#1e40af" : ["#b45309", "#4b5563", "#db2777"][index]
+                    // Tail, behind the head.
+                    Canvas {
+                        id: tail
+                        width: face.width * 0.5; height: face.height * 0.6
+                        x: face.width * 0.68; y: face.height * 0.42
+                        z: -1
+                        transformOrigin: Item.BottomLeft
+                        property color fur: face.fur
+                        onFurChanged: requestPaint()
+                        onPaint: {
+                            var c = getContext("2d"); c.reset()
+                            c.strokeStyle = fur; c.lineCap = "round"; c.lineWidth = width * 0.22
+                            c.beginPath(); c.moveTo(width * 0.1, height * 0.9)
+                            c.bezierCurveTo(width * 0.9, height * 0.95, width * 0.95, height * 0.35, width * 0.6, height * 0.12)
+                            c.stroke()
+                        }
+                        SequentialAnimation on rotation {
+                            running: game.active && cat.out
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 18; duration: 380; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: -12; duration: 380; easing.type: Easing.InOutSine }
                         }
                     }
-                    Rectangle {
-                        width: face.width; height: face.height * 0.82
-                        y: face.height * 0.18
-                        radius: height / 2
-                        color: face.fur
-                        Repeater {
-                            model: 2
-                            Rectangle {
-                                width: face.width * 0.24; height: width; radius: width / 2
-                                color: "white"
-                                x: (index ? 0.56 : 0.2) * face.width
-                                y: parent.height * 0.22
-                                Rectangle {
-                                    width: parent.width * 0.55; height: width; radius: width / 2
-                                    color: cat.fleeing ? "#1e3a8a" : "#111"
-                                    x: (parent.width - width) / 2 + cat.vc * parent.width * 0.2
-                                    y: (parent.height - height) / 2 + cat.vr * parent.height * 0.2
-                                }
+                    Canvas {
+                        id: head
+                        anchors.fill: parent
+                        property color fur: face.fur
+                        property color dark: face.dark
+                        property bool scared: cat.fleeing
+                        property int lookC: cat.vc
+                        property int lookR: cat.vr
+                        onFurChanged: requestPaint()
+                        onScaredChanged: requestPaint()
+                        onLookCChanged: requestPaint()
+                        onLookRChanged: requestPaint()
+                        onWidthChanged: requestPaint()
+                        onPaint: {
+                            var c = getContext("2d"); c.reset()
+                            var w = width, h = height
+                            function tri(x1, y1, x2, y2, x3, y3, col) { c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.lineTo(x3, y3); c.closePath(); c.fill() }
+                            // ears
+                            tri(w * 0.12, h * 0.42, w * 0.2, h * 0.04, w * 0.46, h * 0.3, fur)
+                            tri(w * 0.88, h * 0.42, w * 0.8, h * 0.04, w * 0.54, h * 0.3, fur)
+                            tri(w * 0.19, h * 0.36, w * 0.23, h * 0.14, w * 0.39, h * 0.3, "#fbcfe8")
+                            tri(w * 0.81, h * 0.36, w * 0.77, h * 0.14, w * 0.61, h * 0.3, "#fbcfe8")
+                            // head: wide, with cheeks
+                            c.fillStyle = fur
+                            c.beginPath(); c.ellipse(w * 0.08, h * 0.22, w * 0.84, h * 0.66); c.fill()
+                            c.beginPath(); c.ellipse(w * 0.04, h * 0.44, w * 0.92, h * 0.42); c.fill()
+                            // stripes on the forehead
+                            c.strokeStyle = dark; c.lineWidth = w * 0.035; c.lineCap = "round"
+                            for (var i = -1; i <= 1; ++i) { c.beginPath(); c.moveTo(w * (0.5 + i * 0.08), h * 0.25); c.lineTo(w * (0.5 + i * 0.06), h * 0.35); c.stroke() }
+                            // muzzle
+                            c.fillStyle = "#fff7ed"
+                            c.beginPath(); c.ellipse(w * 0.33, h * 0.6, w * 0.34, h * 0.24); c.fill()
+                            // eyes
+                            var ex = [w * 0.31, w * 0.69], ey = h * 0.48
+                            for (var k = 0; k < 2; ++k) {
+                                c.fillStyle = scared ? "white" : "#d9f99d"
+                                c.beginPath()
+                                if (scared) c.ellipse(ex[k] - w * 0.1, ey - h * 0.1, w * 0.2, h * 0.2)
+                                else c.ellipse(ex[k] - w * 0.11, ey - h * 0.075, w * 0.22, h * 0.15)
+                                c.fill()
+                                c.fillStyle = "#111"
+                                var px = ex[k] + lookC * w * 0.04, py = ey + lookR * h * 0.03
+                                c.beginPath()
+                                if (scared) c.ellipse(px - w * 0.04, py - h * 0.04, w * 0.08, h * 0.08)
+                                else c.ellipse(px - w * 0.022, py - h * 0.065, w * 0.044, h * 0.13)
+                                c.fill()
+                            }
+                            // nose and mouth
+                            tri(w * 0.45, h * 0.64, w * 0.55, h * 0.64, w * 0.5, h * 0.7, "#f472b6")
+                            c.strokeStyle = "#3f3f46"; c.lineWidth = w * 0.025
+                            c.beginPath()
+                            if (scared) {
+                                c.moveTo(w * 0.38, h * 0.78); c.lineTo(w * 0.44, h * 0.75); c.lineTo(w * 0.5, h * 0.78); c.lineTo(w * 0.56, h * 0.75); c.lineTo(w * 0.62, h * 0.78)
+                            } else {
+                                c.moveTo(w * 0.5, h * 0.7); c.quadraticCurveTo(w * 0.47, h * 0.77, w * 0.42, h * 0.74)
+                                c.moveTo(w * 0.5, h * 0.7); c.quadraticCurveTo(w * 0.53, h * 0.77, w * 0.58, h * 0.74)
+                            }
+                            c.stroke()
+                            // whiskers
+                            c.strokeStyle = "#f8fafc"; c.lineWidth = w * 0.018
+                            var wy = [0.66, 0.72]
+                            for (var j = 0; j < 2; ++j) {
+                                c.beginPath(); c.moveTo(w * 0.34, h * wy[j]); c.lineTo(w * 0.0, h * (wy[j] - 0.04 + j * 0.08)); c.stroke()
+                                c.beginPath(); c.moveTo(w * 0.66, h * wy[j]); c.lineTo(w * 1.0, h * (wy[j] - 0.04 + j * 0.08)); c.stroke()
                             }
                         }
-                        Rectangle {   // nose
-                            width: face.width * 0.12; height: width * 0.7; radius: height / 2
-                            color: "#7f1d1d"
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: parent.height * 0.6
-                        }
+                    }
+                    // A little hop as it walks.
+                    SequentialAnimation on anchors.verticalCenterOffset {
+                        running: game.active && game.running && cat.out
+                        loops: Animation.Infinite
+                        NumberAnimation { to: -game.tile * 0.06; duration: 160 }
+                        NumberAnimation { to: 0; duration: 160 }
                     }
                 }
                 Text {
@@ -360,11 +447,15 @@ Item {
             id: jimmy
             x: game.jc * game.tile; y: game.jr * game.tile
             width: game.tile; height: game.tile
-            Behavior on x { enabled: game.running; NumberAnimation { duration: 150 } }
-            Behavior on y { enabled: game.running; NumberAnimation { duration: 150 } }
+            // Moves exactly one tile per step, without stopping in between.
+            Behavior on x { enabled: game.running; NumberAnimation { duration: moveTimer.interval } }
+            Behavior on y { enabled: game.running; NumberAnimation { duration: moveTimer.interval } }
+            z: 2
             JimmyDog {
                 anchors.centerIn: parent
-                size: game.tile * 1.2
+                // A bone makes him big (while the cats are scared).
+                size: game.tile * (game.scared ? 1.75 : 1.2)
+                Behavior on size { NumberAnimation { duration: 350; easing.type: Easing.OutBack; easing.overshoot: 2.2 } }
                 running: game.active && game.running && game.moving
                 faceLeft: game.faceLeft
                 tilt: game.dr

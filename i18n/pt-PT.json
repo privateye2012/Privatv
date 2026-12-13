@@ -267,7 +267,7 @@
  "qualitySD": "Baixa (SD)",
  "qualityDown": "A ligação não aguenta %1: a passar para %2",
  "watchNow": "Ver",
- "pickSource": "Escolher fonte",
+ "pickSource": "Escolher a fonte à mão",
  "seasonsOne": "1 temporada",
  "seasonsMany": "%1 temporadas",
  "minutesLeft": "faltam %1 min",
@@ -350,5 +350,11 @@
  "picksFrom": "Sugestões de %1",
  "picksRemove": "Tirar estas sugestões",
  "upNext": "A seguir em %1 s",
- "upNextKeys": "OK ver já · Voltar fica nos créditos"
+ "upNextKeys": "OK ver já · Voltar fica nos créditos",
+ "hideSources": "Esconder as fontes",
+ "autoBestSource": "a melhor fonte, escolhida sozinha",
+ "gameReadyTitle": "O filme está pronto!",
+ "gameReadyKeys": "OK para ver  ·  ou continua a jogar",
+ "gameReadyShort": "pronto a ver",
+ "gameHintShort": "Setas: mexer · o osso faz o Jimmy crescer e assusta os gatos"
 }

@@ -148,15 +148,27 @@ FocusScope {
         }
     }
     // What the main button says: "Continuar · T2E5 · Title · faltam 23 min".
-    function mainLabel() {
+    // The main action: "Ver" / "Continuar" and, under it, what will play.
+    function mainTitle() { return resumeEntry ? I18n.s.resume : I18n.s.watchNow }
+    function mainDetail() {
         var r = resumeEntry
-        if (!r) {
-            var n = isSeries ? (Library.revision, nextUp()) : null
-            return n ? I18n.s.watchNow + "  ·  T" + (n.season || 1) + "E" + (n.episode || n.number || 1) : I18n.s.watchNow
+        var q = Settings.values.quality && Settings.values.quality !== "auto" ? Settings.values.quality : ""
+        if (r) {
+            var left = I18n.s.minutesLeft.replace("%1", Math.max(1, Math.round((r.duration - r.position) / 60)))
+            return (isSeries ? String(r.videoTitle || "") + "  ·  " : "") + left
         }
-        var left = Math.max(1, Math.round((r.duration - r.position) / 60))
-        var what = isSeries ? "  ·  " + String(r.videoTitle || "") : ""
-        return I18n.s.resume + what + "  ·  " + I18n.s.minutesLeft.replace("%1", left)
+        if (isSeries) {
+            var n = (Library.revision, nextUp())
+            if (!n) return ""
+            var name = epTitle(n, epInfo(n)).replace(/^\d+\. /, "")
+            if (/^(episode|episódio|episodio|épisode)\s*\d+$/i.test(name)) name = ""
+            return "T" + (n.season || 1) + "E" + (n.episode || n.number || 1) + (name ? "  ·  " + name : "")
+        }
+        return [meta.runtime || "", q, I18n.s.autoBestSource].filter(function(x) { return x }).join("  ·  ")
+    }
+    function mainProgress() {
+        var r = resumeEntry
+        return r && r.duration > 0 ? r.position / r.duration : 0
     }
 
     function playTrailer() {
@@ -265,21 +277,36 @@ FocusScope {
             elide: Text.ElideRight
         }
 
-        // Series: one clear button to start (or carry on). Movies show
-        // their sources right below instead.
-        TvButton {
-            id: playBtn
-            primary: true
-            icon: "▶"
-            text: page.mainLabel()
-            focus: true
-            onClicked: page.playMain()
-            Keys.onUpPressed: corner.enter()
-            Keys.onRightPressed: corner.enter()
-            Keys.onDownPressed: {
-                if (!page.isSeries) sourceRow.forceActiveFocus()
-                else if (page.seasons.length > 1) seasonTabs.forceActiveFocus()
-                else if (episodeList.count) episodeList.forceActiveFocus()
+        // One clear action to start (or carry on): the best source starts
+        // by itself. Films can still pick one by hand, just under it.
+        Item { width: 1; height: Theme.px(8) }
+        Row {
+            spacing: Theme.px(40)
+            PlayAction {
+                id: playBtn
+                title: page.mainTitle()
+                detail: page.mainDetail()
+                progress: page.mainProgress()
+                focus: true
+                onClicked: page.playMain()
+                Keys.onUpPressed: corner.enter()
+                Keys.onRightPressed: page.isSeries ? corner.enter() : pickBtn.forceActiveFocus()
+                Keys.onDownPressed: {
+                    if (!page.isSeries) pickBtn.forceActiveFocus()
+                    else if (page.seasons.length > 1) seasonTabs.forceActiveFocus()
+                    else if (episodeList.count) episodeList.forceActiveFocus()
+                }
+            }
+            TvButton {
+                id: pickBtn
+                visible: !page.isSeries
+                anchors.verticalCenter: playBtn.verticalCenter
+                text: page.showSources ? I18n.s.hideSources : I18n.s.pickSource + "  ›"
+                onClicked: { page.showSources = !page.showSources; if (page.showSources) sourceRow.forceActiveFocus() }
+                Keys.onLeftPressed: playBtn.forceActiveFocus()
+                Keys.onUpPressed: corner.enter()
+                Keys.onRightPressed: corner.enter()
+                Keys.onDownPressed: if (page.showSources) sourceRow.forceActiveFocus()
             }
         }
     }
@@ -428,15 +455,18 @@ FocusScope {
     // ------------------------------------------------------------ sources (movies)
 
     Text {
-        visible: !page.isSeries && !!page.resumeEntry
+        visible: !page.isSeries && !!page.resumeEntry && page.showSources
         anchors { left: sourceRow.left; bottom: sourceRow.top; bottomMargin: Theme.px(10) }
         text: page.resumeEntry ? "▶ " + I18n.s.resumeAt + " " + page.clock(page.resumeEntry.position) : ""
         color: Theme.accent2
         font.pixelSize: Theme.fontSmall
     }
+    property bool showSources: false
     SourceRow {
         id: sourceRow
-        visible: !page.isSeries
+        visible: !page.isSeries && page.showSources
+        opacity: visible ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
         enabled: visible
         anchors { left: parent.left; leftMargin: Theme.px(70); right: parent.right }
         // Right under the synopsis (with room for the "continue at" line),
@@ -445,7 +475,7 @@ FocusScope {
         meta: page.meta
         videoId: page.isSeries ? "" : page.preview.id
         videoTitle: page.meta.name || page.preview.name || ""
-        Keys.onUpPressed: playBtn.forceActiveFocus()
+        Keys.onUpPressed: pickBtn.forceActiveFocus()
     }
     function clock(sec) {
         sec = Math.floor(sec || 0)

@@ -65,6 +65,7 @@ qt_add_qml_module(privatv
         qml/components/ShareDialog.qml
         qml/components/LoadingGame.qml
         qml/components/JimmyDog.qml
+        qml/components/PlayAction.qml
         qml/components/Sources.js
         qml/components/OfferDialog.qml
         qml/pages/HomePage.qml

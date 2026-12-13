@@ -267,7 +267,7 @@
  "qualitySD": "Basse (SD)",
  "qualityDown": "La connexion ne suit pas en %1 : passage en %2",
  "watchNow": "Regarder",
- "pickSource": "Choisir la source",
+ "pickSource": "Choisir la source à la main",
  "seasonsOne": "1 saison",
  "seasonsMany": "%1 saisons",
  "minutesLeft": "encore %1 min",
@@ -350,5 +350,11 @@
  "picksFrom": "Suggestions de %1",
  "picksRemove": "Retirer ces suggestions",
  "upNext": "À suivre dans %1 s",
- "upNextKeys": "OK maintenant · Retour reste au générique"
+ "upNextKeys": "OK maintenant · Retour reste au générique",
+ "hideSources": "Masquer les sources",
+ "autoBestSource": "la meilleure source, choisie pour toi",
+ "gameReadyTitle": "Le film est prêt !",
+ "gameReadyKeys": "OK pour regarder  ·  ou continue à jouer",
+ "gameReadyShort": "prêt à regarder",
+ "gameHintShort": "Flèches : bouger · l'os fait grandir Jimmy et effraie les chats"
 }

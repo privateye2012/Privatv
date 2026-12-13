@@ -243,6 +243,12 @@ FocusScope {
         Theme.nav.goBack()
     }
 
+    // Keys back to the video itself (seek, pause, ↓ to the buttons). The
+    // page is a focus scope: focusing it would bring back the last button
+    // or menu list that had focus, even hidden; this sink holds it instead.
+    Item { id: keySink; focus: true }
+    function toVideo() { keySink.forceActiveFocus() }
+
     function showControls() {
         controlsVisible = true
         hideTimer.restart()
@@ -297,7 +303,11 @@ FocusScope {
         subsChanged()
     }
     property string menuMode: "subs"     // which panel: "audio" or "subs"
+    // The button the menu was opened from: the focus goes back there, so
+    // ←/→/↓ keep working (and OK opens the menu again).
+    property Item menuFrom: null
     function openMenu(mode) {
+        menuFrom = mode === "audio" ? audioBtn : mode === "quality" ? qualityBtn : subsBtn
         menuMode = mode
         menuOpen = true
         showControls();
@@ -305,7 +315,9 @@ FocusScope {
     }
     function closeMenu() {
         menuOpen = false
-        page.forceActiveFocus()
+        showControls()
+        var b = menuFrom && menuFrom.visible ? menuFrom : playPauseBtn
+        b.forceActiveFocus()
     }
 
     property string syncMsg: ""
@@ -479,7 +491,11 @@ FocusScope {
     Timer {
         id: hideTimer
         interval: 4000
-        onTriggered: if (!mpv.paused && !page.menuOpen && page.errorText === "") page.controlsVisible = false
+        onTriggered: if (!mpv.paused && !page.menuOpen && page.errorText === "") {
+            page.controlsVisible = false
+            // Hidden buttons keep no focus: the arrows go back to seeking.
+            if (buttonsRow.activeFocus) page.toVideo()
+        }
     }
 
     // ------------------------------------------------------------ mouse
@@ -489,7 +505,7 @@ FocusScope {
         hoverEnabled: true
         cursorShape: page.controlsVisible ? Qt.ArrowCursor : Qt.BlankCursor
         onPositionChanged: page.showControls()
-        onClicked: { page.forceActiveFocus(); mpv.togglePause(); page.showControls() }
+        onClicked: { page.toVideo(); mpv.togglePause(); page.showControls() }
         onDoubleClicked: Theme.nav.visibility = Theme.nav.visibility === 5 ? 2 : 5
         onWheel: (wheel) => page.changeVolume(wheel.angleDelta.y > 0 ? 5 : -5)
     }
@@ -706,7 +722,7 @@ FocusScope {
                 onClicked: page.openMenu("quality")
                 KeyNavigation.left: subsBtn
             }
-            Keys.onUpPressed: page.forceActiveFocus()
+            Keys.onUpPressed: page.toVideo()
         }
 
         Text {
@@ -958,16 +974,10 @@ FocusScope {
             Item {
                 width: loadingGame.width; height: Theme.px(52)
                 Text {
-                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                    text: page.ready ? I18n.s.gameReady
-                          : loadingGame.played ? I18n.s.gameTitle : I18n.s.gameStart
-                    color: page.ready ? "#4ade80" : "white"; font.pixelSize: Theme.fontNormal; font.bold: true
-                    SequentialAnimation on opacity {
-                        running: page.ready && page.gameOn
-                        loops: Animation.Infinite
-                        NumberAnimation { to: 0.45; duration: 600 }
-                        NumberAnimation { to: 1; duration: 600 }
-                    }
+                    anchors { left: parent.left; right: livesRow.left; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
+                    text: loadingGame.played ? I18n.s.gameTitle : I18n.s.gameStart
+                    color: "white"; font.pixelSize: Theme.fontNormal; font.bold: true
+                    elide: Text.ElideRight
                 }
                 Row {
                     id: livesRow
@@ -989,16 +999,93 @@ FocusScope {
             LoadingGame {
                 id: loadingGame
                 active: page.gameOn
-                width: Math.min(page.width - Theme.px(120), (page.height - Theme.px(330)) * cols / rows)
+                // Header above, the film's line below: the board takes the rest.
+                width: Math.min(page.width - Theme.px(120), (page.height - Theme.px(36 + 52 + 14 + 120)) * cols / rows)
                 height: width * rows / cols
+
+                // The film is ready: said over the board, big and clear.
+                Rectangle {
+                    anchors.centerIn: parent
+                    visible: opacity > 0
+                    opacity: page.ready && page.gameOn ? 1 : 0
+                    scale: opacity > 0.5 ? 1 : 0.85
+                    Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+                    Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutBack } }
+                    width: readyCol.implicitWidth + Theme.px(80)
+                    height: readyCol.implicitHeight + Theme.px(48)
+                    radius: Theme.px(24)
+                    color: "#f20c0d13"
+                    border.color: "#4ade80"; border.width: Theme.px(3)
+                    Column {
+                        id: readyCol
+                        anchors.centerIn: parent
+                        spacing: Theme.px(8)
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: I18n.s.gameReadyTitle
+                            color: "#4ade80"; font.pixelSize: Theme.fontLarge; font.bold: true
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: I18n.s.gameReadyKeys
+                            color: "white"; font.pixelSize: Theme.fontNormal
+                            SequentialAnimation on opacity {
+                                running: page.ready && page.gameOn
+                                loops: Animation.Infinite
+                                NumberAnimation { to: 0.5; duration: 700 }
+                                NumberAnimation { to: 1; duration: 700 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // While the game is on: the film's line in one slim bar at the bottom.
+        Item {
+            visible: opacity > 0
+            opacity: page.gameOn ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Theme.px(60); rightMargin: Theme.px(60); bottomMargin: Theme.px(26) }
+            height: Theme.px(70)
+            Row {
+                id: barLeft
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                spacing: Theme.px(16)
+                Rectangle {
+                    id: barSpinner
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !page.ready && page.errorText === ""
+                    width: Theme.px(30); height: width; radius: width / 2
+                    color: "transparent"
+                    border.width: Theme.px(4); border.color: "#40ffffff"
+                    Rectangle { width: Theme.px(8); height: width; radius: width / 2; color: Theme.accent; x: parent.width / 2 - width / 2; y: -Theme.px(2) }
+                    RotationAnimation on rotation { running: barSpinner.visible && page.gameOn; from: 0; to: 360; duration: 1000; loops: Animation.Infinite }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: page.title + (page.subtitle ? "  ·  " + page.subtitle : "")
+                    color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+                    width: Math.min(implicitWidth, Theme.px(520)); elide: Text.ElideRight
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: page.ready ? I18n.s.gameReadyShort : page.loadingText()
+                    color: page.ready ? "#4ade80" : Theme.dim
+                    font.pixelSize: Theme.fontSmall
+                    width: Math.min(implicitWidth, Theme.px(460)); elide: Text.ElideRight
+                }
             }
             Text {
-                text: I18n.s.gameHint
-                color: Theme.dim; font.pixelSize: Theme.fontSmall
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter; left: barLeft.right; leftMargin: Theme.px(30) }
+                horizontalAlignment: Text.AlignRight
+                text: I18n.s.gameHintShort
+                color: Theme.dim; font.pixelSize: Theme.px(17)
+                elide: Text.ElideRight
             }
         }
         Column {
-            anchors { left: parent.left; leftMargin: Theme.px(90); bottom: parent.bottom; bottomMargin: Theme.px(page.gameOn ? 40 : 110) }
+            visible: !page.gameOn
+            anchors { left: parent.left; leftMargin: Theme.px(90); bottom: parent.bottom; bottomMargin: Theme.px(110) }
             spacing: Theme.px(14)
             Text {
                 text: page.title
@@ -1305,8 +1392,7 @@ FocusScope {
         const k = event.key
         if (page.menuOpen) {
             if (k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Backspace || k === Qt.Key_Menu || k === Qt.Key_M) {
-                page.menuOpen = false
-                page.forceActiveFocus()
+                page.closeMenu()
             }
             event.accepted = true
             return
@@ -1327,7 +1413,7 @@ FocusScope {
         }
         switch (k) {
         case Qt.Key_Escape: case Qt.Key_Back: case Qt.Key_Backspace:
-            if (buttonsRow.activeFocus) { page.forceActiveFocus(); page.controlsVisible = false }
+            if (buttonsRow.activeFocus) { page.toVideo(); page.controlsVisible = false }
             else page.exit()
             break
         case Qt.Key_Space: case Qt.Key_MediaTogglePlayPause: case Qt.Key_MediaPlay: case Qt.Key_MediaPause: case Qt.Key_P:

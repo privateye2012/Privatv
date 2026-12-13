@@ -267,7 +267,7 @@
  "qualitySD": "Baja (SD)",
  "qualityDown": "La conexión no aguanta %1: pasando a %2",
  "watchNow": "Ver",
- "pickSource": "Elegir fuente",
+ "pickSource": "Elegir la fuente a mano",
  "seasonsOne": "1 temporada",
  "seasonsMany": "%1 temporadas",
  "minutesLeft": "quedan %1 min",
@@ -350,5 +350,11 @@
  "picksFrom": "Sugerencias de %1",
  "picksRemove": "Quitar estas sugerencias",
  "upNext": "A continuación en %1 s",
- "upNextKeys": "OK ya · Atrás se queda en créditos"
+ "upNextKeys": "OK ya · Atrás se queda en créditos",
+ "hideSources": "Ocultar las fuentes",
+ "autoBestSource": "la mejor fuente, elegida sola",
+ "gameReadyTitle": "¡La película está lista!",
+ "gameReadyKeys": "OK para ver  ·  o sigue jugando",
+ "gameReadyShort": "lista para ver",
+ "gameHintShort": "Flechas: mover · el hueso hace crecer a Jimmy y asusta a los gatos"
 }
