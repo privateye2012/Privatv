@@ -142,5 +142,22 @@
  "unavailable": "Indisponível",
  "trailerDub": "dobrado",
  "trailerSub": "legendado",
- "trailerAutoSubs": "legendas automáticas"
+ "trailerAutoSubs": "legendas automáticas",
+ "updateTitle": "Há uma versão nova do JIMMY",
+ "updateText": "Instala-se sozinha em poucos minutos e a app reinicia no fim. Podes continuar a ver enquanto isso.",
+ "updateNow": "Atualizar agora",
+ "updateLater": "Mais tarde",
+ "updating": "A atualizar o JIMMY…",
+ "updatingText": "Não desligues a box. A app reinicia sozinha quando acabar; entretanto podes continuar a ver.",
+ "updateHide": "Continuar a ver",
+ "updateFailed": "A atualização falhou",
+ "updateFailedText": "O JIMMY continua na versão de antes. Tenta outra vez mais tarde.",
+ "updateCheck": "Procurar atualizações",
+ "updateChecking": "A procurar atualizações…",
+ "updateLatest": "Tens a versão mais recente.",
+ "updateAvailable": "Há uma versão nova.",
+ "updateNoNet": "Sem ligação ao GitHub. Tenta mais tarde.",
+ "updateNoGit": "Esta instalação não veio do GitHub: atualiza à mão.",
+ "updateManual": "Há uma versão nova. Para a instalar: sudo ./deploy/update.sh na pasta do projeto.",
+ "updateDone": "JIMMY atualizado ✓"
 }

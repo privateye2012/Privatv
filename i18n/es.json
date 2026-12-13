@@ -142,5 +142,22 @@
  "unavailable": "No disponible",
  "trailerDub": "doblado",
  "trailerSub": "subtitulado",
- "trailerAutoSubs": "subtítulos automáticos"
+ "trailerAutoSubs": "subtítulos automáticos",
+ "updateTitle": "Hay una nueva versión de JIMMY",
+ "updateText": "Se instala sola en unos minutos y la app se reinicia al final. Puedes seguir viendo mientras tanto.",
+ "updateNow": "Actualizar ahora",
+ "updateLater": "Más tarde",
+ "updating": "Actualizando JIMMY…",
+ "updatingText": "No apagues la box. La app se reinicia sola al terminar; mientras tanto puedes seguir viendo.",
+ "updateHide": "Seguir viendo",
+ "updateFailed": "La actualización falló",
+ "updateFailedText": "JIMMY sigue en la versión anterior. Inténtalo más tarde.",
+ "updateCheck": "Buscar actualizaciones",
+ "updateChecking": "Buscando actualizaciones…",
+ "updateLatest": "Tienes la última versión.",
+ "updateAvailable": "Hay una nueva versión.",
+ "updateNoNet": "Sin conexión con GitHub. Inténtalo más tarde.",
+ "updateNoGit": "Esta instalación no viene de GitHub: actualiza a mano.",
+ "updateManual": "Hay una nueva versión. Para instalarla: sudo ./deploy/update.sh en la carpeta del proyecto.",
+ "updateDone": "JIMMY actualizado ✓"
 }

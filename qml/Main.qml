@@ -127,6 +127,25 @@ ApplicationWindow {
 
     Toast { id: toastBox }
 
+    // ------------------------------------------------------------ updates
+
+    UpdateDialog { id: updateDialog }
+    property bool updatePending: false
+    function showUpdate() {
+        if (win.playing) updatePending = true   // never on top of a film
+        else updateDialog.open()
+    }
+    onPlayingChanged: if (!playing && updatePending) { updatePending = false; updateDialog.open() }
+    Connections {
+        target: Updater
+        function onOffer() { if (Updater.canUpdate) win.showUpdate() }
+        function onFinished() { win.toast(I18n.s.updateDone) }
+        function onChanged() {
+            // A failure while the popup was hidden: say so.
+            if (Updater.state === "failed" && !updateDialog.visible) win.showUpdate()
+        }
+    }
+
     Connections {
         target: System
         function onMessage(key, detail, ok) {

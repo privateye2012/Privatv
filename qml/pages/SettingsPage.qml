@@ -341,7 +341,26 @@ FocusScope {
             Info { text: I18n.s.accountLocal + "\n" + I18n.s.accountHint }
 
             Header { text: I18n.s.about }
-            Info { text: "JIMMY · " + I18n.s.version + " " + Qt.application.version }
+            Info { text: "JIMMY · " + I18n.s.version + " " + Qt.application.version + (Updater.version ? " (" + Updater.version + ")" : "") }
+            ActionRow {
+                text: Updater.state === "checking" ? I18n.s.updateChecking
+                    : Updater.state === "available" ? "⬇  " + I18n.s.updateNow
+                    : Updater.state === "updating" ? I18n.s.updating + (Updater.progress >= 0 ? " " + Updater.progress + "%" : "")
+                    : I18n.s.updateCheck
+                onClicked: {
+                    if (Updater.state === "available" || Updater.state === "updating" || Updater.state === "failed")
+                        Theme.nav.showUpdate()
+                    else
+                        Updater.check(true)
+                }
+            }
+            Info {
+                visible: text !== ""
+                text: Updater.state === "latest" ? I18n.s.updateLatest
+                    : Updater.state === "available" ? (Updater.canUpdate ? I18n.s.updateAvailable : I18n.s.updateManual)
+                    : Updater.state === "error" ? (Updater.detail === "network" ? I18n.s.updateNoNet : I18n.s.updateNoGit)
+                    : ""
+            }
             ActionRow { text: I18n.s.resetDefaults; onClicked: Settings.resetToDefaults() }
             ActionRow { text: I18n.s.quit; onClicked: Qt.quit() }
         }

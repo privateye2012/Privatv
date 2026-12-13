@@ -32,6 +32,7 @@ qt_add_executable(privatv
     src/lan.h
     src/dlna.h src/dlna.cpp
     src/systemcontrol.h src/systemcontrol.cpp
+    src/updater.h src/updater.cpp
     src/netfactory.h
 )
 
@@ -50,6 +51,7 @@ qt_add_qml_module(privatv
         qml/components/OptionRow.qml
         qml/components/TextRow.qml
         qml/components/Toast.qml
+        qml/components/UpdateDialog.qml
         qml/pages/HomePage.qml
         qml/pages/DetailPage.qml
         qml/pages/StreamsPage.qml

@@ -28,7 +28,9 @@ sudo ./deploy/install.sh
 
 O script instala as dependências, compila, deteta a saída HDMI e põe a PrivaTV a arrancar sozinha com a box. Não precisa de ambiente gráfico.
 
-Para atualizar mais tarde:
+Atualizações: a app vê sozinha no GitHub se há uma versão nova (30 s depois de arrancar e depois de 6 em 6 horas) e mostra um aviso com **Atualizar agora**. Instala-se em poucos minutos e a app reinicia no fim. Também se pode procurar em Definições → Sobre → Procurar atualizações. Se a versão nova não compilar, a box fica na versão de antes.
+
+Para atualizar à mão:
 
 ```bash
 sudo ./deploy/update.sh

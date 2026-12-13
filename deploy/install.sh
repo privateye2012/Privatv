@@ -105,6 +105,8 @@ Environment=QT_QPA_EGLFS_ALWAYS_SET_MODE=1
 Environment=QT_QUICK_CONTROLS_STYLE=Basic
 Environment=XDG_RUNTIME_DIR=/run/privatv
 Environment=HOME=/root
+# Where the app was installed from (for "Atualizar" inside the app).
+Environment=PRIVATV_SRC=__SRC__
 EnvironmentFile=-/etc/privatv/env
 RuntimeDirectory=privatv
 # Hide the text console cursor and stop it blanking or echoing keys under the app.
@@ -121,10 +123,13 @@ StandardError=journal
 WantedBy=multi-user.target
 EOF
 
+sed -i "s#__SRC__#$SRC#" /etc/systemd/system/privatv.service
+
 systemctl daemon-reload
 systemctl disable --now getty@tty1.service 2>/dev/null || true
 systemctl enable privatv.service
-systemctl restart privatv.service
+# The in-app update restarts it itself once everything is in place.
+[ -z "${PRIVATV_NO_RESTART:-}" ] && systemctl restart privatv.service
 
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo

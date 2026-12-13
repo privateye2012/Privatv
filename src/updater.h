@@ -1,0 +1,62 @@
+#pragma once
+#include <QObject>
+#include <QStringList>
+#include <QTimer>
+#include <functional>
+
+class Settings;
+
+// Looks on GitHub (the git remote the box was installed from) for a newer
+// version and installs it from inside the app: deploy/update.sh runs as its
+// own systemd unit, so it survives the app being restarted at the end.
+//
+// state: ""          not checked yet
+//        checking    asking GitHub
+//        latest      up to date
+//        available   a new version can be installed
+//        updating    downloading / building (step, progress)
+//        failed      the update did not work (detail: the end of the log)
+//        error       could not ask GitHub (no internet, not a git folder)
+class Updater : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QString state READ state NOTIFY changed)
+    Q_PROPERTY(QString step READ step NOTIFY changed)
+    Q_PROPERTY(int progress READ progress NOTIFY changed)     // 0-100, -1 unknown
+    Q_PROPERTY(QString detail READ detail NOTIFY changed)
+    Q_PROPERTY(bool canUpdate READ canUpdate CONSTANT)          // installed as a service, as root
+    Q_PROPERTY(QString version READ version NOTIFY changed)    // short id of what runs now
+public:
+    explicit Updater(Settings *settings, QObject *parent = nullptr);
+
+    QString state() const { return m_state; }
+    QString step() const { return m_step; }
+    int progress() const { return m_progress; }
+    QString detail() const { return m_detail; }
+    bool canUpdate() const;
+    QString version() const { return m_local.left(7); }
+
+    // manual = asked in the settings: no popup, the answer shows there.
+    Q_INVOKABLE void check(bool manual = false);
+    Q_INVOKABLE void update();
+    // "Mais tarde": do not offer this version again on its own.
+    Q_INVOKABLE void later();
+
+signals:
+    void changed();
+    void offer();          // show the "new version" popup
+    void finished();       // the app was just updated (shown after the restart)
+
+private:
+    void run(const QStringList &args, std::function<void(int, QString)> done);
+    void setState(const QString &s);
+    void poll();
+    static QString findSource();
+
+    Settings *m_settings;
+    QString m_src;
+    QString m_state, m_step, m_detail, m_local, m_remote;
+    int m_progress = -1;
+    bool m_manual = false;
+    QTimer m_checkTimer, m_pollTimer;
+};
