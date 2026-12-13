@@ -147,6 +147,10 @@ Ao mudar de qualidade dentro do filme, enquanto a nova carrega aparece o jogo do
 
 **Legendas**: no menu Legendas os botões estão em cima (Tamanho, **Acertar**, Automático) e a lista por baixo; legendas de outras línguas que venham dentro do vídeo ficam em «Outras línguas». **Acertar** é como no Stremio: o filme continua e aparece em cima `−  +0,3 s  +`; ← → mexem 0,1 s, ↑ ↓ 1 s, **OK** guarda, Voltar cancela.
 
+**Destaque das legendas** (Definições → Reprodutor): Contorno ou **Contorno forte** (mais grosso e com sombra, lê-se melhor em cenas claras).
+
+**Som para soundbar/receiver**: envia Dolby e DTS tal como estão pelo HDMI (liga só se tiveres soundbar ou receiver).
+
 **Vozes mais claras**: em Definições → Reprodutor (ou no botão **Áudio** dentro do filme) escolhes **Claras** — realça as falas e equilibra o som — ou **Noite**, que também baixa explosões e música alta. Só mexe no som e gasta menos de 1% do processador, por isso não afeta a imagem.
 
 **Géneros**: em **Filmes** e **Séries** a primeira linha (sobe uma vez) tem os géneros — Todos, Ação, Comédia, Terror, Ficção científica… Escolhe um e todas as linhas passam a mostrar só esse género. Os nomes das categorias das extensões (Popular, Trending, Top Rated…) aparecem na tua língua.

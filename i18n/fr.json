@@ -445,5 +445,10 @@
  "sleepEndShort": "à la fin",
  "sleepOff": "Minuterie désactivée",
  "sleepSet": "Arrêt dans %1 min",
- "sleepDone": "Bonne nuit ! La minuterie a arrêté la lecture (la position est gardée)."
+ "sleepDone": "Bonne nuit ! La minuterie a arrêté la lecture (la position est gardée).",
+ "subStyle": "Style des sous-titres",
+ "subStyleOutline": "Contour",
+ "subStyleStrong": "Contour épais",
+ "passthrough": "Son vers barre/ampli",
+ "passthroughHint": "Envoie le son Dolby et DTS tel quel par HDMI. À activer seulement avec une barre de son ou un ampli ; une TV non compatible peut rester muette."
 }

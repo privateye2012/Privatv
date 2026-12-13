@@ -445,5 +445,10 @@
  "sleepEndShort": "al final",
  "sleepOff": "Temporizador apagado",
  "sleepSet": "Se detiene en %1 min",
- "sleepDone": "¡Buenas noches! El temporizador detuvo la reproducción (se guarda el punto)."
+ "sleepDone": "¡Buenas noches! El temporizador detuvo la reproducción (se guarda el punto).",
+ "subStyle": "Estilo de subtítulos",
+ "subStyleOutline": "Contorno",
+ "subStyleStrong": "Contorno fuerte",
+ "passthrough": "Sonido a barra/receptor",
+ "passthroughHint": "Envía el sonido Dolby y DTS tal cual por HDMI. Actívalo solo con barra de sonido o receptor; una TV sin soporte puede quedarse sin sonido."
 }

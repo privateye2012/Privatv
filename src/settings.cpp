@@ -10,7 +10,7 @@ bool Settings::isDeviceKey(const QString &key)
 {
     static const QSet<QString> device{"uiScale", "hwdec", "lowPower", "cacheSecs", "audioDevice",
                                       "streamingServer", "remoteEnabled", "remotePort", "remotePin",
-                                      "animations", "navSounds", "guestChosen"};
+                                      "animations", "navSounds", "guestChosen", "passthrough"};
     return device.contains(key);
 }
 
@@ -144,6 +144,8 @@ QVariantMap Settings::defaults()
         {"subUpright", true},
         {"subFont", "sans-serif"},
         {"subBold", false},
+        {"subStyle", "outline"},        // outline or strong (thicker, with shadow)
+        {"passthrough", false},         // Dolby/DTS straight to a soundbar
         {"subCommunity", true},
         {"voice", "off"},               // clearer voices: off, clear, night        // use subtitle fixes shared by others
         {"audioLang", "por,pt,eng,en"},

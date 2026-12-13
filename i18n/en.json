@@ -445,5 +445,10 @@
  "sleepEndShort": "at the end",
  "sleepOff": "Sleep timer off",
  "sleepSet": "Stops in %1 min",
- "sleepDone": "Good night! The sleep timer stopped playback (your place is saved)."
+ "sleepDone": "Good night! The sleep timer stopped playback (your place is saved).",
+ "subStyle": "Subtitle style",
+ "subStyleOutline": "Outline",
+ "subStyleStrong": "Strong outline",
+ "passthrough": "Sound to soundbar/receiver",
+ "passthroughHint": "Sends Dolby and DTS sound as is over HDMI. Only turn on with a soundbar or receiver; a TV without support may play no sound."
 }

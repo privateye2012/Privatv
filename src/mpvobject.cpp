@@ -308,6 +308,15 @@ void MpvObject::applySettings(const QVariantMap &s)
         set("sub-italic", "no");
         set("sub-ass-override", "strip");
     }
+    // How the letters stand out: a normal outline, or a thicker one with a
+    // soft shadow (easier to read over bright scenes). (mpv 0.37 on the box
+    // cannot draw a dark band behind .srt subtitles.)
+    const bool strong = s.value("subStyle", "outline").toString() == QLatin1String("strong");
+    set("sub-border-size", strong ? "4.5" : "3");
+    set("sub-shadow-offset", strong ? "2.5" : "0");
+    set("sub-back-color", "#A0000000");
+    // Sound straight to a soundbar or receiver (Dolby, DTS) over HDMI.
+    set("audio-spdif", s.value("passthrough", false).toBool() ? "ac3,eac3,dts,dts-hd,truehd" : "");
     const QString secs = QString::number(s.value("cacheSecs", 30).toInt());
     set("cache-secs", secs);
     set("demuxer-readahead-secs", secs);

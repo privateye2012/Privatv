@@ -574,6 +574,7 @@ FocusScope {
         anchors.fill: parent
         onFileLoaded: {
             page.started = true
+            page.retried = false
             page.volume = Number(getProp("volume")) || 100
             page.loadAddonSubtitles()
         }
@@ -590,6 +591,13 @@ FocusScope {
         }
         onPlaybackError: (message) => {
             if (page.tryNext()) return
+            // A link that would not open at all (a network hiccup): once more
+            // after a moment, from the same place, before giving up.
+            if (!page.started && !page.retried && !page.auto) {
+                page.retried = true
+                retryTimer.restart()
+                return
+            }
             page.errorText = I18n.s.playbackError + (message ? " (" + message + ")" : "")
             page.showControls()
         }
@@ -600,6 +608,12 @@ FocusScope {
         repeat: true
         running: !page.isLive && !page.isTrailer && page.started
         onTriggered: page.saveProgress()
+    }
+    property bool retried: false
+    Timer {
+        id: retryTimer
+        interval: 2000
+        onTriggered: page.load(page.isLive ? page.channel.url : page.url, page.isLive ? page.channel.headers : page.headers)
     }
     Timer {
         id: hideTimer

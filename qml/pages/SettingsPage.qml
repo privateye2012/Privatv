@@ -284,6 +284,14 @@ FocusScope {
             }
             OptionRow {
                 objectName: "row"; width: col.width
+                label: I18n.s.passthrough
+                hint: I18n.s.passthroughHint
+                options: page.onOff()
+                value: !!Settings.values.passthrough
+                onChosen: (v) => Settings.set("passthrough", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
                 label: I18n.s.voice
                 hint: I18n.s.voiceHint
                 options: [{ value: "off", label: I18n.s.off }, { value: "clear", label: I18n.s.voiceClear },
@@ -312,6 +320,13 @@ FocusScope {
                 options: [{ value: true, label: I18n.s.subUprightOn }, { value: false, label: I18n.s.subUprightOff }]
                 value: Settings.values.subUpright
                 onChosen: (v) => Settings.set("subUpright", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.subStyle
+                options: [{ value: "outline", label: I18n.s.subStyleOutline }, { value: "strong", label: I18n.s.subStyleStrong }]
+                value: Settings.values.subStyle || "outline"
+                onChosen: (v) => Settings.set("subStyle", v)
             }
             OptionRow {
                 objectName: "row"; width: col.width
