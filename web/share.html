@@ -29,7 +29,7 @@
 </head>
 <body>
 <main>
-  <header><img src="/logo.png" alt=""><h1 id="title">Extensões partilhadas<small id="from">A carregar…</small></h1></header>
+  <header><img src="/logo.png" alt=""><h1 id="title">Partilha de uma JIMMY<small id="from">A carregar…</small></h1></header>
   <div id="body"></div>
 </main>
 <script>
@@ -49,8 +49,22 @@ async function load() {
     $("body").innerHTML = "<p>Este código já não é válido. Pede ao teu amigo para mostrar outra vez o código em Extensões → Partilhar.</p>";
     return;
   }
-  $("from").textContent = "De " + data.from + " · " + data.addons.length + (data.addons.length === 1 ? " extensão" : " extensões");
+  const extra = [];
+  if (data.addons.length) extra.push(data.addons.length + (data.addons.length === 1 ? " extensão" : " extensões"));
+  if (data.settings) extra.push("definições");
+  if (data.favorites) extra.push(data.favorites + " favoritos");
+  if (data.picks) extra.push(data.picks + " sugestões");
+  $("from").textContent = "De " + data.from + " · " + extra.join(" · ");
   render();
+}
+
+function extraText() {
+  const e = [];
+  if (data.addons.length) e.push("extensões");
+  if (data.settings) e.push("definições");
+  if (data.favorites) e.push("favoritos");
+  if (data.picks) e.push("sugestões");
+  return e.join(", ");
 }
 
 function render() {
@@ -62,16 +76,16 @@ function render() {
     <h2>Enviar para uma JIMMY aqui na rede</h2>
     ${devices}
     <button class="ghost" id="again">Procurar outra vez</button>
-    <p>Na TV dessa JIMMY aparece o pedido; basta carregar em Instalar.</p>
-    <h2>Levar para a tua JIMMY noutra casa</h2>
+    <p>Na TV dessa JIMMY aparece o pedido e lá escolhes o que queres receber (${esc(extraText())}).</p>
+    ${data.addons.length ? `<h2>Levar as extensões para a tua JIMMY noutra casa</h2>
     <button class="ghost" id="copy">Copiar as ligações</button>
     <ol><li>Abre o comando da tua JIMMY no telemóvel.</li><li>Vai a Extensões e cola tudo na caixa de instalar.</li><li>Toca em Instalar: ficam todas instaladas (e na tua conta, se tiveres sessão iniciada).</li></ol>
     <h2>Extensões</h2>
-    ${list}
+    ${list}` : ""}
     ${data.skipped && data.skipped.length ? `<p class="note">Não vão: ${esc(data.skipped.join(", "))}. Estas estão configuradas com dados pessoais (chaves, contas); o teu amigo configura as dele.</p>` : ""}`;
   document.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => send(b, data.devices[b.dataset.i]));
   $("again").onclick = load;
-  $("copy").onclick = copy;
+  if ($("copy")) $("copy").onclick = copy;
 }
 
 async function send(btn, d) {

@@ -23,7 +23,7 @@ FocusScope {
     }
     function close() {
         visible = false
-        if (returnFocus) returnFocus.forceActiveFocus()
+        Theme.nav.restoreFocus(returnFocus)
     }
     function dismiss() {
         if (Updater.state === "available") Updater.later()

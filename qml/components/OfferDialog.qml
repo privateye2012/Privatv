@@ -12,17 +12,31 @@ FocusScope {
 
     property Item returnFocus: null
     readonly property var fresh: Share.offer.filter(function(a) { return !a.installed })
+    readonly property var parts: Share.offerParts
+    // What the person takes: all on; OK on a line switches it.
+    property var take: ({ addons: true, settings: true, favorites: true, picks: true })
+    readonly property var lines: {
+        var l = []
+        if (fresh.length) l.push({ key: "addons", label: I18n.s.offerPartAddons.arg(fresh.length) })
+        if (parts.settings) l.push({ key: "settings", label: I18n.s.offerPartSettings.arg(parts.settings) })
+        if (parts.favorites) l.push({ key: "favorites", label: I18n.s.offerPartFavorites.arg(parts.favorites) })
+        if (parts.picks) l.push({ key: "picks", label: I18n.s.offerPartPicks.arg(parts.picks) })
+        return l
+    }
+    readonly property bool anything: lines.some(function(x) { return take[x.key] })
+    function toggle(key) { var c = Object.assign({}, take); c[key] = !c[key]; take = c }
 
     function open() {
         if (!visible) {
             returnFocus = Window.activeFocusItem
             visible = true
+            take = { addons: true, settings: true, favorites: true, picks: true }
         }
-        Qt.callLater(function() { (fresh.length ? yesBtn : noBtn).forceActiveFocus() })
+        Qt.callLater(function() { (lines.length ? yesBtn : noBtn).forceActiveFocus() })
     }
     function close() {
         visible = false
-        if (returnFocus) returnFocus.forceActiveFocus()
+        Theme.nav.restoreFocus(returnFocus)
     }
     function no() { Share.decline(); close() }
 
@@ -48,17 +62,33 @@ FocusScope {
             spacing: Theme.px(18)
             Text {
                 width: parent.width
-                text: I18n.s.offerTitle.arg(Share.offerFrom)
+                text: I18n.s.offerTitleAll.arg(Share.offerFrom)
                 color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
                 wrapMode: Text.WordWrap
             }
             Text {
                 width: parent.width
-                text: dlg.fresh.length ? I18n.s.offerNew.arg(dlg.fresh.length) : I18n.s.offerNone
+                text: dlg.lines.length ? I18n.s.offerPick : I18n.s.offerNone
                 color: Theme.dim; font.pixelSize: Theme.fontSmall
                 wrapMode: Text.WordWrap
             }
+            Column {
+                Repeater {
+                    id: lineRep
+                    model: dlg.lines
+                    TvButton {
+                        height: Theme.px(52)
+                        text: modelData.label
+                        icon: dlg.take[modelData.key] ? "☑" : "☐"
+                        selected: dlg.take[modelData.key] === true
+                        onClicked: dlg.toggle(modelData.key)
+                        Keys.onUpPressed: if (index > 0) lineRep.itemAt(index - 1).forceActiveFocus()
+                        Keys.onDownPressed: index < lineRep.count - 1 ? lineRep.itemAt(index + 1).forceActiveFocus() : yesBtn.forceActiveFocus()
+                    }
+                }
+            }
             Flow {
+                visible: dlg.fresh.length > 0 && dlg.take.addons
                 width: parent.width
                 spacing: Theme.px(10)
                 Repeater {
@@ -84,17 +114,21 @@ FocusScope {
                 topPadding: Theme.px(10)
                 TvButton {
                     id: yesBtn
-                    visible: dlg.fresh.length > 0
+                    visible: dlg.lines.length > 0
+                    enabled: dlg.anything
+                    opacity: enabled ? 1 : 0.4
                     primary: true
-                    text: I18n.s.offerInstall.arg(dlg.fresh.length)
-                    onClicked: { Share.accept(); dlg.close() }
+                    text: I18n.s.offerAccept
+                    onClicked: { Share.accept(dlg.take); dlg.close() }
                     KeyNavigation.right: noBtn
+                    Keys.onUpPressed: if (lineRep.count) lineRep.itemAt(lineRep.count - 1).forceActiveFocus()
                 }
                 TvButton {
                     id: noBtn
-                    text: dlg.fresh.length ? I18n.s.offerLater : I18n.s.close
+                    text: dlg.lines.length ? I18n.s.offerLater : I18n.s.close
                     onClicked: dlg.no()
                     KeyNavigation.left: yesBtn
+                    Keys.onUpPressed: if (lineRep.count) lineRep.itemAt(lineRep.count - 1).forceActiveFocus()
                 }
             }
         }

@@ -12,18 +12,28 @@ FocusScope {
     z: 100
 
     property var info: ({})
+    // What goes along: add-ons always offered; the rest the person picks.
+    property var include: ({ addons: true, settings: false, favorites: false, picks: false })
+    function toggle(key) {
+        var c = Object.assign({}, include)
+        c[key] = !c[key]
+        include = c
+        info = Share.setInclude(include)
+    }
     property Item returnFocus: null
+    property Item firstPart: null
+    readonly property Item partAddons: firstPart || closeBtn
 
     function open() {
-        info = Share.start()
+        info = Share.start(include)
         returnFocus = Window.activeFocusItem
         visible = true
-        Qt.callLater(function() { closeBtn.forceActiveFocus() })
+        Qt.callLater(function() { partAddons.forceActiveFocus() })
     }
     function close() {
         visible = false
         Share.stop()
-        if (returnFocus) returnFocus.forceActiveFocus()
+        Theme.nav.restoreFocus(returnFocus)
     }
 
     Keys.onEscapePressed: close()
@@ -67,7 +77,7 @@ FocusScope {
 
             Text {
                 width: parent.width
-                text: I18n.s.shareTitle
+                text: I18n.s.shareTitleAll
                 color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
                 wrapMode: Text.WordWrap
             }
@@ -85,6 +95,32 @@ FocusScope {
                 color: Theme.text; font.pixelSize: Theme.fontSmall
                 wrapMode: Text.WordWrap
                 lineHeight: 1.25
+            }
+            // What goes: a tick per part, OK switches it.
+            Column {
+                visible: dlg.info.remoteOn
+                spacing: 0
+                Repeater {
+                    id: parts
+                    model: [
+                        { key: "addons", label: I18n.s.sharePartAddons.arg(dlg.info.addonCount || 0) },
+                        { key: "settings", label: I18n.s.sharePartSettings },
+                        { key: "favorites", label: I18n.s.sharePartFavorites.arg(dlg.info.favoriteCount || 0) },
+                        { key: "picks", label: I18n.s.sharePartPicks }
+                    ]
+                    TvButton {
+                        id: partBtn
+                        objectName: "part_" + modelData.key
+                        height: Theme.px(52)
+                        text: modelData.label
+                        icon: dlg.include[modelData.key] ? "☑" : "☐"
+                        selected: dlg.include[modelData.key] === true
+                        onClicked: dlg.toggle(modelData.key)
+                        Keys.onUpPressed: if (index > 0) parts.itemAt(index - 1).forceActiveFocus()
+                        Keys.onDownPressed: index < 3 ? parts.itemAt(index + 1).forceActiveFocus() : closeBtn.forceActiveFocus()
+                        Component.onCompleted: if (index === 0) dlg.firstPart = partBtn
+                    }
+                }
             }
             Text {
                 width: parent.width
@@ -107,13 +143,14 @@ FocusScope {
             Text {
                 width: parent.width
                 visible: dlg.info.remoteOn
-                text: I18n.s.shareKeeps
+                text: I18n.s.shareKeepsAll
                 color: Theme.dim; font.pixelSize: Theme.px(17)
                 wrapMode: Text.WordWrap
             }
             TvButton {
                 id: closeBtn
                 text: I18n.s.close
+                Keys.onUpPressed: if (parts.count) parts.itemAt(parts.count - 1).forceActiveFocus()
                 onClicked: dlg.close()
             }
         }

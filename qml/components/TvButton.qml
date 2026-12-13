@@ -56,7 +56,7 @@ Rectangle {
     Rectangle {
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.px(4) }
         height: Theme.px(3); radius: height / 2
-        width: btn.activeFocus ? content.width : btn.selected ? Theme.px(18) : 0
+        width: btn.activeFocus ? content.width : btn.selected && !(btn.icon && !btn.primary) ? Theme.px(18) : 0
         color: btn.activeFocus ? Theme.accent : Qt.rgba(1, 1, 1, 0.35)
         Behavior on width { NumberAnimation { duration: Theme.fast * 2; easing.type: Easing.OutCubic } }
     }

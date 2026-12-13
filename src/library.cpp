@@ -30,7 +30,9 @@ void Library::reload()
         m_favorites = o["favorites"].toArray().toVariantList();
         m_watched = o["watched"].toObject().toVariantMap();
         m_subs = o["subs"].toObject().toVariantMap();
+        m_picks = o["picks"].toArray().toVariantList();
     } else {
+        m_picks.clear();
         m_watched.clear();
         m_subs.clear();
     }
@@ -39,7 +41,7 @@ void Library::reload()
 
 QVariantMap Library::data() const
 {
-    return {{"continue", m_continue}, {"favorites", m_favorites}, {"watched", m_watched}, {"subs", m_subs}};
+    return {{"continue", m_continue}, {"favorites", m_favorites}, {"watched", m_watched}, {"subs", m_subs}, {"picks", m_picks}};
 }
 
 void Library::setData(const QVariantMap &data)
@@ -50,6 +52,8 @@ void Library::setData(const QVariantMap &data)
     // An older JIMMY sends no subtitles: keep ours instead of wiping them.
     if (data.contains("subs"))
         m_subs = data.value("subs").toMap();
+    if (data.contains("picks"))
+        m_picks = data.value("picks").toList();
     save();
     touch();
 }
@@ -61,6 +65,7 @@ void Library::save() const
         f.write(QJsonDocument(QJsonObject{{"continue", QJsonArray::fromVariantList(m_continue)},
                                 {"watched", QJsonObject::fromVariantMap(m_watched)},
                                 {"subs", QJsonObject::fromVariantMap(m_subs)},
+                                {"picks", QJsonArray::fromVariantList(m_picks)},
                                           {"favorites", QJsonArray::fromVariantList(m_favorites)}})
                     .toJson(QJsonDocument::Compact));
 }
@@ -301,4 +306,56 @@ QVariantList Library::watchedList() const
         return a.toMap().value("updated").toLongLong() > b.toMap().value("updated").toLongLong();
     });
     return out;
+}
+
+namespace {
+QVariantMap cleanItem(const QVariantMap &m)
+{
+    return {{"id", m.value("id").toString().left(80)}, {"type", m.value("type").toString().left(20)},
+            {"name", m.value("name").toString().left(120)}, {"poster", m.value("poster").toString().left(400)}};
+}
+} // namespace
+
+int Library::addFavorites(const QVariantList &items)
+{
+    int added = 0;
+    for (const QVariant &v : items) {
+        const QVariantMap m = cleanItem(v.toMap());
+        if (m.value("id").toString().isEmpty() || isFavorite(m.value("id").toString()))
+            continue;
+        m_favorites.append(m);
+        ++added;
+    }
+    if (added) {
+        save();
+        touch();
+    }
+    return added;
+}
+
+void Library::addPicks(const QString &from, const QVariantList &items)
+{
+    QVariantList list;
+    for (const QVariant &v : items) {
+        const QVariantMap m = cleanItem(v.toMap());
+        if (!m.value("id").toString().isEmpty() && list.size() < 40)
+            list << m;
+    }
+    if (list.isEmpty())
+        return;
+    removePicks(from);
+    m_picks.prepend(QVariantMap{{"from", from.left(60)}, {"at", QDateTime::currentSecsSinceEpoch()}, {"items", list}});
+    while (m_picks.size() > 4)        // the last few friends
+        m_picks.removeLast();
+    save();
+    touch();
+}
+
+void Library::removePicks(const QString &from)
+{
+    for (int i = 0; i < m_picks.size(); ++i)
+        if (m_picks[i].toMap().value("from") == from)
+            m_picks.removeAt(i--);
+    save();
+    touch();
 }

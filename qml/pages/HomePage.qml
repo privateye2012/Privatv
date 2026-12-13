@@ -16,6 +16,7 @@ FocusScope {
     function rowTitle(d) {
         if (d.kind === "continue") return I18n.s.continueWatching
         if (d.kind === "favorites") return I18n.s.favorites
+        if (d.pickFrom) return I18n.s.picksFrom.arg(d.pickFrom)
         var name = I18n.s["cat_" + d.name] || d.name
         if (page.filterType !== "") return name
         var type = d.type === "movie" ? I18n.s.movies : d.type === "series" ? I18n.s.series : d.type
@@ -26,6 +27,10 @@ FocusScope {
         var r = []
         if (filterType === "" && Library.continueWatching.length > 0)
             r.push({ kind: "continue" })
+        // What friends suggested when they shared their JIMMY.
+        if (filterType === "")
+            for (var p = 0; p < Library.picks.length; ++p)
+                r.push({ kind: "preset", items: Library.picks[p].items, pickFrom: Library.picks[p].from })
         var cats = Addons.boardCatalogs(filterType)
         for (var i = 0; i < cats.length; ++i) {
             var c = cats[i]
@@ -45,7 +50,8 @@ FocusScope {
         // Rebuild only when a whole row appears or disappears.
         function onChanged() {
             var hasContinue = page.rows.length > 0 && page.rows[0].kind === "continue"
-            if (page.filterType === "" && hasContinue !== (Library.continueWatching.length > 0))
+            var picks = page.rows.filter(function(r) { return !!r.pickFrom }).length
+            if (page.filterType === "" && (hasContinue !== (Library.continueWatching.length > 0) || picks !== Library.picks.length))
                 page.build()
         }
     }

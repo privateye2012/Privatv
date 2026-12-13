@@ -15,12 +15,20 @@ class Library : public QObject
     Q_PROPERTY(int revision READ revision NOTIFY changed)
     // Seen titles, most recent first: {id, type, name, poster, all, episodes}.
     Q_PROPERTY(QVariantList watched READ watchedList NOTIFY changed)
+    // Titles friends suggested (shared from their JIMMY): [{from, at, items}].
+    Q_PROPERTY(QVariantList picks READ picks NOTIFY changed)
 
 public:
     explicit Library(QObject *parent = nullptr);
 
     QVariantList continueWatching() const { return m_continue; }
     QVariantList favorites() const { return m_favorites; }
+    QVariantList picks() const { return m_picks; }
+    // From a friend: favourites added to ours (returns how many were new),
+    // and their suggestions as a row on the home screen.
+    int addFavorites(const QVariantList &items);
+    void addPicks(const QString &from, const QVariantList &items);
+    Q_INVOKABLE void removePicks(const QString &from);
 
     Q_INVOKABLE void saveProgress(const QVariantMap &item, const QString &videoId, const QString &videoTitle,
                                   double position, double duration);
@@ -68,4 +76,5 @@ private:
     QVariantMap m_subs;      // videoId -> {sub, delay, speed, updated}   // id -> {type, name, poster, videos: [ids], all: bool, updated}
     int m_revision = 0;
     QVariantList m_favorites;
+    QVariantList m_picks;
 };

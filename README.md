@@ -167,14 +167,21 @@ A **legenda que escolheste e o acerto** (atraso e velocidade) ficam guardados pa
 
 No telemóvel, o separador **Extensões** mostra as que tens (remover, mudar a ordem, configurar) e o **catálogo oficial do Stremio** com pesquisa e categorias (Filmes, Séries, Anime, Legendas, TV e canais): um toque e fica instalada na box. Na TV, a página Extensões tem o mesmo catálogo em **Descobrir**, também com pesquisa e categorias. Qualquer outra extensão do Stremio instala-se colando o endereço (`…/manifest.json` ou `stremio://…`) no telemóvel ou na TV.
 
-## Partilhar extensões com um amigo
+## Partilhar com um amigo
 
-Em **Extensões**, no canto superior direito: «Partilhar as tuas extensões com um amigo». Aparece um código QR. O amigo lê-o com a câmara do telemóvel e:
+Em **Extensões**, no canto superior direito: «Partilhar com um amigo». Aparece um código QR e, ao lado, o que vai, cada um com uma caixa (OK marca ou desmarca):
 
-- **na mesma rede Wi-Fi**: escolhe a JIMMY dele e aparece um pedido na TV dele. Ele carrega em **Instalar**;
-- **noutra casa**: toca em «Copiar as ligações» e cola-as no comando da JIMMY dele (Extensões), que instala tudo de uma vez.
+- **Extensões**;
+- **Definições**: legendas (tamanho, cor, letra), línguas, qualidade predefinida, animações e sons. Nunca vão chaves, contas, PIN nem o que depende da box (aceleração de vídeo, som, cache);
+- **Favoritos**;
+- **O que tenho visto, como sugestões**: na JIMMY do amigo aparece no Início uma linha «Sugestões de *nome da tua box*».
 
-O amigo **continua com as extensões que já tinha**; só se juntam as novas. As que já tem ficam como estão, incluindo as configuradas. Com sessão iniciada, ficam também na conta dele. Extensões com dados pessoais no endereço (conta ou chave de um serviço) nunca são partilhadas. O código só vale 30 minutos e enquanto o QR estiver aberto.
+O amigo lê o código com a câmara do telemóvel e:
+
+- **na mesma rede Wi-Fi**: escolhe a JIMMY dele e aparece um pedido na TV dele com o que lhe estás a mandar, também com caixas: ele escolhe o que quer receber e carrega em **Receber**;
+- **noutra casa**: toca em «Copiar as ligações» e cola-as no comando da JIMMY dele (Extensões), que instala as extensões de uma vez.
+
+O amigo **continua com o que já tinha**: só se juntam extensões e favoritos novos, e as definições só mudam se ele deixar a caixa marcada. Com sessão iniciada, fica também na conta dele. Extensões com dados pessoais no endereço (conta ou chave de um serviço) nunca são partilhadas. O código só vale 30 minutos e enquanto o QR estiver aberto.
 
 ## O jogo do Jimmy enquanto o filme abre
 

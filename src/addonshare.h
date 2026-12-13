@@ -2,12 +2,14 @@
 
 #include <QDateTime>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QObject>
 #include <QQuickImageProvider>
 #include <QVariantList>
 #include <functional>
 
 class AddonManager;
+class Library;
 class QNetworkAccessManager;
 class QUdpSocket;
 class Settings;
@@ -27,30 +29,46 @@ class AddonShare : public QObject
     Q_OBJECT
     Q_PROPERTY(QVariantList offer READ offer NOTIFY offerChanged)       // waiting for an answer on this TV
     Q_PROPERTY(QString offerFrom READ offerFrom NOTIFY offerChanged)
+    // The rest of an offer: {settings: n, favorites: n, picks: n} (0 = not offered).
+    Q_PROPERTY(QVariantMap offerParts READ offerParts NOTIFY offerChanged)
+    Q_PROPERTY(bool offerPending READ offerPending NOTIFY offerChanged)
 
 public:
-    AddonShare(Settings *settings, AddonManager *addons, QNetworkAccessManager *nam, QObject *parent = nullptr);
+    AddonShare(Settings *settings, AddonManager *addons, Library *library, QNetworkAccessManager *nam,
+               QObject *parent = nullptr);
 
-    // A new share: {url (for the QR), shared: [names], skipped: [names]}.
-    Q_INVOKABLE QVariantMap start();
+    // A new share: {url (for the QR), shared: [names], skipped: [names],
+    // settings, favorites, picks (counts)}. include: {addons, settings,
+    // favorites, picks: bool} says what goes (missing = add-ons only).
+    Q_INVOKABLE QVariantMap start(const QVariantMap &include = QVariantMap());
+    // Change what goes while the code is on screen (same code).
+    Q_INVOKABLE QVariantMap setInclude(const QVariantMap &include);
     Q_INVOKABLE void stop();
 
     // This TV's answer to an offer from another JIMMY.
-    Q_INVOKABLE void accept();
+    // choose: {addons, settings, favorites, picks: bool}; missing = yes.
+    Q_INVOKABLE void accept(const QVariantMap &choose = QVariantMap());
     Q_INVOKABLE void decline();
 
     QVariantList offer() const { return m_offer; }
     QString offerFrom() const { return m_offerFrom; }
+    QVariantMap offerParts() const;
+    bool offerPending() const { return !m_offer.isEmpty() || !m_offerSettings.isEmpty() || !m_offerFavorites.isEmpty() || !m_offerPicks.isEmpty(); }
 
     // Used by the remote server.
     bool validToken(const QString &token) const;
     QJsonArray shareable(QStringList *skipped = nullptr) const;
+    // Everything that goes with this share: {addons, settings, favorites, picks}.
+    QJsonObject kit() const;
     QString deviceName() const;
     // Other JIMMYs on this network: [{name, url}].
     void discover(std::function<void(QJsonArray)> done);
     void send(const QString &token, const QString &target, std::function<void(bool)> done);
     // Another JIMMY offers add-ons: ask on the TV.
-    bool receiveOffer(const QString &from, const QJsonArray &addons);
+    bool receiveOffer(const QString &from, const QJsonObject &kit);
+    // Settings that make sense on another person's TV (no keys, logins or
+    // things that depend on the box itself).
+    static const QStringList &sharedSettings();
 
     static bool isPersonal(const QString &transportUrl);
 
@@ -63,6 +81,11 @@ private:
 
     Settings *m_settings;
     AddonManager *m_addons;
+    Library *m_library;
+    QVariantMap m_include;
+    QVariantMap m_offerSettings;
+    QVariantList m_offerFavorites;
+    QVariantList m_offerPicks;
     QNetworkAccessManager *m_nam;
     QUdpSocket *m_udp;
     QString m_token;

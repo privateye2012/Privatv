@@ -83,7 +83,7 @@ int main(int argc, char *argv[])
     auto *remote = new RemoteServer(settings, addons, iptv, torrents, dlna, &app);
     auto *ai = new AiAssistant(settings, addons, nam, &app);
     remote->setAi(ai);
-    auto *share = new AddonShare(settings, addons, nam, &app);
+    auto *share = new AddonShare(settings, addons, library, nam, &app);
     remote->setShare(share);
 
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Settings", settings);

@@ -70,6 +70,16 @@ ApplicationWindow {
     function play(params) {
         stack.push(playerPage, params)
     }
+    // Give the focus back after a dialog; if the item it came from is gone
+    // (the page rebuilt itself), to the page itself.
+    function restoreFocus(item) {
+        if (item && item.visible && item.parent) item.forceActiveFocus()
+        if (!item || !item.activeFocus) toPage()
+        // The page may still rebuild itself (and drop that item) right after.
+        Qt.callLater(function() { if (!win.activeFocusItem || !win.activeFocusItem.visible) toPage() })
+    }
+    function toPage() { if (stack.currentItem) stack.currentItem.forceActiveFocus() }
+
     function goBack() {
         if (sidebar.activeFocus) {
             if (section !== "home") selectSection("home", false)
@@ -167,15 +177,15 @@ ApplicationWindow {
     }
     onPlayingChanged: {
         if (!playing && updatePending) { updatePending = false; updateDialog.open() }
-        if (!playing && Share.offer.length) offerDialog.open()
+        if (!playing && Share.offerPending) offerDialog.open()
     }
 
     // Another JIMMY shares its add-ons with this one: ask (after the film).
     OfferDialog { id: offerDialog }
     Connections {
         target: Share
-        function onOfferChanged() { if (Share.offer.length && !win.playing) offerDialog.open() }
-        function onInstalled(count) { win.toast(I18n.s.offerDone.arg(count)) }
+        function onOfferChanged() { if (Share.offerPending && !win.playing) offerDialog.open() }
+        function onInstalled(count) { win.toast(count > 0 ? I18n.s.offerDone.arg(count) : I18n.s.offerDoneAll) }
     }
     Connections {
         target: Updater

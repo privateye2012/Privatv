@@ -689,18 +689,22 @@ bool RemoteServer::handleShare(QTcpSocket *sock, const Request &r)
             return true;
         }
         QStringList skipped;
-        const QJsonArray addons = m_share->shareable(&skipped);
+        m_share->shareable(&skipped);
+        const QJsonObject kit = m_share->kit();
         const QString from = m_share->deviceName();
-        m_share->discover([this, s, addons, skipped, from](QJsonArray devices) {
+        m_share->discover([this, s, kit, skipped, from](QJsonArray devices) {
             if (s)
-                replyJson(s, QJsonObject{{"ok", true}, {"from", from}, {"addons", addons},
+                replyJson(s, QJsonObject{{"ok", true}, {"from", from}, {"addons", kit["addons"].toArray()},
+                                         {"settings", kit.contains("settings")},
+                                         {"favorites", kit["favorites"].toArray().size()},
+                                         {"picks", kit["picks"].toArray().size()},
                                          {"skipped", QJsonArray::fromStringList(skipped)}, {"devices", devices}});
         });
         return true;
     }
     if (r.path == "/api/addon/offer" && r.method == "POST") {
         const QJsonObject o = QJsonDocument::fromJson(r.body).object();
-        const bool ok = m_share->receiveOffer(o["from"].toString(), o["addons"].toArray());
+        const bool ok = m_share->receiveOffer(o["from"].toString(), o);
         replyJson(sock, QJsonObject{{"ok", ok}});
         return true;
     }

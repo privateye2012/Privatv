@@ -2,6 +2,7 @@
 
 #include "addonmanager.h"
 #include "lan.h"
+#include "library.h"
 #include "settings.h"
 
 #include <QJsonDocument>
@@ -32,8 +33,9 @@ struct Discovery {
 std::shared_ptr<Discovery> g_discovery;
 } // namespace
 
-AddonShare::AddonShare(Settings *settings, AddonManager *addons, QNetworkAccessManager *nam, QObject *parent)
-    : QObject(parent), m_settings(settings), m_addons(addons), m_nam(nam), m_udp(new QUdpSocket(this))
+AddonShare::AddonShare(Settings *settings, AddonManager *addons, Library *library, QNetworkAccessManager *nam,
+                       QObject *parent)
+    : QObject(parent), m_settings(settings), m_addons(addons), m_library(library), m_nam(nam), m_udp(new QUdpSocket(this))
 {
     m_udp->bind(QHostAddress::AnyIPv4, kPort, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint);
     connect(m_udp, &QUdpSocket::readyRead, this, &AddonShare::onDatagrams);
@@ -82,21 +84,88 @@ QJsonArray AddonShare::shareable(QStringList *skipped) const
     return out;
 }
 
-QVariantMap AddonShare::start()
+const QStringList &AddonShare::sharedSettings()
+{
+    static const QStringList keys{
+        "language", "contentLanguage", "uiScale",
+        "subScale", "subColor", "subUpright", "subFont", "subBold", "audioLang", "subLang", "subLang2", "autoSubs",
+        "quality", "seekStep", "animations", "navSounds"};
+    return keys;
+}
+
+static bool wants(const QVariantMap &m, const char *key, bool def)
+{
+    return m.contains(QLatin1String(key)) ? m.value(QLatin1String(key)).toBool() : def;
+}
+
+QJsonObject AddonShare::kit() const
+{
+    QJsonObject out;
+    if (wants(m_include, "addons", true))
+        out["addons"] = shareable();
+    if (wants(m_include, "settings", false)) {
+        QJsonObject set;
+        for (const QString &k : sharedSettings())
+            if (m_settings->value(k).isValid())
+                set[k] = QJsonValue::fromVariant(m_settings->value(k));
+        out["settings"] = set;
+    }
+    auto item = [](const QVariantMap &m) {
+        return QJsonObject{{"id", m.value("id").toString()}, {"type", m.value("type").toString()},
+                           {"name", m.value("name").toString()}, {"poster", m.value("poster").toString()}};
+    };
+    if (wants(m_include, "favorites", false) && m_library) {
+        QJsonArray favs;
+        for (const QVariant &v : m_library->favorites())
+            if (favs.size() < 60)
+                favs.append(item(v.toMap()));
+        out["favorites"] = favs;
+    }
+    if (wants(m_include, "picks", false) && m_library) {
+        // What I have been watching: the latest first.
+        QJsonArray picks;
+        QSet<QString> seen;
+        QVariantList all = m_library->continueWatching();
+        all += m_library->watchedList();
+        for (const QVariant &v : all) {
+            const QVariantMap m = v.toMap();
+            const QString id = m.value("id").toString();
+            if (id.isEmpty() || seen.contains(id) || picks.size() >= 30)
+                continue;
+            seen.insert(id);
+            picks.append(item(m));
+        }
+        out["picks"] = picks;
+    }
+    return out;
+}
+
+QVariantMap AddonShare::setInclude(const QVariantMap &include)
+{
+    m_include = include;
+    QStringList skipped;
+    QStringList names;
+    const QJsonObject k = kit();
+    for (const QJsonValue &v : shareable(&skipped))
+        names << v.toObject()["name"].toString();
+    const int port = m_settings->value("remotePort").toInt() > 0 ? m_settings->value("remotePort").toInt() : 8080;
+    return {{"url", QStringLiteral("http://%1:%2/share/%3").arg(Lan::address()).arg(port).arg(m_token)},
+            {"shared", wants(m_include, "addons", true) ? names : QStringList()}, {"skipped", skipped},
+            {"addonCount", names.size()},
+            {"favoriteCount", m_library ? m_library->favorites().size() : 0},
+            {"settings", k.contains("settings")}, {"favorites", k["favorites"].toArray().size()},
+            {"picks", k["picks"].toArray().size()},
+            {"remoteOn", m_settings->value("remoteEnabled").toBool()}};
+}
+
+QVariantMap AddonShare::start(const QVariantMap &include)
 {
     static const char chars[] = "abcdefghjkmnpqrstuvwxyz23456789";
     m_token.clear();
     for (int i = 0; i < 10; ++i)
         m_token += QLatin1Char(chars[QRandomGenerator::global()->bounded(int(sizeof chars) - 1)]);
     m_expires = QDateTime::currentDateTimeUtc().addSecs(30 * 60);
-    QStringList skipped;
-    QStringList names;
-    for (const QJsonValue &v : shareable(&skipped))
-        names << v.toObject()["name"].toString();
-    const int port = m_settings->value("remotePort").toInt() > 0 ? m_settings->value("remotePort").toInt() : 8080;
-    return {{"url", QStringLiteral("http://%1:%2/share/%3").arg(Lan::address()).arg(port).arg(m_token)},
-            {"shared", names}, {"skipped", skipped},
-            {"remoteOn", m_settings->value("remoteEnabled").toBool()}};
+    return setInclude(include);
 }
 
 void AddonShare::stop()
@@ -170,7 +239,8 @@ void AddonShare::send(const QString &token, const QString &target, std::function
     QNetworkRequest req(QUrl(target + QStringLiteral("/api/addon/offer")));
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     req.setTransferTimeout(8000);
-    const QJsonObject body{{"from", deviceName()}, {"addons", shareable()}};
+    QJsonObject body = kit();
+    body["from"] = deviceName();
     QNetworkReply *r = m_nam->post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
     connect(r, &QNetworkReply::finished, this, [r, done] {
         r->deleteLater();
@@ -179,9 +249,9 @@ void AddonShare::send(const QString &token, const QString &target, std::function
     });
 }
 
-bool AddonShare::receiveOffer(const QString &from, const QJsonArray &addons)
+bool AddonShare::receiveOffer(const QString &from, const QJsonObject &kit)
 {
-    if (!m_offer.isEmpty())
+    if (offerPending())
         return false;                 // one question at a time
     // What this JIMMY already has stays as it is (with its own settings):
     // only the add-ons it does not have yet are added.
@@ -191,7 +261,7 @@ bool AddonShare::receiveOffer(const QString &from, const QJsonArray &addons)
         have.insert(QStringLiteral("id:") + v.toMap().value("id").toString());
     }
     QVariantList list;
-    for (const QJsonValue &v : addons) {
+    for (const QJsonValue &v : kit["addons"].toArray()) {
         const QJsonObject o = v.toObject();
         const QString url = o["transportUrl"].toString();
         if (!url.startsWith(QLatin1String("http")) || isPersonal(url) || list.size() >= 40)
@@ -200,21 +270,62 @@ bool AddonShare::receiveOffer(const QString &from, const QJsonArray &addons)
                             {"logo", o["logo"].toString()},
                             {"installed", have.contains(url) || (!o["id"].toString().isEmpty() && have.contains(QStringLiteral("id:") + o["id"].toString()))}};
     }
-    if (list.isEmpty())
+    // Only known settings, and only the ones that would change something.
+    QVariantMap set;
+    const QJsonObject so = kit["settings"].toObject();
+    for (const QString &k : sharedSettings())
+        if (so.contains(k) && so[k].toVariant() != m_settings->value(k))
+            set.insert(k, so[k].toVariant());
+    auto items = [](const QJsonArray &a, int max) {
+        QVariantList out;
+        for (const QJsonValue &v : a)
+            if (v.isObject() && !v.toObject()["id"].toString().isEmpty() && out.size() < max)
+                out << v.toObject().toVariantMap();
+        return out;
+    };
+    QVariantList favs;
+    for (const QVariant &v : items(kit["favorites"].toArray(), 60))
+        if (!m_library || !m_library->isFavorite(v.toMap().value("id").toString()))
+            favs << v;
+    const QVariantList picks = items(kit["picks"].toArray(), 40);
+
+    bool anyAddon = false;
+    for (const QVariant &v : list)
+        anyAddon = anyAddon || !v.toMap().value("installed").toBool();
+    if (!anyAddon && set.isEmpty() && favs.isEmpty() && picks.isEmpty() && list.isEmpty())
         return false;
     m_offerFrom = from.left(60);
     m_offer = list;
+    m_offerSettings = set;
+    m_offerFavorites = favs;
+    m_offerPicks = picks;
     emit offerChanged();
     return true;
 }
 
-void AddonShare::accept()
+QVariantMap AddonShare::offerParts() const
+{
+    return {{"settings", m_offerSettings.size()}, {"favorites", m_offerFavorites.size()}, {"picks", m_offerPicks.size()}};
+}
+
+void AddonShare::accept(const QVariantMap &choose)
 {
     QStringList urls;
-    for (const QVariant &v : m_offer)
-        if (!v.toMap().value("installed").toBool())
-            urls << v.toMap().value("transportUrl").toString();
+    if (wants(choose, "addons", true))
+        for (const QVariant &v : m_offer)
+            if (!v.toMap().value("installed").toBool())
+                urls << v.toMap().value("transportUrl").toString();
+    if (wants(choose, "settings", true))
+        for (auto it = m_offerSettings.cbegin(); it != m_offerSettings.cend(); ++it)
+            m_settings->set(it.key(), it.value());
+    if (m_library && wants(choose, "favorites", true))
+        m_library->addFavorites(m_offerFavorites);
+    if (m_library && wants(choose, "picks", true))
+        m_library->addPicks(m_offerFrom, m_offerPicks);
     m_offer.clear();
+    m_offerSettings.clear();
+    m_offerFavorites.clear();
+    m_offerPicks.clear();
     m_offerFrom.clear();
     emit offerChanged();
     // One after the other (each fetches its manifest).
@@ -237,6 +348,9 @@ void AddonShare::accept()
 void AddonShare::decline()
 {
     m_offer.clear();
+    m_offerSettings.clear();
+    m_offerFavorites.clear();
+    m_offerPicks.clear();
     m_offerFrom.clear();
     emit offerChanged();
 }
