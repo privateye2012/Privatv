@@ -41,6 +41,11 @@ FocusScope {
         else if (y + item.height + m > flick.contentY + flick.height)
             flick.contentY = Math.min(flick.contentHeight - flick.height, y + item.height + m - flick.height)
     }
+    function aiInfo() {
+        var l = Ai.providers()
+        for (var i = 0; i < l.length; ++i) if (l[i].value === Settings.values.aiProvider) return l[i]
+        return {}
+    }
     function btSummary() {
         var c = System.btDevices.filter(function(d) { return d.connected })
         if (!c.length) return I18n.s.on
@@ -311,6 +316,42 @@ FocusScope {
                 hint: I18n.s.tmdbHint
                 value: Settings.values.tmdbKey
                 onSaved: (t) => Settings.set("tmdbKey", t.trim())
+            }
+
+            // ---------------------------------------------- AI assistant
+            Header { text: I18n.s.aiSection }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.aiProvider
+                hint: I18n.s.aiProviderHint
+                options: Ai.providers().map(function(p) { return { value: p.value, label: p.value === "off" ? I18n.s.off : p.label } })
+                value: Settings.values.aiProvider
+                onChosen: (v) => { Settings.set("aiProvider", v); Settings.set("aiModel", "") }
+            }
+            TextRow {
+                objectName: "row"; width: col.width
+                visible: page.aiInfo().needsKey === true
+                label: I18n.s.aiKey
+                hint: page.aiInfo().keyUrl ? I18n.s.aiKeyHint + " " + page.aiInfo().keyUrl : ""
+                value: Settings.values.aiKey || ""
+                onSaved: (t) => Settings.set("aiKey", t.trim())
+            }
+            TextRow {
+                objectName: "row"; width: col.width
+                visible: Settings.values.aiProvider === "custom"
+                label: I18n.s.aiUrl
+                placeholder: "https://…/v1/chat/completions"
+                value: Settings.values.aiUrl || ""
+                onSaved: (t) => Settings.set("aiUrl", t.trim())
+            }
+            TextRow {
+                objectName: "row"; width: col.width
+                visible: Settings.values.aiProvider !== "off"
+                label: I18n.s.aiModel
+                hint: I18n.s.aiModelHint
+                placeholder: page.aiInfo().model || ""
+                value: Settings.values.aiModel || ""
+                onSaved: (t) => Settings.set("aiModel", t.trim())
             }
 
             Header { text: I18n.s.streaming }

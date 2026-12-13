@@ -159,5 +159,22 @@
  "updateNoNet": "Could not reach GitHub. Try again later.",
  "updateNoGit": "This install did not come from GitHub: update it by hand.",
  "updateManual": "A new version is available. To install it: sudo ./deploy/update.sh in the project folder.",
- "updateDone": "JIMMY updated ✓"
+ "updateDone": "JIMMY updated ✓",
+ "aiSection": "AI assistant",
+ "aiProvider": "AI service",
+ "aiProviderHint": "In search, say what you feel like watching and the AI makes a list. The free keyless service may be slow or busy; Gemini and Groq are free with a key.",
+ "aiKey": "API key",
+ "aiKeyHint": "Create the key at",
+ "aiUrl": "Address (chat/completions)",
+ "aiModel": "Model",
+ "aiModelHint": "Empty = the model shown. Only change it if the service drops it.",
+ "aiAsk": "Ask the AI",
+ "aiThinking": "Thinking…",
+ "aiThinkingLong": "The AI is choosing… (it can take a few seconds)",
+ "aiHint": "✨ Type or dictate on the phone what you feel like, e.g. “90s family comedies”, and press Ask the AI.",
+ "aiError_off": "The AI assistant is off (Settings → AI assistant).",
+ "aiError_key": "The AI key was not accepted. Check it in Settings.",
+ "aiError_network": "Could not reach the AI. Try again or pick another service in Settings.",
+ "aiError_answer": "The AI gave an odd answer. Try again with other words.",
+ "aiError_none": "None of the suggested titles were found in your add-ons."
 }

@@ -30,6 +30,7 @@ public:
     RemoteServer(Settings *settings, AddonManager *addons, Iptv *iptv, TorrentEngine *engine, Dlna *dlna,
                  QObject *parent = nullptr);
 
+    void setAi(class AiAssistant *ai) { m_ai = ai; }
     QStringList addresses() const;
     bool running() const;
 
@@ -73,5 +74,6 @@ private:
     Iptv *m_iptv;
     TorrentEngine *m_engine;
     Dlna *m_dlna;
+    class AiAssistant *m_ai = nullptr;
     QTcpServer *m_server = nullptr;
 };

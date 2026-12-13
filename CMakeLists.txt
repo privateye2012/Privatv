@@ -33,6 +33,7 @@ qt_add_executable(privatv
     src/dlna.h src/dlna.cpp
     src/systemcontrol.h src/systemcontrol.cpp
     src/updater.h src/updater.cpp
+    src/aiassistant.h src/aiassistant.cpp
     src/netfactory.h
 )
 

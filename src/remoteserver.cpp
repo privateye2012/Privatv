@@ -1,5 +1,6 @@
 #include "remoteserver.h"
 #include "tmdb.h"
+#include "aiassistant.h"
 #include "addonmanager.h"
 #include "dlna.h"
 #include "iptv.h"
@@ -182,11 +183,16 @@ void RemoteServer::handle(QTcpSocket *s, const Request &r)
             {"tmdbKey", m_settings->value("tmdbKey").toString()},
             {"streamingServer", m_settings->value("streamingServer").toString()},
             {"addons", addons},
+            {"aiProvider", m_settings->value("aiProvider").toString()},
+            {"aiKey", m_settings->value("aiKey").toString()},
+            {"aiModel", m_settings->value("aiModel").toString()},
+            {"aiUrl", m_settings->value("aiUrl").toString()},
+            {"aiProviders", m_ai ? QJsonArray::fromVariantList(m_ai->providers()) : QJsonArray()},
         };
         reply(s, 200, QJsonDocument(o).toJson(QJsonDocument::Compact));
     } else if (r.path == "/api/config" && r.method == "POST") {
         bool reloadTv = false;
-        for (const char *k : {"epgUrl", "tmdbKey", "streamingServer"}) {
+        for (const char *k : {"epgUrl", "tmdbKey", "streamingServer", "aiProvider", "aiKey", "aiModel", "aiUrl"}) {
             if (body.contains(k)) {
                 m_settings->set(k, body[k].toString().trimmed());
                 reloadTv = reloadTv || QLatin1String(k) == QLatin1String("epgUrl");
@@ -354,6 +360,26 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
             if (sock)
                 replyJson(sock, *out);
         });
+        return true;
+    }
+    if (r.path == "/api/ai") {
+        // "What do you feel like watching?" from the phone or the /tv page.
+        if (!m_ai) {
+            replyJson(sock, QJsonObject{{"ok", false}, {"error", "off"}});
+            return true;
+        }
+        m_ai->suggest(QString::fromUtf8(r.query.value("q")), std::function<void(QVariantMap)>([this, sock](QVariantMap res) {
+            if (!sock)
+                return;
+            QJsonArray items;
+            for (const QVariant &v : res.value("items").toList()) {
+                QJsonObject o = slimItem(v.toMap());
+                o["why"] = v.toMap().value("why").toString();
+                items.append(o);
+            }
+            replyJson(sock, QJsonObject{{"ok", res.value("ok").toBool()}, {"error", res.value("error").toString()},
+                                        {"title", res.value("title").toString()}, {"items", items}});
+        }));
         return true;
     }
     if (r.path == "/api/describe") {

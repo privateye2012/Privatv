@@ -82,6 +82,11 @@ QVariantMap Settings::defaults()
         {"epgUrl", QString::fromLatin1(kPtGuide)},
         // Metadata / streaming
         {"tmdbKey", ""},
+        // AI assistant ("what do you feel like watching?")
+        {"aiProvider", "free"},
+        {"aiKey", ""},
+        {"aiModel", ""},
+        {"aiUrl", ""},
         {"streamingServer", "http://127.0.0.1:11470"},
         // Interface
         {"animations", true},
@@ -108,7 +113,7 @@ void Settings::resetToDefaults()
     const QVariantMap d = defaults();
     for (auto it = d.begin(); it != d.end(); ++it) {
         // Keep what the user typed in (keys, lists, server) and the PIN.
-        if (it.key() == "tmdbKey" || it.key() == "m3uUrls" || it.key() == "epgUrl" || it.key() == "remotePin")
+        if (it.key() == "tmdbKey" || it.key() == "aiKey" || it.key() == "aiUrl" || it.key() == "m3uUrls" || it.key() == "epgUrl" || it.key() == "remotePin")
             continue;
         set(it.key(), it.value());
     }

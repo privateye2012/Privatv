@@ -159,5 +159,22 @@
  "updateNoNet": "Sem ligação ao GitHub. Tenta mais tarde.",
  "updateNoGit": "Esta instalação não veio do GitHub: atualiza à mão.",
  "updateManual": "Há uma versão nova. Para a instalar: sudo ./deploy/update.sh na pasta do projeto.",
- "updateDone": "JIMMY atualizado ✓"
+ "updateDone": "JIMMY atualizado ✓",
+ "aiSection": "Assistente IA",
+ "aiProvider": "Serviço de IA",
+ "aiProviderHint": "Na pesquisa, diz o que te apetece ver e a IA faz uma lista. O serviço grátis sem chave pode ser lento ou estar cheio; o Gemini e o Groq são grátis com uma chave.",
+ "aiKey": "Chave da API",
+ "aiKeyHint": "Cria a chave em",
+ "aiUrl": "Endereço (chat/completions)",
+ "aiModel": "Modelo",
+ "aiModelHint": "Vazio = o modelo indicado. Só muda se o serviço o deixar de ter.",
+ "aiAsk": "Pedir à IA",
+ "aiThinking": "A pensar…",
+ "aiThinkingLong": "A IA está a escolher… (pode demorar uns segundos)",
+ "aiHint": "✨ Escreve ou dita no telemóvel o que te apetece, ex.: «comédias dos anos 90 para ver em família», e carrega em Pedir à IA.",
+ "aiError_off": "O assistente IA está desligado (Definições → Assistente IA).",
+ "aiError_key": "A chave da IA não foi aceite. Verifica-a nas Definições.",
+ "aiError_network": "Não foi possível falar com a IA. Tenta outra vez ou escolhe outro serviço nas Definições.",
+ "aiError_answer": "A IA respondeu de forma estranha. Tenta de novo, com outras palavras.",
+ "aiError_none": "Nenhum dos títulos sugeridos foi encontrado nas tuas extensões."
 }

@@ -24,6 +24,7 @@
 #include "dlna.h"
 #include "systemcontrol.h"
 #include "updater.h"
+#include "aiassistant.h"
 
 int main(int argc, char *argv[])
 {
@@ -74,6 +75,8 @@ int main(int argc, char *argv[])
     auto *torrents = new TorrentEngine(settings, &app);
     auto *dlna = new Dlna(&app);
     auto *remote = new RemoteServer(settings, addons, iptv, torrents, dlna, &app);
+    auto *ai = new AiAssistant(settings, addons, nam, &app);
+    remote->setAi(ai);
 
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Settings", settings);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "I18n", i18n);
@@ -87,12 +90,14 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Dlna", dlna);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "System", new SystemControl(&app));
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Updater", new Updater(settings, &app));
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Ai", ai);
     qmlRegisterType<MpvObject>("PrivaTV.Core", 1, 0, "MpvObject");
 
     QQmlApplicationEngine engine;
     engine.setNetworkAccessManagerFactory(new CachedNamFactory);
     addons->setEngine(&engine);
     tmdb->setEngine(&engine);
+    ai->setEngine(&engine);
     engine.rootContext()->setContextProperty(QStringLiteral("startWindowed"), cli.isSet(windowed));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);

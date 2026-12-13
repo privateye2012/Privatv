@@ -35,6 +35,9 @@
   .type { display:flex; gap:8px; margin-top:16px; }
   input, textarea { width:100%; background:var(--panel); color:var(--text); border:1px solid var(--panel2); border-radius:12px; padding:12px; font-size:16px; font-family:inherit; }
   textarea { min-height:90px; resize:vertical; }
+  .ai { display:flex; gap:12px; padding:10px; margin:8px 0; background:var(--panel); border-radius:14px; }
+  .ai .aip { flex:0 0 72px; height:108px; border-radius:10px; background:var(--panel2) center/cover; }
+  .ai b { display:block; } .ai small { color:var(--dim); } .ai p { margin:6px 0 0; font-size:14px; color:var(--text); opacity:.85; }
   .send { background:var(--accent); color:#fff; border:0; border-radius:12px; padding:0 16px; font-size:16px; }
   label { display:block; margin:18px 0 6px; color:var(--dim); font-size:14px; }
   .addon { display:flex; align-items:center; justify-content:space-between; background:var(--panel); border-radius:12px; padding:10px 12px; margin:8px 0; }
@@ -126,7 +129,8 @@
   </section>
 
   <section id="watch" class="hidden">
-    <div class="type"><input id="wq" placeholder="Procurar filmes e séries…" enterkeyhint="search"><button class="send" id="wgo">🔍</button></div>
+    <div class="type"><input id="wq" placeholder="Procurar, ou dizer o que te apetece…" enterkeyhint="search"><button class="send" id="wgo">🔍</button><button class="send" id="wai" title="Pedir à IA">✨</button></div>
+    <p style="color:var(--dim);font-size:13px;margin:8px 2px 0">✨ Diz o que te apetece (usa o 🎤 do teclado), ex.: «terror que não seja muito assustador», e toca em ✨.</p>
     <div id="wrows"></div>
   </section>
 
@@ -156,6 +160,11 @@
     <input id="epg" autocapitalize="off" spellcheck="false">
     <label>Chave da API do TMDB (capas, sinopses e trailers em português)</label>
     <input id="tmdb" autocapitalize="off" spellcheck="false">
+    <label>Assistente IA (diz o que te apetece ver e ele faz uma lista)</label>
+    <select id="aiProv" style="width:100%;background:var(--panel);color:var(--text);border:1px solid var(--panel2);border-radius:12px;padding:12px;font-size:16px"></select>
+    <div id="aiKeyBox"><label id="aiKeyLabel">Chave da API</label><input id="aiKey" autocapitalize="off" spellcheck="false"></div>
+    <div id="aiUrlBox"><label>Endereço (…/chat/completions)</label><input id="aiUrl" autocapitalize="off" spellcheck="false"></div>
+    <label>Modelo (vazio = o indicado)</label><input id="aiModel" autocapitalize="off" spellcheck="false">
     <label>Servidor de streaming para torrents</label>
     <input id="server" autocapitalize="off" spellcheck="false">
     <button class="btn send save" id="saveCfg">Guardar</button>
@@ -252,6 +261,11 @@ async function loadConfig() {
   $("epg").value = c.epgUrl || "";
   $("tmdb").value = c.tmdbKey || "";
   $("server").value = c.streamingServer || "";
+  aiProviders = c.aiProviders || [];
+  $("aiProv").innerHTML = aiProviders.map(p => `<option value="${esc(p.value)}">${esc(p.value === "off" ? "Desligado" : p.label)}</option>`).join("");
+  $("aiProv").value = c.aiProvider || "off";
+  $("aiKey").value = c.aiKey || ""; $("aiModel").value = c.aiModel || ""; $("aiUrl").value = c.aiUrl || "";
+  aiForm();
   const box = $("addons"); box.innerHTML = "";
   (c.addons || []).forEach(a => {
     const row = document.createElement("div"); row.className = "addon";
@@ -277,8 +291,18 @@ $("install").onclick = async () => {
   if (r.ok) { $("addonUrl").value = ""; loadConfig(); }
 };
 
+let aiProviders = [];
+function aiForm() {
+  const p = aiProviders.find(x => x.value === $("aiProv").value) || {};
+  $("aiKeyBox").style.display = p.needsKey ? "" : "none";
+  $("aiUrlBox").style.display = p.value === "custom" ? "" : "none";
+  $("aiKeyLabel").textContent = "Chave da API" + (p.keyUrl ? " — cria-a em " + p.keyUrl : "");
+  $("aiModel").placeholder = p.model || "";
+}
+$("aiProv").onchange = () => { $("aiModel").value = ""; aiForm(); };
 $("saveCfg").onclick = async () => {
   await api("/api/config", {
+    aiProvider: $("aiProv").value, aiKey: $("aiKey").value, aiModel: $("aiModel").value, aiUrl: $("aiUrl").value,
     m3uUrls: $("m3u").value.split(/\s+/).filter(Boolean),
     epgUrl: $("epg").value, tmdbKey: $("tmdb").value, streamingServer: $("server").value,
   });
@@ -309,6 +333,24 @@ async function doSearch() {
   const res = await api("/api/search?q=" + encodeURIComponent(q));
   renderRows([{ name: "Filmes", items: res.filter(i => i.type === "movie") }, { name: "Séries", items: res.filter(i => i.type === "series") }].filter(r => r.items.length));
 }
+async function askAi() {
+  const q = $("wq").value.trim();
+  if (q.length < 3) return toast("Escreve ou dita o que te apetece ver");
+  $("wq").blur();
+  $("wrows").innerHTML = "<p style='color:var(--dim)'>✨ A IA está a escolher… (pode demorar uns segundos)</p>";
+  const r = await api("/api/ai?q=" + encodeURIComponent(q));
+  const errors = { off: "O assistente IA está desligado. Liga-o em Config.", key: "A chave da IA não foi aceite. Verifica-a em Config.",
+    network: "Não foi possível falar com a IA. Tenta outra vez ou escolhe outro serviço em Config.",
+    answer: "A IA respondeu de forma estranha. Tenta com outras palavras.", none: "Nenhum dos títulos sugeridos foi encontrado nas tuas extensões." };
+  if (!r || !r.ok) { $("wrows").innerHTML = `<p style='color:var(--dim)'>⚠ ${esc(errors[(r && r.error) || "network"] || errors.network)}</p>`; return; }
+  items = {};
+  r.items.forEach(it => items[it.type + ":" + it.id] = it);
+  $("wrows").innerHTML = `<div class="wrow"><h3>✨ ${esc(r.title || q)}</h3></div>` + r.items.map(it =>
+    `<div class="ai" data-id="${esc(it.id)}" data-type="${esc(it.type)}"><div class="aip" style="background-image:url('${esc(it.poster || "")}')"></div>
+      <div><b>${esc(it.name)}</b><small>${esc([it.releaseInfo || it.year, it.type === "series" ? "Série" : "Filme", it.imdbRating && "★ " + it.imdbRating].filter(Boolean).join(" · "))}</small><p>${esc(it.why || "")}</p></div></div>`).join("");
+  document.querySelectorAll(".ai").forEach(p => p.onclick = () => openDetail(items[p.dataset.type + ":" + p.dataset.id]));
+}
+$("wai").onclick = askAi;
 $("wgo").onclick = doSearch;
 $("wq").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
 

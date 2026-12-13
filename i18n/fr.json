@@ -159,5 +159,22 @@
  "updateNoNet": "Impossible de joindre GitHub. Réessayez plus tard.",
  "updateNoGit": "Cette installation ne vient pas de GitHub : mettez à jour à la main.",
  "updateManual": "Une nouvelle version est disponible. Pour l'installer : sudo ./deploy/update.sh dans le dossier du projet.",
- "updateDone": "JIMMY mis à jour ✓"
+ "updateDone": "JIMMY mis à jour ✓",
+ "aiSection": "Assistant IA",
+ "aiProvider": "Service d'IA",
+ "aiProviderHint": "Dans la recherche, dites ce que vous voulez regarder et l'IA fait une liste. Le service gratuit sans clé peut être lent ; Gemini et Groq sont gratuits avec une clé.",
+ "aiKey": "Clé d'API",
+ "aiKeyHint": "Créez la clé sur",
+ "aiUrl": "Adresse (chat/completions)",
+ "aiModel": "Modèle",
+ "aiModelHint": "Vide = le modèle indiqué. À changer seulement si le service le retire.",
+ "aiAsk": "Demander à l'IA",
+ "aiThinking": "Réflexion…",
+ "aiThinkingLong": "L'IA choisit… (quelques secondes)",
+ "aiHint": "✨ Écrivez ou dictez sur le téléphone ce qui vous tente, ex. « comédies des années 90 en famille », puis Demander à l'IA.",
+ "aiError_off": "L'assistant IA est désactivé (Paramètres → Assistant IA).",
+ "aiError_key": "La clé de l'IA a été refusée. Vérifiez-la dans les Paramètres.",
+ "aiError_network": "Impossible de joindre l'IA. Réessayez ou choisissez un autre service.",
+ "aiError_answer": "L'IA a donné une réponse étrange. Réessayez autrement.",
+ "aiError_none": "Aucun titre suggéré n'a été trouvé dans vos extensions."
 }

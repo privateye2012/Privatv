@@ -100,6 +100,20 @@ A box (ou um PC com o JIMMY) funciona como servidor na rede de casa:
 - **Recetor**: com a página `/tv` aberta, a TV aparece no telemóvel em **Ver → Ver onde?**, como um Chromecast.
 - **DLNA**: a maioria das smart TVs aparece sozinha na mesma lista e usa o leitor da própria TV.
 
+## Assistente IA: «o que te apetece ver?»
+
+Na Pesquisa (TV) ou no separador **Ver** do telemóvel escreve, ou dita com o 🎤 do teclado, o que te apetece, por exemplo «comédias dos anos 90 para ver em família», e carrega em **✨ Pedir à IA**. A IA sugere títulos e o JIMMY procura cada um nas tuas extensões: a lista aparece com capas, pronta a ver; os títulos que a IA inventar ou que não existam nas extensões ficam de fora.
+
+O serviço escolhe-se em Definições → Assistente IA (ou no telemóvel, em Configurar, mais fácil para colar a chave):
+
+- **Grátis, sem chave** (Pollinations): funciona logo, mas pode ser lento ou estar cheio.
+- **Google Gemini**: grátis, com uma chave criada em aistudio.google.com/apikey.
+- **Groq**: grátis, com uma chave criada em console.groq.com/keys.
+- **DeepSeek**: pago (muito barato), chave em platform.deepseek.com.
+- **Outro**: qualquer serviço compatível com a API da OpenAI (endereço, chave e modelo).
+
+O texto que escreves é enviado ao serviço escolhido.
+
 ## Torrents sem serviços pagos
 
 O JIMMY tem um motor de streaming de torrents integrado (porta 11470, compatível com o do Stremio):
