@@ -330,6 +330,10 @@ void MpvObject::applySettings(const QVariantMap &s)
         set("framedrop", "decoder+vo");
         // Seek to the nearest keyframe (resume, ← →): much faster on a weak CPU.
         set("hr-seek", "no");
+        // The video kept in memory: enough for the read-ahead above, but
+        // well under mpv's 200 MB default, which a 2 GB box feels.
+        set("demuxer-max-bytes", "96MiB");
+        set("demuxer-max-back-bytes", "16MiB");
     } else {
         set("scale", "spline36");
         set("dscale", "mitchell");
@@ -341,6 +345,8 @@ void MpvObject::applySettings(const QVariantMap &s)
         set("vd-lavc-skiploopfilter", "default");
         set("framedrop", "vo");
         set("hr-seek", "default");
+        set("demuxer-max-bytes", "150MiB");
+        set("demuxer-max-back-bytes", "50MiB");
     }
 }
 

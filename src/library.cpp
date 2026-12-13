@@ -1,5 +1,6 @@
 #include "library.h"
 #include "paths.h"
+#include "playback.h"
 
 #include <QDateTime>
 #include <algorithm>
@@ -17,6 +18,11 @@ static QString libraryFile()
 Library::Library(QObject *parent) : QObject(parent)
 {
     reload();
+    // The film is over: the menus catch up with what changed meanwhile.
+    connect(Playback::instance(), &Playback::activeChanged, this, [this] {
+        if (!Playback::isActive() && m_deferred)
+            touch();
+    });
 }
 
 void Library::reload()
@@ -201,6 +207,14 @@ bool Library::toggleFavorite(const QVariantMap &item)
 
 void Library::touch()
 {
+    // While a film plays the progress is saved every 10 s: telling the
+    // hidden menus each time would redraw their rows and posters behind the
+    // video for nothing. They are told once, when the film ends.
+    if (Playback::isActive()) {
+        m_deferred = true;
+        return;
+    }
+    m_deferred = false;
     ++m_revision;
     emit changed();
 }

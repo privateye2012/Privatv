@@ -7,7 +7,11 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QTimer>
 #include <clocale>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 
 #include "accounts.h"
 #include "addonmanager.h"
@@ -123,6 +127,25 @@ int main(int argc, char *argv[])
 
     addons->refreshManifests();
     iptv->reload();
+
+    // A film starts: once it is under way, hand back the memory the menus
+    // used (freed JavaScript objects, the window's spare graphics caches,
+    // and the heap's empty pages), so the box has the most room for video.
+    QObject::connect(Playback::instance(), &Playback::activeChanged, &app, [&engine] {
+        if (!Playback::isActive())
+            return;
+        QTimer::singleShot(8000, &engine, [&engine] {
+            if (!Playback::isActive())
+                return;
+            engine.collectGarbage();
+            for (QObject *o : engine.rootObjects())
+                if (auto *w = qobject_cast<QQuickWindow *>(o))
+                    w->releaseResources();
+#if defined(__GLIBC__)
+            malloc_trim(0);
+#endif
+        });
+    });
 
     return app.exec();
 }

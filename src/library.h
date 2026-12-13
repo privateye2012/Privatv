@@ -75,6 +75,7 @@ private:
     QVariantMap m_watched;
     QVariantMap m_subs;      // videoId -> {sub, delay, speed, updated}   // id -> {type, name, poster, videos: [ids], all: bool, updated}
     int m_revision = 0;
+    bool m_deferred = false;   // changed while a film played
     QVariantList m_favorites;
     QVariantList m_picks;
 };

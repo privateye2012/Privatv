@@ -68,6 +68,7 @@ signals:
     void runningChanged();
 
 private:
+    void applyPlaybackLimits();
     void onConnection(QTcpSocket *s);
     void ensureSession();
     void housekeeping();

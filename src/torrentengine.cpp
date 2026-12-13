@@ -483,6 +483,15 @@ private:
 
 // ---------------------------------------------------------------- engine
 
+void TorrentEngine::applyPlaybackLimits()
+{
+    if (!m_session)
+        return;
+    lt::settings_pack sp;
+    sp.set_int(lt::settings_pack::upload_rate_limit, Playback::isActive() ? 256 * 1024 : 0);
+    m_session->apply_settings(std::move(sp));
+}
+
 TorrentEngine::TorrentEngine(Settings *settings, QObject *parent)
     : QObject(parent), m_settings(settings)
 {
@@ -511,6 +520,7 @@ TorrentEngine::TorrentEngine(Settings *settings, QObject *parent)
     auto *timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, &TorrentEngine::housekeeping);
     timer->start(1000);
+    connect(Playback::instance(), &Playback::activeChanged, this, &TorrentEngine::applyPlaybackLimits);
 }
 
 TorrentEngine::~TorrentEngine()
@@ -551,6 +561,10 @@ void TorrentEngine::ensureSession()
     // Find peers sooner when a video starts.
     sp.set_int(lt::settings_pack::connection_speed, 60);
     sp.set_int(lt::settings_pack::torrent_connect_boost, 40);
+    // Sending to other peers is kept modest while a film plays: on most
+    // home connections a full upload slows the download down (and so the
+    // film), and it costs the box CPU.
+    sp.set_int(lt::settings_pack::upload_rate_limit, Playback::isActive() ? 256 * 1024 : 0);
     m_session = std::make_unique<lt::session>(lt::session_params(sp));
 }
 
