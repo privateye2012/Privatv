@@ -359,5 +359,16 @@
  "gameHintShort": "Arrows: move · a bone makes Jimmy big and scares the cats",
  "sourceCam": "Filmed in cinema",
  "gameReadyOk": "Press OK to watch",
- "gameReadyMore": "ready · or keep playing"
+ "gameReadyMore": "ready · or keep playing",
+ "subCommunityApplied": "Community fix applied: %1 (%2 people). To undo: Subtitles → 0",
+ "subCommunityOn": "Community fix (%1)",
+ "subCommunityHas": "There is a community fix (%1)",
+ "subCommunityUse": "Use",
+ "subShare": "Share with the community",
+ "subSharedShort": "Shared",
+ "subShared": "Thanks! Your fix is now there for everyone with this subtitle and video",
+ "subShareSignIn": "Sign in (Profile) to share fixes",
+ "subShareFailed": "Couldn't share right now",
+ "subCommunitySetting": "Community subtitle fixes",
+ "subCommunityHint": "When someone fixed the timing of the subtitle you pick for the same video file, it's applied by itself. You can share yours in Subtitles."
 }

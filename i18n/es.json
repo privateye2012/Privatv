@@ -359,5 +359,16 @@
  "gameHintShort": "Flechas: mover · el hueso hace crecer a Jimmy y asusta a los gatos",
  "sourceCam": "Grabado en el cine",
  "gameReadyOk": "Pulsa OK para ver",
- "gameReadyMore": "lista · o sigue jugando"
+ "gameReadyMore": "lista · o sigue jugando",
+ "subCommunityApplied": "Ajuste de la comunidad aplicado: %1 (%2 personas). Para deshacer: Subtítulos → 0",
+ "subCommunityOn": "Ajuste de la comunidad (%1)",
+ "subCommunityHas": "Hay un ajuste de la comunidad (%1)",
+ "subCommunityUse": "Usar",
+ "subShare": "Compartir con la comunidad",
+ "subSharedShort": "Compartido",
+ "subShared": "¡Gracias! Tu ajuste queda disponible para todos con este subtítulo y vídeo",
+ "subShareSignIn": "Inicia sesión (Perfil) para compartir ajustes",
+ "subShareFailed": "No se pudo compartir ahora",
+ "subCommunitySetting": "Ajustes de subtítulos de la comunidad",
+ "subCommunityHint": "Si alguien ajustó el subtítulo que eliges para el mismo archivo de vídeo, el ajuste se aplica solo. El tuyo lo puedes compartir en Subtítulos."
 }

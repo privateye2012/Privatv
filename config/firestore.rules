@@ -5,6 +5,19 @@ service cloud.firestore {
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    // Subtitle timing fixes shared with everyone: anyone reads them; each
+    // signed-in person writes only their own, with sane numbers.
+    match /subfixes/{key}/votes/{uid} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['delay', 'speed', 'at', 'videoId', 'lang'])
+        && request.resource.data.delay is number
+        && request.resource.data.delay > -600 && request.resource.data.delay < 600
+        && request.resource.data.speed is number
+        && request.resource.data.speed > 0.8 && request.resource.data.speed < 1.25
+        && request.resource.data.videoId is string && request.resource.data.videoId.size() <= 120
+        && request.resource.data.lang is string && request.resource.data.lang.size() <= 12;
+    }
     match /{document=**} {
       allow read, write: if false;
     }

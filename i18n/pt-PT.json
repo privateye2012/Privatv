@@ -359,5 +359,16 @@
  "gameHintShort": "Setas: mexer · o osso faz o Jimmy crescer e assusta os gatos",
  "sourceCam": "Gravado no cinema",
  "gameReadyOk": "Carrega OK para ver",
- "gameReadyMore": "pronto · ou continua a jogar"
+ "gameReadyMore": "pronto · ou continua a jogar",
+ "subCommunityApplied": "Acerto da comunidade aplicado: %1 (%2 pessoas). Para repor: Legendas → 0",
+ "subCommunityOn": "Acerto da comunidade (%1)",
+ "subCommunityHas": "Há um acerto da comunidade (%1)",
+ "subCommunityUse": "Usar",
+ "subShare": "Partilhar com a comunidade",
+ "subSharedShort": "Partilhado",
+ "subShared": "Obrigado! O teu acerto fica disponível para todos com esta legenda e este vídeo",
+ "subShareSignIn": "Inicia sessão (Perfil) para partilhar acertos",
+ "subShareFailed": "Não foi possível partilhar agora",
+ "subCommunitySetting": "Acertos de legendas da comunidade",
+ "subCommunityHint": "Quando alguém acertou a legenda que escolhes para o mesmo ficheiro de vídeo, o acerto entra sozinho. O teu, acertado à mão ou pela voz, podes partilhar em Legendas."
 }

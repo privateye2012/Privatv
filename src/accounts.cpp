@@ -5,6 +5,7 @@
 #include "paths.h"
 #include "settings.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -13,6 +14,8 @@
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QUrlQuery>
+#include <algorithm>
 #include <memory>
 
 static qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
@@ -546,4 +549,112 @@ void Accounts::signOut()
     } else {
         finish();
     }
+}
+
+// ------------------------------------------------------------ subtitle fixes
+
+QString Accounts::fixesUrl(const QString &videoKey, const QString &subUrl) const
+{
+    const QByteArray id = QCryptographicHash::hash((videoKey.toLower() + QLatin1Char('|') + subUrl).toUtf8(),
+                                                   QCryptographicHash::Sha1).toHex();
+    const QString base = m_emulator.isEmpty() ? QStringLiteral("https://firestore.googleapis.com/v1")
+                                              : QStringLiteral("http://%1:8085/v1").arg(m_emulator);
+    return base + QStringLiteral("/projects/") + m_project + QStringLiteral("/databases/(default)/documents/subfixes/")
+           + QString::fromLatin1(id) + QStringLiteral("/votes");
+}
+
+static double numberOf(const QJsonObject &field)
+{
+    if (field.contains("doubleValue")) return field["doubleValue"].toDouble();
+    return field["integerValue"].toString().toDouble();
+}
+
+void Accounts::subtitleFixes(const QString &videoKey, const QString &subUrl, const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    auto reply = [this, cb](int count, double delay, double speed) mutable {
+        if (cb.isCallable() && m_engine)
+            cb.call({m_engine->toScriptValue(QVariantMap{{"count", count}, {"delay", delay}, {"speed", speed}})});
+    };
+    if (!loginAvailable() || videoKey.isEmpty() || subUrl.isEmpty()) {
+        reply(0, 0, 1);
+        return;
+    }
+    QUrl url(fixesUrl(videoKey, subUrl));
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("pageSize"), QStringLiteral("100"));
+    if (!m_apiKey.isEmpty())
+        q.addQueryItem(QStringLiteral("key"), m_apiKey);
+    url.setQuery(q);
+    QNetworkRequest req(url);
+    req.setTransferTimeout(10000);
+    QNetworkReply *r = m_nam->get(req);
+    connect(r, &QNetworkReply::finished, this, [r, reply]() mutable {
+        r->deleteLater();
+        QVector<double> delays, speeds;
+        for (const QJsonValue &v : QJsonDocument::fromJson(r->readAll()).object()["documents"].toArray()) {
+            const QJsonObject f = v.toObject()["fields"].toObject();
+            delays << numberOf(f["delay"].toObject());
+            const double sp = numberOf(f["speed"].toObject());
+            speeds << (sp > 0 ? sp : 1.0);
+        }
+        if (delays.isEmpty()) {
+            reply(0, 0, 1);
+            return;
+        }
+        // The middle value: one wrong fix does not spoil it for everyone.
+        auto median = [](QVector<double> v) {
+            std::sort(v.begin(), v.end());
+            const int n = v.size();
+            return n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
+        };
+        reply(delays.size(), median(delays), median(speeds));
+    });
+}
+
+void Accounts::shareSubtitleFix(const QString &videoKey, const QString &subUrl, double delay, double speed,
+                                const QString &videoId, const QString &lang, const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    auto reply = [this, cb](bool ok, const QString &error) mutable {
+        if (cb.isCallable() && m_engine)
+            cb.call({m_engine->toScriptValue(QVariantMap{{"ok", ok}, {"error", error}})});
+    };
+    if (!loginAvailable() || videoKey.isEmpty() || subUrl.isEmpty()) {
+        reply(false, QStringLiteral("off"));
+        return;
+    }
+    if (m_uid.isEmpty()) {
+        reply(false, QStringLiteral("signin"));
+        return;
+    }
+    if (std::abs(delay) > 600 || speed < 0.8 || speed > 1.25) {
+        reply(false, QStringLiteral("off"));
+        return;
+    }
+    withToken([this, videoKey, subUrl, delay, speed, videoId, lang, reply](bool ok) mutable {
+        if (!ok) {
+            reply(false, QStringLiteral("network"));
+            return;
+        }
+        const QJsonObject fields{
+            {"delay", QJsonObject{{"doubleValue", delay}}},
+            {"speed", QJsonObject{{"doubleValue", speed}}},
+            {"at", QJsonObject{{"integerValue", QString::number(nowMs())}}},
+            {"videoId", QJsonObject{{"stringValue", videoId.left(120)}}},
+            {"lang", QJsonObject{{"stringValue", lang.left(12)}}}};
+        QNetworkRequest req{QUrl(fixesUrl(videoKey, subUrl) + QLatin1Char('/') + m_uid)};
+        req.setRawHeader("Authorization", "Bearer " + m_idToken.toUtf8());
+        req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        req.setTransferTimeout(15000);
+        QNetworkReply *r = m_nam->sendCustomRequest(req, "PATCH",
+                                                    QJsonDocument(QJsonObject{{"fields", fields}}).toJson(QJsonDocument::Compact));
+        connect(r, &QNetworkReply::finished, this, [r, reply]() mutable {
+            r->deleteLater();
+            const int st = statusOf(r);
+            if (st != 200)
+                qWarning("Accounts: sharing a subtitle fix failed (%d) %s", st, r->readAll().left(300).constData());
+            reply(st == 200, st == 200 ? QString() : QStringLiteral("network"));
+        });
+    });
 }

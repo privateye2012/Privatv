@@ -253,6 +253,16 @@ void MpvObject::processEvents()
         case MPV_EVENT_FILE_LOADED:
             emit fileLoaded();
             break;
+        case MPV_EVENT_PLAYBACK_RESTART: {
+            // The window may already be set up from the previous file (no
+            // change to observe): the first frame is the sign it is up.
+            int vo = 0;
+            if (!m_videoReady && mpv_get_property(m_mpv.get(), "vo-configured", MPV_FORMAT_FLAG, &vo) >= 0 && vo) {
+                m_videoReady = true;
+                emit videoReadyChanged();
+            }
+            break;
+        }
         case MPV_EVENT_END_FILE: {
             auto *e = static_cast<mpv_event_end_file *>(ev->data);
             if (e->reason == MPV_END_FILE_REASON_EOF)
@@ -340,6 +350,12 @@ void MpvObject::play(const QString &url, double startSeconds)
     // Subtitle timing fixes belong to one video only.
     mpv_set_property_string(m_mpv.get(), "sub-delay", "0");
     mpv_set_property_string(m_mpv.get(), "sub-speed", "1");
+    // A new file (another quality, the next episode): no picture until
+    // it shows its first frame, so the loading screen (and the game) comes up.
+    if (m_videoReady) {
+        m_videoReady = false;
+        emit videoReadyChanged();
+    }
     command({"loadfile", url, "replace"});
     mpv_set_property_string(m_mpv.get(), "pause", "no");
 }

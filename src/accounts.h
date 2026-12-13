@@ -57,6 +57,16 @@ public:
     Q_INVOKABLE void signOut();
     Q_INVOKABLE void syncNow();
 
+    // Subtitle timing fixes shared by everyone ("the community"): one per
+    // person for a subtitle on a given video file, read by all. videoKey
+    // names the file (torrent hash and file, or the release file name),
+    // subUrl the subtitle from the add-on.
+    // fixes: callback({count, delay, speed}) with the median of all (count 0: none).
+    Q_INVOKABLE void subtitleFixes(const QString &videoKey, const QString &subUrl, const QJSValue &callback);
+    // share: callback({ok, error}); error: off, signin, network.
+    Q_INVOKABLE void shareSubtitleFix(const QString &videoKey, const QString &subUrl, double delay, double speed,
+                                      const QString &videoId, const QString &lang, const QJSValue &callback);
+
 signals:
     void currentChanged();
     void syncChanged();
@@ -79,6 +89,7 @@ private:
     QString authUrl(const QString &method) const;
     QString tokenUrl() const;
     QString docUrl() const;
+    QString fixesUrl(const QString &videoKey, const QString &subUrl) const;
     void post(const QString &url, const QJsonObject &body, std::function<void(int, QJsonObject)> done);
     void withToken(std::function<void(bool)> done);
     void fetchDoc(std::function<void(int, QJsonObject)> done);

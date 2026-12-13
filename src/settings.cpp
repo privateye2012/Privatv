@@ -144,6 +144,7 @@ QVariantMap Settings::defaults()
         {"subUpright", true},
         {"subFont", "sans-serif"},
         {"subBold", false},
+        {"subCommunity", true},        // use subtitle fixes shared by others
         {"audioLang", "por,pt,eng,en"},
         {"subLang", "por,pt,pt-PT,pob,pb"},  // Portugal first, Brazil only as fallback
         {"subLang2", "eng,en"},         // when there is none in the main language

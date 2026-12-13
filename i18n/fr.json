@@ -359,5 +359,16 @@
  "gameHintShort": "Flèches : bouger · l'os fait grandir Jimmy et effraie les chats",
  "sourceCam": "Filmé au cinéma",
  "gameReadyOk": "Appuie sur OK pour regarder",
- "gameReadyMore": "prêt · ou continue à jouer"
+ "gameReadyMore": "prêt · ou continue à jouer",
+ "subCommunityApplied": "Réglage de la communauté appliqué : %1 (%2 personnes). Pour annuler : Sous-titres → 0",
+ "subCommunityOn": "Réglage de la communauté (%1)",
+ "subCommunityHas": "Il existe un réglage de la communauté (%1)",
+ "subCommunityUse": "Utiliser",
+ "subShare": "Partager avec la communauté",
+ "subSharedShort": "Partagé",
+ "subShared": "Merci ! Ton réglage est disponible pour tous avec ce sous-titre et cette vidéo",
+ "subShareSignIn": "Connecte-toi (Profil) pour partager",
+ "subShareFailed": "Partage impossible pour l'instant",
+ "subCommunitySetting": "Réglages de sous-titres de la communauté",
+ "subCommunityHint": "Si quelqu'un a recalé le sous-titre choisi pour le même fichier vidéo, le réglage s'applique tout seul. Tu peux partager le tien dans Sous-titres."
 }

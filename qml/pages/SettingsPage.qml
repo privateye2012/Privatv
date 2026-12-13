@@ -321,6 +321,14 @@ FocusScope {
             }
             OptionRow {
                 objectName: "row"; width: col.width
+                label: I18n.s.subCommunitySetting
+                hint: I18n.s.subCommunityHint
+                options: page.onOff()
+                value: Settings.values.subCommunity
+                onChosen: (v) => Settings.set("subCommunity", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
                 label: I18n.s.audioLang
                 options: [
                     { value: "por,pt,eng,en", label: "Português (Portugal)" },

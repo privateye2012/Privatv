@@ -286,6 +286,7 @@ FocusScope {
         return s
     }
     function nudgeSub(step) {
+        communityApplied = false; shareDone = false
         subDelay = Math.round((subDelay + step) * 100) / 100
         mpv.setProp("sub-delay", subDelay)
         subsChanged()
@@ -300,7 +301,67 @@ FocusScope {
         subDelay = 0; subSpeed = 1
         mpv.setProp("sub-delay", 0)
         mpv.setProp("sub-speed", 1)
+        communityApplied = false; shareDone = false
         subsChanged()
+    }
+
+    // ------------------------------------------------ community subtitle fixes
+    // A fix (delay/speed) someone found for this subtitle on this exact
+    // video file is shared with everyone: applied by itself when you pick
+    // that subtitle, and yours can be shared the same way.
+    readonly property string videoKey: {
+        var u = String(url || "")
+        var m = u.match(/^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/([0-9a-fA-F]{32,40})\/(\d+)/)
+        if (m) return "bt:" + m[1].toLowerCase() + ":" + m[2]
+        var f = ""
+        try { f = decodeURIComponent(u.split("?")[0].split("/").pop() || "") } catch (e) { f = "" }
+        return /\.(mkv|mp4|avi|m4v|webm)$/i.test(f) && f.length > 12 ? "file:" + f.toLowerCase() : ""
+    }
+    property var community: ({ count: 0 })
+    property bool communityApplied: false
+    property bool shareDone: false
+    property bool communityApply: false
+    function currentSub() { return mpv.tracks.filter(function(t) { return t.type === "sub" && t.selected })[0] }
+    function subUrlOf(t) { return t && t.external ? String(t["external-filename"] || "") : "" }
+    readonly property bool canShareFix: !!videoKey && subUrlOf(syncBox.current) !== "" && Accounts.loginAvailable
+                                        && (Math.abs(subDelay) >= 0.05 || Math.abs(subSpeed - 1) > 0.0001) && !communityApplied
+    // A different subtitle: its timing starts from zero (or the community's).
+    function subPicked() {
+        subDelay = 0; subSpeed = 1
+        mpv.setProp("sub-delay", 0)
+        mpv.setProp("sub-speed", 1)
+        communityApply = true
+        communityTimer.restart()
+        subsChanged()
+    }
+    Timer { id: communityTimer; interval: 400; onTriggered: page.checkCommunity(page.communityApply) }
+    function checkCommunity(apply) {
+        community = { count: 0 }; communityApplied = false; shareDone = false; communityApply = false
+        var su = subUrlOf(currentSub())
+        if (!videoKey || !su || Settings.values.subCommunity === false) return
+        Accounts.subtitleFixes(videoKey, su, function(r) {
+            if (page.subUrlOf(page.currentSub()) !== su) return
+            page.community = r
+            if (apply && r.count > 0 && (Math.abs(r.delay) >= 0.05 || Math.abs(r.speed - 1) > 0.0001)) page.useCommunity()
+        })
+    }
+    function useCommunity() {
+        subDelay = community.delay; subSpeed = community.speed
+        mpv.setProp("sub-speed", subSpeed)
+        mpv.setProp("sub-delay", subDelay)
+        communityApplied = true
+        subsChanged()
+        Theme.nav.toast(I18n.s.subCommunityApplied.arg(delayLabel()).arg(community.count))
+    }
+    function shareFix() {
+        var t = currentSub()
+        Accounts.shareSubtitleFix(videoKey, subUrlOf(t), subDelay, subSpeed, videoId || meta.id || "", (t && t.lang) || "", function(r) {
+            if (r.ok) {
+                page.shareDone = true
+                page.community = { count: 0 }
+                Theme.nav.toast(I18n.s.subShared)
+            } else Theme.nav.toast(r.error === "signin" ? I18n.s.subShareSignIn : I18n.s.subShareFailed)
+        })
     }
     property string menuMode: "subs"     // which panel: "audio" or "subs"
     // The button the menu was opened from: the focus goes back there, so
@@ -348,6 +409,7 @@ FocusScope {
                 if (page.menuOpen) syncMinus.forceActiveFocus()
                 return
             }
+            page.communityApplied = false; page.shareDone = false
             page.subDelay = delay; page.subSpeed = speed
             mpv.setProp("sub-speed", speed)
             mpv.setProp("sub-delay", delay)
@@ -450,6 +512,9 @@ FocusScope {
                              (names[picked[k].lang] || picked[k].lang) + " · " + (k + 1), picked[k].lang])
             }
             if (savedExt) page.applySavedTiming(saved)
+            // Your own fix wins; otherwise the community's is used.
+            page.communityApply = !savedExt
+            communityTimer.restart()
         })
     }
 
@@ -1308,15 +1373,57 @@ FocusScope {
                 spacing: Theme.px(10)
                 readonly property real w: (syncBox.width - 4 * spacing) / 5
                 TvButton { id: syncMinus; text: "−1 s"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.nudgeSub(-1)
-                           KeyNavigation.right: syncMinusSmall; KeyNavigation.up: syncAuto }
+                           KeyNavigation.right: syncMinusSmall; KeyNavigation.up: syncAuto
+                           KeyNavigation.down: communityRow.visible ? communityRow.first : null }
                 TvButton { id: syncMinusSmall; text: "−0,1"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.nudgeSub(-0.1)
-                           KeyNavigation.right: syncPlusSmall; KeyNavigation.left: syncMinus; KeyNavigation.up: syncAuto }
+                           KeyNavigation.right: syncPlusSmall; KeyNavigation.left: syncMinus; KeyNavigation.up: syncAuto
+                           KeyNavigation.down: communityRow.visible ? communityRow.first : null }
                 TvButton { id: syncPlusSmall; text: "+0,1"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.nudgeSub(0.1)
-                           KeyNavigation.right: syncPlus; KeyNavigation.left: syncMinusSmall; KeyNavigation.up: syncAuto }
+                           KeyNavigation.right: syncPlus; KeyNavigation.left: syncMinusSmall; KeyNavigation.up: syncAuto
+                           KeyNavigation.down: communityRow.visible ? communityRow.first : null }
                 TvButton { id: syncPlus; text: "+1 s"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.nudgeSub(1)
-                           KeyNavigation.left: syncPlusSmall; KeyNavigation.right: syncReset; KeyNavigation.up: syncAuto }
+                           KeyNavigation.left: syncPlusSmall; KeyNavigation.right: syncReset; KeyNavigation.up: syncAuto
+                           KeyNavigation.down: communityRow.visible ? communityRow.first : null }
                 TvButton { id: syncReset; text: "0"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.resetSub()
-                           KeyNavigation.left: syncPlus; KeyNavigation.up: syncAuto }
+                           KeyNavigation.left: syncPlus; KeyNavigation.up: syncAuto
+                           KeyNavigation.down: communityRow.visible ? communityRow.first : null }
+            }
+            // The community: a fix others found for this subtitle on this
+            // file, and yours to share.
+            Column {
+                id: communityRow
+                readonly property bool canUse: !page.communityApplied && page.community.count > 0
+                readonly property bool canShare: page.canShareFix || page.shareDone
+                readonly property Item first: canUse ? useBtn : shareBtn
+                visible: canUse || canShare || page.communityApplied
+                spacing: Theme.px(4)
+                Text {
+                    visible: page.communityApplied || communityRow.canUse
+                    text: page.communityApplied ? "✓ " + I18n.s.subCommunityOn.arg(page.community.count)
+                                                : I18n.s.subCommunityHas.arg(page.community.count)
+                    color: Theme.accent2; font.pixelSize: Theme.fontSmall
+                }
+                Row {
+                    spacing: Theme.px(12)
+                    TvButton {
+                        id: useBtn
+                        visible: communityRow.canUse
+                        height: Theme.px(52)
+                        text: I18n.s.subCommunityUse
+                        onClicked: { page.useCommunity(); syncMinus.forceActiveFocus() }
+                        KeyNavigation.up: syncMinus
+                        KeyNavigation.right: communityRow.canShare ? shareBtn : null
+                    }
+                    TvButton {
+                        id: shareBtn
+                        visible: communityRow.canShare
+                        height: Theme.px(52)
+                        text: page.shareDone ? "✓ " + I18n.s.subSharedShort : "⇪  " + I18n.s.subShare
+                        onClicked: if (!page.shareDone) page.shareFix()
+                        KeyNavigation.up: syncMinus
+                        KeyNavigation.left: communityRow.canUse ? useBtn : null
+                    }
+                }
             }
             Text {
                 width: parent.width
@@ -1367,7 +1474,7 @@ FocusScope {
         function choose(id) {
             if (kind === "quality") { page.setQuality(id); return }
             mpv.setTrack(kind, id)
-            if (kind === "sid") page.subsChanged()
+            if (kind === "sid") page.subPicked()
         }
         Keys.onReturnPressed: if (currentIndex >= 0) choose(model[currentIndex].id)
         Keys.onEnterPressed: if (currentIndex >= 0) choose(model[currentIndex].id)

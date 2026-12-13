@@ -141,6 +141,8 @@ Num filme ou série há uma só ação, **▶ Ver** (por baixo diz o que vai dar
 
 As fontes são ordenadas por **720p**, **1080p**, **4K** (no fim as sem informação), e dentro de cada uma pelo **tipo de gravação** (BluRay e WEB-DL primeiro), pelas com mais **seeders** e pelo tamanho razoável. As **gravadas no cinema** (CAM, TS, telesync, screener...) vão sempre para o fim, mesmo que digam 1080p, e nunca começam se houver outra: se em 720p só houver CAM, começa uma boa em 1080p. Aparecem marcadas a vermelho com **⚠ Gravado no cinema**; as de 4K/HEVC/10-bit têm **⚠ Pesado**.
 
+Ao mudar de qualidade dentro do filme, enquanto a nova carrega aparece o jogo do Jimmy (e o filme continua no mesmo ponto).
+
 **Qualidade**: em Definições → Reprodutor → **Qualidade predefinida** escolhes com que qualidade tudo abre (Automática, 4K, 1080p, 720p, SD); se não houver essa, usa a mais próxima abaixo. Dentro do filme, o botão **Qualidade** muda só para esse filme, no mesmo ponto. Se a ligação não aguenta (o vídeo pára várias vezes, ou mais de 20 s seguidos), o JIMMY desce sozinho para a qualidade abaixo, sem perder o ponto.
 
 **Rede só para o filme**: enquanto vês, a box pára tudo o que gasta internet em fundo (atualizações, sincronização da conta, procura de TVs, torrents antigos) e retoma no fim.
@@ -164,6 +166,10 @@ No leitor há dois botões separados, **Áudio** e **Legendas** (ao fechar o men
 - **−1 s, −0,1, +0,1, +1 s** para acertar à mão, e **0** para repor. Se a legenda aparece antes da voz, carrega em +; se aparece depois, carrega em −.
 
 **Letra**: em Definições → Reprodutor, **Letra das legendas: Sempre direita** tira o itálico que muitas legendas trazem em todas as linhas (é a predefinição; «Como vem no ficheiro» mantém-no). Também escolhes o **tipo de letra** (Normal, Clássica, Máquina de escrever) e **negrito**. Quando a barra do leitor aparece, as legendas sobem para não ficarem por cima dela.
+
+**Acertos da comunidade**: quando mudas de legenda, o acerto volta a 0 (cada legenda tem o seu). Se acertaste uma legenda (à mão ou pela voz), em Legendas aparece **⇪ Partilhar com a comunidade**: o acerto fica guardado para essa legenda **naquele ficheiro de vídeo** (o mesmo torrent, ou o mesmo nome de ficheiro), e quem escolher a mesma legenda com o mesmo vídeo recebe-o sozinho («Acerto da comunidade aplicado: +1,3 s (3 pessoas)»). Cada pessoa tem um voto e usa-se o valor do meio, por isso um acerto errado não estraga os outros. O teu próprio acerto tem sempre prioridade; se quiseres o da comunidade, há o botão **Usar**. Para partilhar é preciso sessão iniciada; para receber, não. Pode desligar-se em Definições → Acertos de legendas da comunidade.
+
+> Quem já tinha a conta configurada: volta a colar `config/firestore.rules` em Firestore → Regras e publica (há uma regra nova, `subfixes`).
 
 A **legenda que escolheste e o acerto** (atraso e velocidade) ficam guardados para esse filme ou episódio. Se fechares e voltares, está tudo como deixaste, incluindo «Nenhuma». Com sessão iniciada, segue a conta para os outros dispositivos.
 
