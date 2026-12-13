@@ -12,6 +12,8 @@ class Library : public QObject
     Q_PROPERTY(QVariantList favorites READ favorites NOTIFY changed)
     // Bumped on every change: bind to it to refresh badges.
     Q_PROPERTY(int revision READ revision NOTIFY changed)
+    // Seen titles, most recent first: {id, type, name, poster, all, episodes}.
+    Q_PROPERTY(QVariantList watched READ watchedList NOTIFY changed)
 
 public:
     explicit Library(QObject *parent = nullptr);
@@ -26,6 +28,7 @@ public:
     Q_INVOKABLE bool isFavorite(const QString &id) const;
     Q_INVOKABLE bool toggleFavorite(const QVariantMap &item);
     int revision() const { return m_revision; }
+    QVariantList watchedList() const;
 
     // Everything a poster needs: {favorite, watching, progress (0..1), watched,
     // episodesWatched}. A title is "watched" when a movie was seen to the end;

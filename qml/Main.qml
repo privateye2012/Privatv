@@ -31,6 +31,7 @@ ApplicationWindow {
         case "tv": return tvPage
         case "search": return searchPage
         case "addons": return addonsPage
+        case "profile": return profilePage
         case "settings": return settingsPage
         default: return homePage
         }
@@ -193,6 +194,7 @@ ApplicationWindow {
     Component { id: tvPage; TvPage {} }
     Component { id: searchPage; SearchPage {} }
     Component { id: addonsPage; AddonsPage {} }
+    Component { id: profilePage; ProfilePage {} }
     Component { id: settingsPage; SettingsPage {} }
     Component { id: devicesPage; DevicesPage {} }
     Component { id: detailPage; DetailPage {} }

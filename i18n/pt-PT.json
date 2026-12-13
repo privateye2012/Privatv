@@ -225,5 +225,13 @@
  "addonsCatSubs": "Legendas",
  "addonsCatTv": "TV e canais",
  "addonsSearch": "Procurar extensões",
- "addonsNone": "Nenhuma extensão encontrada."
+ "addonsNone": "Nenhuma extensão encontrada.",
+ "profile": "O meu perfil",
+ "profileGuest": "Convidado",
+ "profileSynced": "Sincronizado com a tua conta em todos os dispositivos",
+ "profileGuestNote": "Os teus dados ficam guardados só nesta box",
+ "profileEmptyWatching": "Nada a meio. O que começares a ver aparece aqui.",
+ "profileEmptyFavorites": "Ainda sem favoritos. Usa ♡ na página de um filme ou série.",
+ "profileEmptyWatched": "Ainda não viste nada até ao fim.",
+ "watchedPlural": "Vistos"
 }

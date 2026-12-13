@@ -225,5 +225,13 @@
  "addonsCatSubs": "Subtítulos",
  "addonsCatTv": "TV y canales",
  "addonsSearch": "Buscar extensiones",
- "addonsNone": "No se encontraron extensiones."
+ "addonsNone": "No se encontraron extensiones.",
+ "profile": "Mi perfil",
+ "profileGuest": "Invitado",
+ "profileSynced": "Sincronizado con tu cuenta en todos los dispositivos",
+ "profileGuestNote": "Tus datos se guardan solo en esta caja",
+ "profileEmptyWatching": "Nada a medias. Lo que empieces a ver aparece aquí.",
+ "profileEmptyFavorites": "Aún sin favoritos. Usa ♡ en la página de una película o serie.",
+ "profileEmptyWatched": "Aún no has terminado nada.",
+ "watchedPlural": "Vistos"
 }

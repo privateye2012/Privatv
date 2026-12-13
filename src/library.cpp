@@ -2,6 +2,7 @@
 #include "paths.h"
 
 #include <QDateTime>
+#include <algorithm>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -222,4 +223,20 @@ void Library::setWatched(const QVariantMap &meta, const QString &videoId, bool w
     }
     save();
     touch();
+}
+
+QVariantList Library::watchedList() const
+{
+    QVariantList out;
+    for (auto it = m_watched.cbegin(); it != m_watched.cend(); ++it) {
+        const QVariantMap w = it.value().toMap();
+        out.append(QVariantMap{{"id", it.key()}, {"type", w.value("type")}, {"name", w.value("name")},
+                               {"poster", w.value("poster")}, {"all", w.value("all")},
+                               {"episodes", w.value("videos").toList().size()},
+                               {"updated", w.value("updated")}});
+    }
+    std::sort(out.begin(), out.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value("updated").toLongLong() > b.toMap().value("updated").toLongLong();
+    });
+    return out;
 }
