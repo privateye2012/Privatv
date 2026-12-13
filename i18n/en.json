@@ -249,6 +249,7 @@
  "subLang2": "Secondary subtitle language",
  "subLang2Hint": "Used when there are no subtitles in the preferred language.",
  "hwdecDrmDirect": "Box video chip (direct)",
+ "subSize": "Size",
  "subSync": "Subtitle sync",
  "subSyncAuto": "Sync automatically (by voice)",
  "subSyncWorking": "Listening to the voices… (OK cancels)",

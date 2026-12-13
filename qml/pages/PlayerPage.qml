@@ -121,6 +121,12 @@ FocusScope {
         mpv.setProp("sub-delay", subDelay)
         subsChanged()
     }
+    function subSize(step) {
+        var v = Math.round(((Settings.values.subScale || 1) + step) * 10) / 10
+        v = Math.max(0.5, Math.min(2.5, v))
+        Settings.set("subScale", v)
+        mpv.setProp("sub-scale", v)
+    }
     function resetSub() {
         subDelay = 0; subSpeed = 1
         mpv.setProp("sub-delay", 0)
@@ -723,7 +729,7 @@ FocusScope {
             kind: "sid"
             model: menu.subTracks
             height: syncBox.y - y - Theme.px(20)
-            downTarget: syncAuto
+            downTarget: sizeMinus
         }
 
         // Subtitle out of step: automatically by listening to the voices
@@ -739,6 +745,28 @@ FocusScope {
             readonly property bool usable: !!current
 
             Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
+            // Bigger / smaller subtitles: changes at once and is kept (the
+            // same setting as Definições › Tamanho das legendas).
+            Item {
+                width: parent.width
+                height: sizeMinus.height
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: I18n.s.subSize + "   ·   " + Math.round((Settings.values.subScale || 1) * 100) + "%"
+                    color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+                }
+                Row {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    spacing: Theme.px(10)
+                    TvButton { id: sizeMinus; text: "A−"; implicitWidth: Theme.px(96); onClicked: page.subSize(-0.1)
+                               enabled: (Settings.values.subScale || 1) > 0.51
+                               KeyNavigation.right: sizePlus; KeyNavigation.up: subList; KeyNavigation.down: syncAuto }
+                    TvButton { id: sizePlus; text: "A+"; implicitWidth: Theme.px(96); onClicked: page.subSize(0.1)
+                               enabled: (Settings.values.subScale || 1) < 2.49
+                               KeyNavigation.left: sizeMinus; KeyNavigation.up: subList; KeyNavigation.down: syncAuto }
+                }
+            }
+            Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
             Text {
                 text: I18n.s.subSync + (syncBox.usable ? "   ·   " + page.delayLabel() : "")
                 color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
@@ -750,7 +778,7 @@ FocusScope {
                 primary: syncBox.usable && !SubSync.running
                 enabled: syncBox.usable
                 opacity: enabled ? 1 : 0.4
-                KeyNavigation.up: subList
+                KeyNavigation.up: sizePlus.activeFocus || sizeMinus.enabled ? sizeMinus : sizePlus
                 KeyNavigation.down: syncMinus
                 onClicked: page.autoSync()
             }

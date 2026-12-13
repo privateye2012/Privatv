@@ -149,7 +149,7 @@ Para o vídeo começar mais depressa, a box já prepara a fonte em que estás (o
 
 Em Definições escolhes a **língua preferida** e uma **língua secundária**, que só entra quando não há legendas na preferida (por exemplo, inglês quando não há em português).
 
-No leitor há dois botões separados, **Áudio** e **Legendas** (a tecla Menu abre as Legendas). Legenda fora de tempo? Em Legendas → **Sincronizar legenda**:
+No leitor há dois botões separados, **Áudio** e **Legendas** (a tecla Menu abre as Legendas). Em Legendas → **Tamanho**, **A−** e **A+** diminuem e aumentam a letra na hora (de 50% a 250%); fica guardado para os próximos filmes e segue a conta. Legenda fora de tempo? Em Legendas → **Sincronizar legenda**:
 - **Acertar automaticamente (pela voz)**: em até 15 segundos a box ouve o áudio à volta do ponto em que estás (vês o tempo a passar), e quando acerta fecha sozinha e volta ao filme. Se não tiver a certeza, diz que não conseguiu e deixa-te nos botões −1 s / +1 s. Ela ouve o áudio, vê onde há vozes e encaixa as falas da legenda. Também corrige legendas feitas para outra velocidade (23,976 / 24 / 25 fps), que se vão atrasando ao longo do filme. Funciona com as legendas das extensões; as que vêm dentro do vídeo acertam-se à mão.
 - **−1 s, −0,1, +0,1, +1 s** para acertar à mão, e **0** para repor. Se a legenda aparece antes da voz, carrega em +; se aparece depois, carrega em −.
 

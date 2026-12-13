@@ -249,6 +249,7 @@
  "subLang2": "Idioma secundario de subtítulos",
  "subLang2Hint": "Se usa cuando no hay subtítulos en el idioma preferido.",
  "hwdecDrmDirect": "Chip de vídeo (directo)",
+ "subSize": "Tamaño",
  "subSync": "Sincronizar subtítulo",
  "subSyncAuto": "Ajustar automáticamente (por la voz)",
  "subSyncWorking": "Escuchando las voces… (OK cancela)",

@@ -249,6 +249,7 @@
  "subLang2": "Língua secundária das legendas",
  "subLang2Hint": "Usada quando não há legendas na língua preferida.",
  "hwdecDrmDirect": "Chip da box (direto)",
+ "subSize": "Tamanho",
  "subSync": "Sincronizar legenda",
  "subSyncAuto": "Acertar automaticamente (pela voz)",
  "subSyncWorking": "A ouvir as vozes… (OK cancela)",
