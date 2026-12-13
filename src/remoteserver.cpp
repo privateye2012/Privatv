@@ -356,6 +356,21 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
         });
         return true;
     }
+    if (r.path == "/api/describe") {
+        // The synopsis in the chosen language for the /tv page's top banner
+        // ("" when the one it has, d, is already right).
+        auto sent = std::make_shared<bool>(false);
+        auto send = [this, sock, sent](const QString &text) {
+            if (*sent || !sock)
+                return;
+            *sent = true;
+            replyJson(sock, QJsonObject{{"description", text}});
+        };
+        QTimer::singleShot(6000, this, [send] { send(QString()); });
+        m_addons->tmdb()->describe(QString::fromUtf8(r.query.value("type")), QString::fromUtf8(r.query.value("id")),
+                                   QString::fromUtf8(r.query.value("d")), std::function<void(QString)>(send));
+        return true;
+    }
     if (r.path == "/api/meta") {
         m_addons->loadMeta(QString::fromUtf8(r.query.value("type")), QString::fromUtf8(r.query.value("id")),
                            std::function<void(QVariant)>([this, sock](QVariant m) {

@@ -94,7 +94,7 @@
 <body>
 <div id="hero"></div>
 <div id="top">
-  <b class="brand"><img src="/logo.svg" alt="">JIMMY</b>
+  <b class="brand"><img src="/logo.png" alt="">JIMMY</b>
   <div class="tab" data-view="home">Início</div>
   <div class="tab" data-view="movie">Filmes</div>
   <div class="tab" data-view="series">Séries</div>
@@ -121,7 +121,7 @@
     <div id="hint">OK pausa · ◀ ▶ avançar/recuar · ▲ legendas e áudio · Voltar sair</div></div>
 </div>
 <div id="toast"></div>
-<div id="gate"><img src="/logo.svg" alt="" style="width:9rem;height:9rem;margin-bottom:1rem"><h1>JIMMY</h1><p style="color:#b9a8ff;margin-bottom:1.5rem">O melhor amigo dos filmes e séries</p><p>Prime <b>OK</b> no comando da TV para começar.</p>
+<div id="gate"><img src="/logo.png" alt="" style="width:9rem;height:9rem;margin-bottom:1rem"><h1>JIMMY</h1><p style="color:#b9a8ff;margin-bottom:1.5rem">O melhor amigo dos filmes e séries</p><p>Prime <b>OK</b> no comando da TV para começar.</p>
   <p id="gateRx" style="color:#9a9cb0;font-size:1.05rem"></p></div>
 
 <script>
@@ -238,6 +238,11 @@ function showInfo(it) {
   $("iTitle").textContent = it.name || "";
   $("iMeta").textContent = [it.releaseInfo || it.year, it.imdbRating ? "★ " + it.imdbRating : "", it.type === "series" ? "Série" : "Filme"].filter(Boolean).join("  ·  ");
   $("iDesc").textContent = it.description || "";
+  // The add-ons often only have English: ask the box for the chosen language.
+  if (it.id) get("/api/describe?type=" + encodeURIComponent(it.type || "") + "&id=" + encodeURIComponent(it.id) +
+                 "&d=" + encodeURIComponent((it.description || "").slice(0, 300)), function (r) {
+    if (r && r.description && $("iTitle").textContent === (it.name || "")) $("iDesc").textContent = r.description;
+  }, 8000);
   $("hero").style.backgroundImage = it.background ? "url('" + it.background + "')" : "none";
 }
 function rowsKey(k) {
