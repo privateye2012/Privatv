@@ -272,6 +272,7 @@ FocusScope {
     function toVideo() { keySink.forceActiveFocus() }
 
     function showControls() {
+        if (gameOn) return          // the game has the screen and the arrows
         controlsVisible = true
         hideTimer.restart()
     }
@@ -411,6 +412,29 @@ FocusScope {
         running: SubSync.running
         onTriggered: page.syncElapsed = (Date.now() - page.syncStart) / 1000
     }
+    // "Acertar": the menu closes and the film plays with a small −/+ panel
+    // at the top. ←/→ move the subtitle 0,1 s, ↑/↓ 1 s; OK keeps it,
+    // Back puts it back as it was.
+    property bool manualSync: false
+    property real manualFrom: 0
+    function startManualSync() {
+        if (!syncBox.usable) return
+        manualFrom = subDelay
+        menuOpen = false
+        controlsVisible = false
+        manualSync = true
+        mpv.setProp("pause", false)
+        toVideo()
+    }
+    function endManualSync(keep) {
+        manualSync = false
+        if (!keep) {
+            if (subDelay !== manualFrom) nudgeSub(manualFrom - subDelay)
+            return
+        }
+        flushSubs()
+        Theme.nav.toast(I18n.s.subSyncSaved.arg(delayLabel()))
+    }
     function autoSync() {
         if (SubSync.running) { SubSync.cancel(); return }
         var t = syncBox.current
@@ -428,7 +452,7 @@ FocusScope {
                 // Not sure: say so and leave it to −1 s / +1 s.
                 var why = { noSub: I18n.s.subSyncNoSub, noFfmpeg: I18n.s.subSyncNoFfmpeg }
                 page.syncMsg = why[message] || I18n.s.subSyncFailed
-                if (page.menuOpen) syncMinus.forceActiveFocus()
+                if (page.menuOpen) syncManual.forceActiveFocus()
                 return
             }
             page.communityApplied = false; page.shareDone = false
@@ -926,7 +950,16 @@ FocusScope {
     Timer {
         interval: 1500
         running: !page.ready && !page.wasReady && !page.isLive && page.errorText === "" && !page.gameShown
-        onTriggered: { page.gameShown = true; page.controlsVisible = false }
+        onTriggered: page.gameShown = true
+    }
+    // The game takes over: no menu, no bar, and every key goes to it (not to
+    // the button that was last used, e.g. Qualidade after changing it).
+    onGameOnChanged: {
+        if (!gameOn) return
+        menuOpen = false
+        controlsVisible = false
+        hideTimer.stop()
+        toVideo()
     }
     onReadyChanged: {
         if (ready) wasReady = true
@@ -1252,6 +1285,56 @@ FocusScope {
 
     // ------------------------------------------------------------ tracks menu
 
+    // The −/+ panel of "Acertar", at the top centre over the playing film.
+    Rectangle {
+        id: syncPanel
+        visible: page.manualSync
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.px(40) }
+        width: syncPanelCol.width + Theme.px(64)
+        height: syncPanelCol.height + Theme.px(36)
+        radius: Theme.px(22)
+        color: "#e0101119"
+        border.color: Qt.rgba(1, 1, 1, 0.08)
+        Column {
+            id: syncPanelCol
+            anchors.centerIn: parent
+            spacing: Theme.px(6)
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: I18n.s.subSyncManual
+                color: Theme.dim; font.pixelSize: Theme.fontSmall; font.bold: true
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: Theme.px(34)
+                Text {
+                    text: "−"; color: minusArea.pressed ? Theme.accent2 : Theme.text
+                    font.pixelSize: Theme.fontTitle; font.bold: true
+                    anchors.verticalCenter: parent.verticalCenter
+                    MouseArea { id: minusArea; anchors.fill: parent; anchors.margins: -Theme.px(16); onClicked: page.nudgeSub(-0.1) }
+                }
+                Text {
+                    width: Theme.px(230); horizontalAlignment: Text.AlignHCenter
+                    text: page.delayLabel()
+                    color: "white"; font.pixelSize: Theme.fontTitle; font.bold: true
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    text: "+"; color: plusArea.pressed ? Theme.accent2 : Theme.text
+                    font.pixelSize: Theme.fontTitle; font.bold: true
+                    anchors.verticalCenter: parent.verticalCenter
+                    MouseArea { id: plusArea; anchors.fill: parent; anchors.margins: -Theme.px(16); onClicked: page.nudgeSub(0.1) }
+                }
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: I18n.s.subSyncKeys
+                color: Theme.dim; font.pixelSize: Theme.fontSmall
+                MouseArea { anchors.fill: parent; onClicked: page.endManualSync(true) }
+            }
+        }
+    }
+
     Rectangle {
         id: menu
         visible: page.menuOpen
@@ -1262,11 +1345,26 @@ FocusScope {
         onVisibleChanged: if (visible) { page.syncMsg = ""; (subs ? subList : page.menuMode === "quality" ? qualityList : audioList).forceActiveFocus() }
 
         readonly property var audioTracks: mpv.tracks.filter(function(t) { return t.type === "audio" })
-        readonly property var subTracks: [{ id: "no", title: I18n.s.none, selected: !mpv.tracks.some(function(t) { return t.type === "sub" && t.selected }) }]
-                                         .concat(mpv.tracks.filter(function(t) { return t.type === "sub" }))
+        // Only the languages chosen in Definições (subtitles inside the
+        // video can come in a dozen); the rest behind "Outras línguas".
+        property bool showAllSubs: false
+        function langWanted(l) {
+            if (!l) return true
+            l = String(l).toLowerCase()
+            var prefs = (String(Settings.values.subLang || "") + "," + String(Settings.values.subLang2 || "")).toLowerCase().split(",")
+            return prefs.some(function(p) { p = p.trim(); return p && p !== "none" && (p === l || p === l.split("-")[0]) })
+        }
+        readonly property var allSubTracks: mpv.tracks.filter(function(t) { return t.type === "sub" })
+        readonly property var subTracks: {
+            var shown = allSubTracks.filter(function(t) { return showAllSubs || t.external || t.selected || langWanted(t.lang) })
+            var hidden = allSubTracks.length - shown.length
+            var list = [{ id: "no", title: I18n.s.none, selected: !allSubTracks.some(function(t) { return t.selected }) }].concat(shown)
+            if (hidden > 0) list.push({ id: "more", title: I18n.s.subOtherLangs.arg(hidden) })
+            return list
+        }
 
         function trackLabel(t) {
-            if (t.id === "no") return t.title
+            if (t.id === "no" || t.id === "more") return t.title
             var parts = []
             if (t.lang) parts.push(String(t.lang).toUpperCase())
             if (t.title) parts.push(t.title)
@@ -1340,79 +1438,66 @@ FocusScope {
             visible: menu.subs
             kind: "sid"
             model: menu.subTracks
-            height: syncBox.y - y - Theme.px(20)
-            downTarget: sizeMinus
+            y: syncBox.y + syncBox.height + Theme.px(10)
+            height: menu.height - y - Theme.px(24)
+            upTarget: syncBox.below === subList ? syncManual : syncBox.below
         }
 
-        // Subtitle out of step: automatically by listening to the voices
-        // (closes by itself when it gets it right), or by hand.
+        // At the top: size, "Acertar" (the Stremio-like −/+ over the playing
+        // video) and the automatic fix; the list of subtitles below, so the
+        // actions never need scrolling through every subtitle.
         Column {
             id: syncBox
             visible: menu.subs
-            x: Theme.px(40)
+            x: Theme.px(40); y: Theme.px(104)
             width: menu.width - Theme.px(80)
-            anchors { bottom: parent.bottom; bottomMargin: Theme.px(36) }
-            spacing: Theme.px(14)
+            spacing: Theme.px(10)
             readonly property var current: mpv.tracks.filter(function(t) { return t.type === "sub" && t.selected })[0]
             readonly property bool usable: !!current
+            readonly property Item below: communityRow.visible ? communityRow.first : subList
 
-            Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
-            // Bigger / smaller subtitles: changes at once and is kept (the
-            // same setting as Definições › Tamanho das legendas).
-            Item {
-                width: parent.width
-                height: sizeMinus.height
+            Row {
+                spacing: Theme.px(6)
+                TvButton { id: sizeMinus; text: "A−"; onClicked: page.subSize(-0.1)
+                           enabled: (Settings.values.subScale || 1) > 0.51
+                           KeyNavigation.right: sizePlus; KeyNavigation.down: syncBox.below }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: I18n.s.subSize + "   ·   " + Math.round((Settings.values.subScale || 1) * 100) + "%"
-                    color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+                    text: Math.round((Settings.values.subScale || 1) * 100) + "%"
+                    color: Theme.dim; font.pixelSize: Theme.fontSmall
                 }
-                Row {
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    spacing: Theme.px(10)
-                    TvButton { id: sizeMinus; text: "A−"; implicitWidth: Theme.px(96); onClicked: page.subSize(-0.1)
-                               enabled: (Settings.values.subScale || 1) > 0.51
-                               KeyNavigation.right: sizePlus; KeyNavigation.up: subList; KeyNavigation.down: syncAuto }
-                    TvButton { id: sizePlus; text: "A+"; implicitWidth: Theme.px(96); onClicked: page.subSize(0.1)
-                               enabled: (Settings.values.subScale || 1) < 2.49
-                               KeyNavigation.left: sizeMinus; KeyNavigation.up: subList; KeyNavigation.down: syncAuto }
-                }
+                TvButton { id: sizePlus; text: "A+"; onClicked: page.subSize(0.1)
+                           enabled: (Settings.values.subScale || 1) < 2.49
+                           KeyNavigation.left: sizeMinus; KeyNavigation.right: syncManual; KeyNavigation.down: syncBox.below }
+                Item { width: Theme.px(14); height: 1 }
+                TvButton { id: syncManual; text: "⇄  " + I18n.s.subSyncManual; enabled: syncBox.usable
+                           opacity: enabled ? 1 : 0.4
+                           onClicked: page.startManualSync()
+                           KeyNavigation.left: sizePlus; KeyNavigation.right: syncAuto; KeyNavigation.down: syncBox.below }
+                TvButton { id: syncAuto; text: SubSync.running ? I18n.s.subSyncCancel : I18n.s.subSyncAutoShort
+                           enabled: syncBox.usable; opacity: enabled ? 1 : 0.4
+                           onClicked: page.autoSync()
+                           KeyNavigation.left: syncManual; KeyNavigation.down: syncBox.below }
             }
-            Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
             Text {
-                text: I18n.s.subSync + (syncBox.usable ? "   ·   " + page.delayLabel() : "")
-                color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
-            }
-            TvButton {
-                id: syncAuto
                 width: parent.width
-                text: SubSync.running ? I18n.s.subSyncCancel : I18n.s.subSyncAuto
-                primary: syncBox.usable && !SubSync.running
-                enabled: syncBox.usable
-                opacity: enabled ? 1 : 0.4
-                KeyNavigation.up: sizePlus.activeFocus || sizeMinus.enabled ? sizeMinus : sizePlus
-                KeyNavigation.down: syncMinus
-                onClicked: page.autoSync()
+                text: !syncBox.usable ? I18n.s.subSyncPick
+                      : SubSync.running ? (SubSync.status === "matching" ? I18n.s.subSyncMatching : I18n.s.subSyncListening)
+                                          + "  " + Math.ceil(Math.max(0, 15 - page.syncElapsed)) + " s"
+                      : I18n.s.subSync + "  ·  " + page.delayLabel()
+                color: SubSync.running ? Theme.accent2 : Theme.dim
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.WordWrap
             }
-            // While it listens: what it is doing and the 15 seconds going by.
-            Column {
+            Rectangle {
                 visible: SubSync.running
-                width: parent.width
-                spacing: Theme.px(8)
-                Text {
-                    text: (SubSync.status === "matching" ? I18n.s.subSyncMatching : I18n.s.subSyncListening)
-                          + "  " + Math.ceil(Math.max(0, 15 - page.syncElapsed)) + " s"
-                    color: Theme.accent2; font.pixelSize: Theme.fontSmall
-                }
+                width: parent.width; height: Theme.px(6); radius: height / 2
+                color: Theme.panel2
                 Rectangle {
-                    width: parent.width; height: Theme.px(8); radius: height / 2
-                    color: Theme.panel2
-                    Rectangle {
-                        width: parent.width * Math.min(1, page.syncElapsed / 15)
-                        height: parent.height; radius: parent.radius
-                        color: Theme.accent
-                        Behavior on width { NumberAnimation { duration: 200 } }
-                    }
+                    width: parent.width * Math.min(1, page.syncElapsed / 15)
+                    height: parent.height; radius: parent.radius
+                    color: Theme.accent
+                    Behavior on width { NumberAnimation { duration: 200 } }
                 }
             }
             Text {
@@ -1422,25 +1507,6 @@ FocusScope {
                 color: "#fbbf24"; font.pixelSize: Theme.fontSmall
                 wrapMode: Text.WordWrap
             }
-            Row {
-                spacing: Theme.px(10)
-                readonly property real w: (syncBox.width - 4 * spacing) / 5
-                TvButton { id: syncMinus; text: "−1 s"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.nudgeSub(-1)
-                           KeyNavigation.right: syncMinusSmall; KeyNavigation.up: syncAuto
-                           KeyNavigation.down: communityRow.visible ? communityRow.first : null }
-                TvButton { id: syncMinusSmall; text: "−0,1"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.nudgeSub(-0.1)
-                           KeyNavigation.right: syncPlusSmall; KeyNavigation.left: syncMinus; KeyNavigation.up: syncAuto
-                           KeyNavigation.down: communityRow.visible ? communityRow.first : null }
-                TvButton { id: syncPlusSmall; text: "+0,1"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.nudgeSub(0.1)
-                           KeyNavigation.right: syncPlus; KeyNavigation.left: syncMinusSmall; KeyNavigation.up: syncAuto
-                           KeyNavigation.down: communityRow.visible ? communityRow.first : null }
-                TvButton { id: syncPlus; text: "+1 s"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.nudgeSub(1)
-                           KeyNavigation.left: syncPlusSmall; KeyNavigation.right: syncReset; KeyNavigation.up: syncAuto
-                           KeyNavigation.down: communityRow.visible ? communityRow.first : null }
-                TvButton { id: syncReset; text: "0"; implicitWidth: parent.w; enabled: syncBox.usable; onClicked: page.resetSub()
-                           KeyNavigation.left: syncPlus; KeyNavigation.up: syncAuto
-                           KeyNavigation.down: communityRow.visible ? communityRow.first : null }
-            }
             // The community: a fix others found for this subtitle on this
             // file, and yours to share.
             Column {
@@ -1449,7 +1515,7 @@ FocusScope {
                 readonly property bool canShare: page.canShareFix || page.shareDone
                 readonly property Item first: canUse ? useBtn : shareBtn
                 visible: canUse || canShare || page.communityApplied
-                spacing: Theme.px(4)
+                spacing: Theme.px(2)
                 Text {
                     visible: page.communityApplied || communityRow.canUse
                     text: page.communityApplied ? "✓ " + I18n.s.subCommunityOn.arg(page.community.count)
@@ -1463,8 +1529,8 @@ FocusScope {
                         visible: communityRow.canUse
                         height: Theme.px(52)
                         text: I18n.s.subCommunityUse
-                        onClicked: { page.useCommunity(); syncMinus.forceActiveFocus() }
-                        KeyNavigation.up: syncMinus
+                        onClicked: { page.useCommunity(); (shareBtn.visible ? shareBtn : syncManual).forceActiveFocus() }
+                        KeyNavigation.up: syncManual; KeyNavigation.down: subList
                         KeyNavigation.right: communityRow.canShare ? shareBtn : null
                     }
                     TvButton {
@@ -1473,17 +1539,12 @@ FocusScope {
                         height: Theme.px(52)
                         text: page.shareDone ? "✓ " + I18n.s.subSharedShort : "⇪  " + I18n.s.subShare
                         onClicked: if (!page.shareDone) page.shareFix()
-                        KeyNavigation.up: syncMinus
+                        KeyNavigation.up: syncManual; KeyNavigation.down: subList
                         KeyNavigation.left: communityRow.canUse ? useBtn : null
                     }
                 }
             }
-            Text {
-                width: parent.width
-                text: !syncBox.usable ? I18n.s.subSyncPick : I18n.s.subSyncHint
-                color: Theme.dim; font.pixelSize: Theme.fontSmall
-                wrapMode: Text.WordWrap
-            }
+            Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
         }
     }
 
@@ -1491,6 +1552,11 @@ FocusScope {
         id: tl
         property string kind: ""
         property Item downTarget: null
+        property Item upTarget: null
+        Keys.onUpPressed: (event) => {
+            if (currentIndex > 0) decrementCurrentIndex()
+            else if (upTarget) (upTarget.enabled ? upTarget : sizeMinus).forceActiveFocus()
+        }
         Keys.onDownPressed: (event) => {
             if (currentIndex < count - 1) incrementCurrentIndex()
             else if (downTarget && downTarget.enabled) downTarget.forceActiveFocus()
@@ -1526,6 +1592,7 @@ FocusScope {
         }
         function choose(id) {
             if (kind === "quality") { page.setQuality(id); return }
+            if (id === "more") { menu.showAllSubs = true; return }
             mpv.setTrack(kind, id)
             if (kind === "sid") page.subPicked()
         }
@@ -1537,6 +1604,18 @@ FocusScope {
 
     Keys.onPressed: (event) => {
         const k = event.key
+        if (page.gameOn && page.menuOpen) page.menuOpen = false
+        if (page.manualSync) {
+            if (k === Qt.Key_Left || k === Qt.Key_Minus) page.nudgeSub(-0.1)
+            else if (k === Qt.Key_Right || k === Qt.Key_Plus) page.nudgeSub(0.1)
+            else if (k === Qt.Key_Down) page.nudgeSub(-1)
+            else if (k === Qt.Key_Up) page.nudgeSub(1)
+            else if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select) page.endManualSync(true)
+            else if (k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Backspace) page.endManualSync(false)
+            else if (k === Qt.Key_Space || k === Qt.Key_MediaTogglePlayPause) mpv.togglePause()
+            event.accepted = true
+            return
+        }
         if (page.menuOpen) {
             if (k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Backspace || k === Qt.Key_Menu || k === Qt.Key_M) {
                 page.closeMenu()

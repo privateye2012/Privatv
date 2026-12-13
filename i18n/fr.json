@@ -432,5 +432,10 @@
  "cat_calendar": "Calendrier",
  "cat_discover": "Découvrir",
  "cat_kids": "Enfants",
- "cat_anime": "Anime"
+ "cat_anime": "Anime",
+ "subSyncManual": "Ajuster",
+ "subSyncAutoShort": "Automatique",
+ "subOtherLangs": "Autres langues (%1)",
+ "subSyncSaved": "Sous-titre ajusté (%1) et enregistré",
+ "subSyncKeys": "← → 0,1 s   ·   ↑ ↓ 1 s   ·   OK enregistrer   ·   Retour annuler"
 }

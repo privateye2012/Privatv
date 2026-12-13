@@ -432,5 +432,10 @@
  "cat_calendar": "Calendário",
  "cat_discover": "Descobrir",
  "cat_kids": "Infantil",
- "cat_anime": "Anime"
+ "cat_anime": "Anime",
+ "subSyncManual": "Acertar",
+ "subSyncAutoShort": "Automático",
+ "subOtherLangs": "Outras línguas (%1)",
+ "subSyncSaved": "Legenda acertada (%1) e guardada",
+ "subSyncKeys": "← → 0,1 s   ·   ↑ ↓ 1 s   ·   OK guardar   ·   Voltar cancelar"
 }

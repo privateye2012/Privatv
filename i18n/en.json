@@ -432,5 +432,10 @@
  "cat_calendar": "Calendar",
  "cat_discover": "Discover",
  "cat_kids": "Kids",
- "cat_anime": "Anime"
+ "cat_anime": "Anime",
+ "subSyncManual": "Adjust",
+ "subSyncAutoShort": "Automatic",
+ "subOtherLangs": "Other languages (%1)",
+ "subSyncSaved": "Subtitle adjusted (%1) and saved",
+ "subSyncKeys": "← → 0.1 s   ·   ↑ ↓ 1 s   ·   OK save   ·   Back cancel"
 }
