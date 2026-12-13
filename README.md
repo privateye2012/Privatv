@@ -14,7 +14,7 @@ Filmes e séries com as **mesmas extensões do Stremio**, **TV em direto** com l
 - **TV em direto**: listas M3U (várias), grupos, logótipos, guia "agora / a seguir" (XMLTV, incluindo `.gz`) e mudança de canal com ↑/↓ ou CH+/CH−.
 - **Reprodutor mpv** integrado, com aceleração por hardware quando existe, um modo "máquina fraca", legendas das extensões, escolha de faixas de áudio e legendas, e "continuar a ver".
 - **Comando no telemóvel**: abre `http://IP-da-box:8080` no telemóvel (na mesma rede) e escreve o PIN que aparece na TV. Parece uma app: **Comando** (setas, touchpad, volume, canais, escrever e falar), **Ver** (procurar, géneros, continuar a ver, favoritos, «Pergunta ao Jimmy»), **Extensões** e **Definições**. Em cada filme ou série, **Ver na TV** abre-o logo na box com a melhor fonte (sem lista de fontes) e aparece o cartão **Na TV** com pausa, avançar/recuar, próximo episódio e parar; enquanto o filme carrega, esse ecrã passa a comando do jogo do Jimmy. A página Comando cabe sempre no ecrã do telemóvel, sem scroll. O botão voltar do telemóvel anda entre páginas e só sai do site se carregares duas vezes. Dá para pôr no ecrã inicial do telemóvel (Adicionar ao ecrã principal).
-- Funciona com **comando, teclado e rato** (clique, roda do rato, duplo clique para ecrã inteiro).
+- Funciona só com **comando da box, teclado ou o comando no telemóvel**: não há ponteiro do rato, e um rato ligado não faz nada (para trabalhar num computador: `PRIVATV_MOUSE=1`).
 - Interface em **português, inglês, espanhol e francês**, com tamanho ajustável e animações que se podem desligar.
 - **Sem login por agora**: todos os dados (definições, extensões, favoritos, progresso) ficam num perfil local, já organizado para receber contas mais tarde.
 

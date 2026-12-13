@@ -7,6 +7,8 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QCursor>
+#include <QMouseEvent>
 #include <QTimer>
 #include <clocale>
 #if defined(__GLIBC__)
@@ -34,6 +36,29 @@
 #include "updater.h"
 #include "aiassistant.h"
 
+namespace {
+// A TV app: the box's remote, a keyboard or the phone. No mouse pointer, and
+// a mouse that is plugged in (or an air-mouse remote) does nothing, so no
+// pointer appears and nothing gets highlighted by accident.
+// PRIVATV_MOUSE=1 turns it back on (for working on a computer).
+class NoMouse : public QObject
+{
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *, QEvent *e) override
+    {
+        switch (e->type()) {
+        case QEvent::MouseButtonPress: case QEvent::MouseButtonRelease: case QEvent::MouseButtonDblClick:
+        case QEvent::MouseMove: case QEvent::Wheel: case QEvent::HoverEnter: case QEvent::HoverMove:
+        case QEvent::HoverLeave: case QEvent::Enter: case QEvent::Leave:
+            return true;
+        default:
+            return false;
+        }
+    }
+};
+} // namespace
+
 int main(int argc, char *argv[])
 {
     // mpv draws through OpenGL inside the Qt Quick scene.
@@ -46,6 +71,11 @@ int main(int argc, char *argv[])
 
     // libmpv needs C number formatting (decimal point, not comma).
     std::setlocale(LC_NUMERIC, "C");
+
+    if (qEnvironmentVariableIntValue("PRIVATV_MOUSE") != 1) {
+        QGuiApplication::setOverrideCursor(QCursor(Qt::BlankCursor));
+        app.installEventFilter(new NoMouse(&app));
+    }
 
     QCommandLineParser cli;
     cli.addHelpOption();
