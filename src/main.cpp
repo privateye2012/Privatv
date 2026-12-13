@@ -89,6 +89,7 @@ int main(int argc, char *argv[])
     remote->setAi(ai);
     auto *share = new AddonShare(settings, addons, library, nam, &app);
     remote->setShare(share);
+    remote->setLibrary(library);
 
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Settings", settings);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "I18n", i18n);

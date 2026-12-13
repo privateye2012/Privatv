@@ -243,6 +243,28 @@ FocusScope {
         Theme.nav.goBack()
     }
 
+    // The phone's "now on TV" card: what is on and where it is (a small map
+    // every 2 s, nothing else), and its play/pause, jumps and stop.
+    Timer {
+        interval: 2000; repeat: true; running: true; triggeredOnStart: true
+        onTriggered: Playback.report({
+            title: page.title, subtitle: page.subtitle, live: page.isLive, trailer: page.isTrailer,
+            poster: page.meta.poster || "", background: page.meta.background || "",
+            id: page.meta.id || "", type: page.meta.type || "",
+            position: mpv.position, duration: mpv.duration, paused: mpv.paused,
+            loading: !page.ready, hasNext: !!page.nextEpisode
+        })
+    }
+    Connections {
+        target: Playback
+        function onControl(action, value) {
+            if (action === "toggle") { mpv.togglePause(); page.showControls() }
+            else if (action === "seek" && mpv.duration > 0) { mpv.seekAbsolute(Math.max(0, Math.min(mpv.duration - 1, value))); page.showControls() }
+            else if (action === "next" && page.nextEpisode) page.goNextEpisode()
+            else if (action === "stop") page.exit()
+        }
+    }
+
     // Keys back to the video itself (seek, pause, ↓ to the buttons). The
     // page is a focus scope: focusing it would bring back the last button
     // or menu list that had focus, even hidden; this sink holds it instead.
@@ -788,13 +810,6 @@ FocusScope {
                 KeyNavigation.left: subsBtn
             }
             Keys.onUpPressed: page.toVideo()
-        }
-
-        Text {
-            anchors { right: parent.right; bottom: parent.bottom; margins: Theme.px(56) }
-            text: mpv.hwdecCurrent && mpv.hwdecCurrent !== "no" ? "HW · " + mpv.hwdecCurrent : "SW"
-            color: "#80ffffff"
-            font.pixelSize: Theme.px(16)
         }
     }
 

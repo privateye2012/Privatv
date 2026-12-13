@@ -33,6 +33,7 @@ public:
     void setAi(class AiAssistant *ai) { m_ai = ai; }
     void setAccounts(class Accounts *accounts) { m_accounts = accounts; }
     void setShare(class AddonShare *share) { m_share = share; }
+    void setLibrary(class Library *library) { m_library = library; }
     QStringList addresses() const;
     bool running() const;
 
@@ -79,6 +80,7 @@ private:
     class AiAssistant *m_ai = nullptr;
     class Accounts *m_accounts = nullptr;
     class AddonShare *m_share = nullptr;
+    class Library *m_library = nullptr;
     bool handleShare(QTcpSocket *s, const Request &r);
     QTcpServer *m_server = nullptr;
 };

@@ -1,5 +1,6 @@
 #pragma once
 #include <QObject>
+#include <QVariantMap>
 
 // "A film is on": set from QML while the player is open. Background work
 // that uses the network (account sync, update checks, looking for TVs...)
@@ -22,10 +23,19 @@ public:
         emit activeChanged();
     }
 
+    // What the player shows (title, poster, position...), for the phone.
+    Q_INVOKABLE void report(const QVariantMap &info) { m_info = info; }
+    static QVariantMap info() { return isActive() ? instance()->m_info : QVariantMap(); }
+    // The phone asks the player for something: "toggle", "seek" (to value
+    // seconds), "stop".
+    void requestControl(const QString &action, double value) { emit control(action, value); }
+
 signals:
     void activeChanged();
+    void control(const QString &action, double value);
 
 private:
     Playback() = default;
     bool m_active = false;
+    QVariantMap m_info;
 };

@@ -6,6 +6,8 @@
 #include "addonmanager.h"
 #include "dlna.h"
 #include "iptv.h"
+#include "library.h"
+#include "playback.h"
 #include "lan.h"
 #include "settings.h"
 #include "torrentengine.h"
@@ -364,9 +366,15 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
                                  {"running", m_engine->running()}});
         return true;
     }
+    if (r.path == "/api/genres") {
+        replyJson(s, QJsonArray::fromStringList(m_addons->genres(QString::fromUtf8(r.query.value("type")))));
+        return true;
+    }
     if (r.path == "/api/home") {
-        // The first rows of the home screen, loaded in parallel.
-        const QVariantList cats = m_addons->boardCatalogs(QString::fromUtf8(r.query.value("type")));
+        // The first rows of the home screen, loaded in parallel (only one
+        // genre when asked: ?genre=Comedy).
+        const QString genre = QString::fromUtf8(r.query.value("genre"));
+        const QVariantList cats = m_addons->boardCatalogs(QString::fromUtf8(r.query.value("type")), genre);
         const int n = qMin<int>(cats.size(), 8);
         auto rows = std::make_shared<QJsonArray>();
         auto results = std::make_shared<QVector<QJsonObject>>(n);
@@ -391,7 +399,7 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
                             out.append(o);
                     replyJson(sock, out);
                 }
-            }));
+            }), genre);
         }
         return true;
     }
@@ -528,6 +536,32 @@ bool RemoteServer::handleCast(QTcpSocket *s, const Request &r, const QJsonObject
         if (sock)
             replyJson(sock, QJsonObject{{"ok", ok}, {"message", msg}});
     };
+    if (r.path == "/api/library") {
+        // What is being watched and the favourites, as on the box.
+        QJsonArray cont, favs;
+        if (m_library) {
+            for (const QVariant &v : m_library->continueWatching()) {
+                const QVariantMap m = v.toMap();
+                QJsonObject o = slimItem(m);
+                for (const char *k : {"videoId", "videoTitle", "position", "duration"})
+                    o.insert(k, QJsonValue::fromVariant(m.value(k)));
+                cont.append(o);
+            }
+            for (const QVariant &v : m_library->favorites())
+                favs.append(slimItem(v.toMap()));
+        }
+        replyJson(s, QJsonObject{{"continue", cont}, {"favorites", favs}});
+        return true;
+    }
+    if (r.path == "/api/box/status") {
+        replyJson(s, QJsonObject::fromVariantMap(Playback::info()));
+        return true;
+    }
+    if (r.path == "/api/box/control") {
+        Playback::instance()->requestControl(body["action"].toString(), body["value"].toDouble());
+        reply(s, 200, R"({"ok":true})");
+        return true;
+    }
     if (r.path == "/api/targets") {
         m_dlna->discover();
         // Give the TVs a moment to answer.
@@ -558,6 +592,17 @@ bool RemoteServer::handleCast(QTcpSocket *s, const Request &r, const QJsonObject
         for (const QJsonValue &v : st["headers"].toArray())
             headers << v.toString();
         const QString url = st["url"].toString();
+        if (url.isEmpty() && target == QLatin1String("box") && body["auto"].toBool()) {
+            // "Ver": the box finds the best source itself (and the next one
+            // if it fails), as when OK is pressed on the TV.
+            const QString vt = body["videoTitle"].toString();
+            emit playRequested(QVariantMap{{"auto", true}, {"meta", meta.toVariantMap()},
+                                           {"videoId", body["videoId"].toString(meta["id"].toString())},
+                                           {"videoTitle", vt}, {"title", meta["name"].toString()},
+                                           {"subtitle", vt != meta["name"].toString() ? vt : QString()}});
+            done(true, QString());
+            return true;
+        }
         if (url.isEmpty()) {
             done(false, QStringLiteral("sem link"));
             return true;
