@@ -348,5 +348,7 @@
  "offerAccept": "Take",
  "offerDoneAll": "Done: it's on your JIMMY",
  "picksFrom": "Suggested by %1",
- "picksRemove": "Remove these suggestions"
+ "picksRemove": "Remove these suggestions",
+ "upNext": "Up next in %1 s",
+ "upNextKeys": "OK now · Back stays for credits"
 }

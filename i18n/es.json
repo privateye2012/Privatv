@@ -348,5 +348,7 @@
  "offerAccept": "Recibir",
  "offerDoneAll": "Listo: ya está en tu JIMMY",
  "picksFrom": "Sugerencias de %1",
- "picksRemove": "Quitar estas sugerencias"
+ "picksRemove": "Quitar estas sugerencias",
+ "upNext": "A continuación en %1 s",
+ "upNextKeys": "OK ya · Atrás se queda en créditos"
 }

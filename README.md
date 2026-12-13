@@ -145,6 +145,8 @@ As fontes são ordenadas por **720p**, **1080p**, **4K** (no fim as sem informa�
 
 **Rede só para o filme**: enquanto vês, a box pára tudo o que gasta internet em fundo (atualizações, sincronização da conta, procura de TVs, torrents antigos) e retoma no fim.
 
+**A seguir**: nos últimos 40 segundos de um episódio aparece no canto um cartão com o próximo (imagem, T1E6 e o nome) e uma contagem de 15 s. OK passa já; Voltar deixa-te ver os créditos. No fim, o próximo começa sozinho, sem sair do leitor, e o episódio que acabou fica com ✓.
+
 **Séries**: as temporadas estão na horizontal («3 temporadas · Temporada 1 · Temporada 2…») e por baixo os episódios em cartões, com imagem, nome e resumo em português (TMDB), duração de cada episódio e barra do que já viste. A página abre na temporada e no episódio onde ficaste (ou no primeiro que ainda não viste). Em cada episódio, ↓ chega ao **✓** para o marcar como visto.
 
 Na página de um filme ou série, no canto superior direito estão só símbolos: **▷ Trailer**, **♡ Favorito**, **✓ Visto** e **✕ A ver**.

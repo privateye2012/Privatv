@@ -449,6 +449,7 @@ FocusScope {
         }
         onEndOfFile: {
             if (page.isLive) return
+            if (page.nextEpisode && !page.upNextDismissed) { page.goNextEpisode(); return }
             // Played to the end: counts as watched (✓ on the poster).
             if (!page.isTrailer && page.meta.id && mpv.duration > 0)
                 Library.saveProgress(page.meta, page.videoId, page.videoTitle, mpv.duration, mpv.duration)
@@ -710,6 +711,62 @@ FocusScope {
         }
     }
 
+    // "A seguir": the next episode, with the time left before it starts.
+    Rectangle {
+        id: upNextCard
+        anchors { right: parent.right; rightMargin: Theme.px(60); bottom: parent.bottom
+                  bottomMargin: page.controlsVisible ? Theme.px(190) : Theme.px(70) }
+        Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+        width: Theme.px(640)
+        height: Theme.px(150)
+        radius: Theme.px(18)
+        color: "#e6101119"
+        border.color: Qt.rgba(1, 1, 1, 0.08)
+        opacity: page.upNextShown ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        clip: true
+
+        Image {
+            id: upNextThumb
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+            width: visible ? Theme.px(240) : 0
+            visible: status === Image.Ready
+            source: page.nextEpisode ? (page.nextEpisode.thumbnail || page.meta.background || "") : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+        }
+        Column {
+            anchors { left: upNextThumb.right; leftMargin: Theme.px(22); right: parent.right; rightMargin: Theme.px(22); verticalCenter: parent.verticalCenter }
+            spacing: Theme.px(6)
+            Text {
+                text: I18n.s.upNext.arg(page.upNextLeft)
+                color: Theme.accent2; font.pixelSize: Theme.fontSmall; font.bold: true
+            }
+            Text {
+                width: parent.width
+                text: page.nextEpisode ? page.episodeLabel(page.nextEpisode) : ""
+                color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+                elide: Text.ElideRight
+            }
+            Text {
+                width: parent.width
+                text: I18n.s.upNextKeys
+                color: Theme.dim; font.pixelSize: Theme.px(17)
+                elide: Text.ElideRight
+            }
+        }
+        // The time left, as a line that empties.
+        Rectangle {
+            anchors { left: parent.left; bottom: parent.bottom }
+            height: Theme.px(4)
+            color: Theme.accent
+            width: parent.width * page.upNextLeft / 15
+            Behavior on width { NumberAnimation { duration: 1000 } }
+        }
+        MouseArea { anchors.fill: parent; onClicked: page.goNextEpisode() }
+    }
+
     // Channel name when zapping, even with the controls hidden.
     Rectangle {
         id: banner
@@ -787,6 +844,54 @@ FocusScope {
         id: gameHoldTimer
         interval: 1800
         onTriggered: page.startFilm()
+    }
+
+    // ------------------------------------------------ next episode
+    // Near the end of an episode a card says what comes next and counts
+    // down; OK goes now, Back stays for the credits. At the very end the
+    // next one starts by itself, here in the player (no going back).
+    readonly property var nextEpisode: {
+        if (meta.type !== "series" || !meta.videos || isTrailer || isLive) return null
+        var all = meta.videos.filter(function(v) { return (v.season || 0) > 0 }).slice()
+        all.sort(function(a, b) { return (a.season - b.season) || ((a.episode || a.number || 0) - (b.episode || b.number || 0)) })
+        for (var i = 0; i < all.length - 1; ++i)
+            if (all[i].id === videoId) return all[i + 1]
+        return null
+    }
+    property bool upNextDismissed: false
+    property int upNextLeft: 0
+    readonly property bool upNextShown: !!nextEpisode && started && ready && !upNextDismissed && !menuOpen
+                                        && mpv.duration > 120 && mpv.duration - mpv.position <= Math.min(40, mpv.duration * 0.05)
+    onUpNextShownChanged: {
+        if (upNextShown) { upNextLeft = 15; upNextTimer.restart() }
+        else upNextTimer.stop()
+    }
+    Timer {
+        id: upNextTimer
+        interval: 1000
+        repeat: true
+        onTriggered: if (--page.upNextLeft <= 0) page.goNextEpisode()
+    }
+    function episodeLabel(v) {
+        var n = v.name || v.title || ""
+        if (/^(episode|episódio|episodio|épisode)\s*\d+$/i.test(n)) n = ""
+        return "T" + (v.season || 0) + "E" + (v.episode || v.number || 0) + (n ? " · " + n : "")
+    }
+    function goNextEpisode() {
+        var n = nextEpisode
+        if (!n) return
+        upNextTimer.stop()
+        if (mpv.duration > 0)
+            Library.saveProgress(meta, videoId, videoTitle, mpv.duration, mpv.duration)
+        flushSubs()
+        mpv.stop()
+        upNextDismissed = false
+        errorText = ""
+        videoId = n.id
+        videoTitle = episodeLabel(n)
+        subtitle = videoTitle
+        auto = true
+        findSources()
     }
 
     Item {
@@ -1175,6 +1280,10 @@ FocusScope {
             }
             event.accepted = true
             return
+        }
+        if (page.upNextShown) {
+            if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select) { page.goNextEpisode(); event.accepted = true; return }
+            if (k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Backspace) { page.upNextDismissed = true; event.accepted = true; return }
         }
         if (page.gameOn) {
             if (k === Qt.Key_Left) { loadingGame.turn(-1, 0); event.accepted = true; return }

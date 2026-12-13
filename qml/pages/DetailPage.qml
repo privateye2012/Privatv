@@ -79,7 +79,9 @@ FocusScope {
         return (v.episode || v.number || "") + ". " + t
     }
     function playEpisode(v) {
-        Theme.nav.autoPlay(meta, v.id, "T" + (v.season || 0) + "E" + (v.episode || v.number || 0) + " · " + epTitle(v, epInfo(v)).replace(/^\d+\. /, ""))
+        var name = epTitle(v, epInfo(v)).replace(/^\d+\. /, "")
+        if (/^(episode|episódio|episodio|épisode)\s*\d+$/i.test(name)) name = ""
+        Theme.nav.autoPlay(meta, v.id, "T" + (v.season || 0) + "E" + (v.episode || v.number || 0) + (name ? " · " + name : ""))
     }
     function toggleEpisodeSeen(v) {
         var seen = Library.isWatched(page.preview.id, v.id)
