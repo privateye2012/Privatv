@@ -246,13 +246,14 @@ FocusScope {
     // The phone's "now on TV" card: what is on and where it is (a small map
     // every 2 s, nothing else), and its play/pause, jumps and stop.
     Timer {
+        id: reportTimer
         interval: 2000; repeat: true; running: true; triggeredOnStart: true
         onTriggered: Playback.report({
             title: page.title, subtitle: page.subtitle, live: page.isLive, trailer: page.isTrailer,
             poster: page.meta.poster || "", background: page.meta.background || "",
             id: page.meta.id || "", type: page.meta.type || "",
             position: mpv.position, duration: mpv.duration, paused: mpv.paused,
-            loading: !page.ready, hasNext: !!page.nextEpisode
+            loading: !page.ready, game: page.gameOn, hasNext: !!page.nextEpisode
         })
     }
     Connections {
@@ -955,6 +956,7 @@ FocusScope {
     // The game takes over: no menu, no bar, and every key goes to it (not to
     // the button that was last used, e.g. Qualidade after changing it).
     onGameOnChanged: {
+        reportTimer.restart(); reportTimer.triggered()
         if (!gameOn) return
         menuOpen = false
         controlsVisible = false
