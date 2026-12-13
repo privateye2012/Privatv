@@ -531,6 +531,51 @@ void Tmdb::describe(const QString &type, const QString &id, const QString &curre
 
 // ---------------------------------------------------------------- trailers
 
+void Tmdb::episodeRuntimes(const QString &id, int season, const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    const QString key = id + QLatin1Char('|') + QString::number(season);
+    auto reply = [this, cb](const QVariantMap &m) mutable {
+        if (cb.isCallable() && m_engine)
+            cb.call({m_engine->toScriptValue(m)});
+    };
+    auto known = m_runtimes.constFind(key);
+    if (known != m_runtimes.constEnd()) {
+        reply(*known);
+        return;
+    }
+    if (!enabled() || id.isEmpty()) {
+        reply({});
+        return;
+    }
+    auto fetchSeason = [this, id, season, key, reply]() mutable {
+        auto it = m_cache.constFind(cacheKey(id));
+        if (it == m_cache.constEnd() || it->miss || !it->isTv || !it->tmdbId) {
+            reply({});
+            return;
+        }
+        QNetworkReply *r = m_nam->get(request(QStringLiteral("/tv/%1/season/%2").arg(it->tmdbId).arg(season), QUrlQuery()));
+        connect(r, &QNetworkReply::finished, this, [this, r, key, reply]() mutable {
+            r->deleteLater();
+            QVariantMap out;
+            if (r->error() == QNetworkReply::NoError) {
+                for (const QJsonValue &v : QJsonDocument::fromJson(r->readAll())["episodes"].toArray()) {
+                    const QJsonObject e = v.toObject();
+                    const int min = e["runtime"].toInt();
+                    if (min > 0)
+                        out.insert(QString::number(e["episode_number"].toInt()), min);
+                }
+                m_runtimes.insert(key, out);
+            }
+            reply(out);
+        });
+    };
+    if (m_cache.contains(cacheKey(id)))
+        fetchSeason();
+    else
+        lookup(id, QStringLiteral("series"), fetchSeason);
+}
+
 void Tmdb::trailer(const QString &type, const QString &id, const QString &name,
                    const QString &year, const QJSValue &callback)
 {

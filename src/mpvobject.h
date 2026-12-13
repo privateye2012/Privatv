@@ -16,6 +16,8 @@ class MpvObject : public QQuickFramebufferObject
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
     Q_PROPERTY(bool buffering READ buffering NOTIFY bufferingChanged)
     Q_PROPERTY(int bufferingPercent READ bufferingPercent NOTIFY bufferingChanged)
+    // End of what is already loaded ahead, in seconds of the video.
+    Q_PROPERTY(double cachedUntil READ cachedUntil NOTIFY cachedUntilChanged)
     Q_PROPERTY(bool idle READ idle NOTIFY idleChanged)
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
     Q_PROPERTY(QString hwdecCurrent READ hwdecCurrent NOTIFY hwdecCurrentChanged)
@@ -33,6 +35,7 @@ public:
     bool paused() const { return m_paused; }
     bool buffering() const { return m_buffering; }
     int bufferingPercent() const { return m_bufferingPercent; }
+    double cachedUntil() const { return m_cachedUntil; }
     bool idle() const { return m_idle; }
     QVariantList tracks() const { return m_tracks; }
     QString hwdecCurrent() const { return m_hwdecCurrent; }
@@ -57,6 +60,7 @@ signals:
     void durationChanged();
     void pausedChanged();
     void bufferingChanged();
+    void cachedUntilChanged();
     void idleChanged();
     void tracksChanged();
     void hwdecCurrentChanged();
@@ -76,6 +80,7 @@ private:
     bool m_buffering = false;
     bool m_pausedForCache = false;
     int m_bufferingPercent = 0;
+    double m_cachedUntil = 0;
     bool m_idle = true;
     QVariantList m_tracks;
     QString m_hwdecCurrent;

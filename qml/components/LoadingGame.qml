@@ -260,7 +260,8 @@ Item {
                     vc = 0; vr = -1
                     wake.interval = Math.max(1, delay); wake.restart()
                 }
-                Timer { id: wake; onTriggered: cat.out = true }
+                // Counts only while the game runs (not before the first arrow).
+                Timer { id: wake; running: game.active && game.running && !cat.out; onTriggered: cat.out = true }
 
                 function step() {
                     var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]]

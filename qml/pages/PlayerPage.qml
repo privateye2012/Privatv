@@ -443,6 +443,13 @@ FocusScope {
                 height: barMouse.containsMouse ? Theme.px(12) : Theme.px(8)
                 radius: height / 2
                 color: "#40ffffff"
+                // Already loaded: a lighter band ahead of the position.
+                Rectangle {
+                    width: mpv.duration > 0 ? parent.width * Math.min(1, Math.max(mpv.position, mpv.cachedUntil) / mpv.duration) : 0
+                    height: parent.height; radius: height / 2
+                    color: "#a0c4b5fd"
+                    Behavior on width { NumberAnimation { duration: 400 } }
+                }
                 Rectangle {
                     width: mpv.duration > 0 ? parent.width * Math.min(1, mpv.position / mpv.duration) : 0
                     height: parent.height; radius: height / 2
@@ -498,6 +505,8 @@ FocusScope {
                 Keys.onReturnPressed: { mpv.togglePause(); page.showControls() }
                 Keys.onEnterPressed: { mpv.togglePause(); page.showControls() }
                 KeyNavigation.right: audioBtn
+                // Down also reaches Áudio / Legendas (nothing is under it).
+                KeyNavigation.down: audioBtn
             }
             TvButton {
                 id: audioBtn
@@ -506,6 +515,7 @@ FocusScope {
                 onClicked: page.openMenu("audio")
                 KeyNavigation.left: playPauseBtn
                 KeyNavigation.right: subsBtn
+                KeyNavigation.down: subsBtn
             }
             TvButton {
                 id: subsBtn

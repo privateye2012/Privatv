@@ -55,10 +55,25 @@ FocusScope {
         selectSeason(start)
     }
 
+    // Minutes of each episode (TMDB), {episodeNumber: minutes}.
+    property var epRuntimes: ({})
+    function epMinutes(v) {
+        var m = epRuntimes[String(v.episode || v.number || "")] || v.runtime || meta.runtime || ""
+        if (typeof m === "number") return m + " min"
+        return String(m)
+    }
+    function toggleEpisodeSeen(v) {
+        var seen = Library.isWatched(page.preview.id, v.id)
+        Library.setWatched(page.meta, v.id, !seen)
+        Theme.nav.toast((seen ? I18n.s.episodeUnseen : I18n.s.episodeSeen).replace("%1", episodeLabel(v)))
+    }
+
     function selectSeason(i) {
         if (!seasons.length) return
         seasonIndex = (i + seasons.length) % seasons.length
         var n = seasons[seasonIndex]
+        epRuntimes = ({})
+        Tmdb.episodeRuntimes(meta.id, n, function(m) { if (page.seasons[page.seasonIndex] === n) page.epRuntimes = m || ({}) })
         episodes = meta.videos.filter(function(v) { return (v.season || 0) === n })
                               .sort(function(a, b) { return (a.episode || a.number || 0) - (b.episode || b.number || 0) })
     }
@@ -179,7 +194,7 @@ FocusScope {
             text: {
                 var parts = []
                 if (meta.releaseInfo || meta.year) parts.push(meta.releaseInfo || meta.year)
-                if (meta.runtime) parts.push(meta.runtime)
+                if (meta.runtime) parts.push(page.isSeries ? I18n.s.perEpisode.replace("%1", meta.runtime) : meta.runtime)
                 if (meta.imdbRating) parts.push("★ " + meta.imdbRating)
                 if (meta.genres && meta.genres.length) parts.push(meta.genres.slice(0, 3).join(", "))
                 return parts.join("   ·   ")
@@ -430,8 +445,7 @@ FocusScope {
         }
         Text {
             anchors { top: seasonBar.bottom; horizontalCenter: parent.horizontalCenter }
-            visible: page.seasons.length > 1
-            text: "◀ ▶  " + I18n.s.season.toLowerCase()
+            text: page.seasons.length > 1 ? I18n.s.episodeKeys : I18n.s.episodeKeysOne
             color: Theme.dim
             font.pixelSize: Theme.px(16)
         }
@@ -449,16 +463,23 @@ FocusScope {
             preferredHighlightEnd: height - Theme.px(160)
             cacheBuffer: Theme.px(400)
             onModelChanged: currentIndex = 0
+            // → on an episode goes to its ✓ (watched); → again: next season.
+            property bool onTick: false
+            onActiveFocusChanged: if (!activeFocus) onTick = false
 
             Keys.onLeftPressed: {
-                if (page.seasons.length > 1) page.selectSeason(page.seasonIndex - 1)
+                if (onTick) onTick = false
+                else if (page.seasons.length > 1) page.selectSeason(page.seasonIndex - 1)
                 else playBtn.forceActiveFocus()
             }
             Keys.onUpPressed: {
                 if (currentIndex > 0) decrementCurrentIndex()
                 else corner.enter()
             }
-            Keys.onRightPressed: page.selectSeason(page.seasonIndex + 1)
+            Keys.onRightPressed: {
+                if (!onTick && count) onTick = true
+                else if (page.seasons.length > 1) { onTick = false; page.selectSeason(page.seasonIndex + 1) }
+            }
 
             delegate: Rectangle {
                 id: ep
@@ -510,16 +531,47 @@ FocusScope {
                         color: Theme.accent
                     }
                 }
-                Column {
-                    anchors { left: thumbBox.right; leftMargin: Theme.px(18); right: parent.right; rightMargin: Theme.px(14); verticalCenter: parent.verticalCenter }
-                    spacing: Theme.px(6)
+                // ✓ watched, for this episode only.
+                Rectangle {
+                    id: tick
+                    readonly property bool focused: ep.ListView.isCurrentItem && episodeList.activeFocus && episodeList.onTick
+                    anchors { right: parent.right; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
+                    width: Theme.px(52); height: width; radius: width / 2
+                    color: focused ? Theme.focus : thumbBox.seen ? "#264ade80" : "transparent"
+                    border.color: focused ? Theme.focus : thumbBox.seen ? "#4ade80" : "#50ffffff"
+                    border.width: Theme.px(3)
+                    scale: focused ? 1.12 : 1
+                    Behavior on scale { NumberAnimation { duration: Theme.fast } }
                     Text {
+                        anchors.centerIn: parent
+                        text: "✓"
+                        color: tick.focused ? "#111" : thumbBox.seen ? "#4ade80" : "#60ffffff"
+                        font.pixelSize: Theme.px(28); font.bold: true
+                    }
+                    MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(6); z: 2; onClicked: page.toggleEpisodeSeen(modelData) }
+                }
+                Column {
+                    anchors { left: thumbBox.right; leftMargin: Theme.px(18); right: tick.left; rightMargin: Theme.px(14); verticalCenter: parent.verticalCenter }
+                    spacing: Theme.px(6)
+                    Item {
                         width: parent.width
-                        text: (modelData.episode || modelData.number || "") + ". " + (modelData.title || modelData.name || "")
-                        color: Theme.text
-                        font.pixelSize: Theme.fontNormal
-                        font.bold: ep.lit
-                        elide: Text.ElideRight
+                        height: epTitle.implicitHeight
+                        Text {
+                            id: epTitle
+                            width: parent.width - epMin.implicitWidth - Theme.px(12)
+                            text: (modelData.episode || modelData.number || "") + ". " + (modelData.title || modelData.name || "")
+                            color: Theme.text
+                            font.pixelSize: Theme.fontNormal
+                            font.bold: ep.lit
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            id: epMin
+                            anchors { right: parent.right; baseline: epTitle.baseline }
+                            text: page.epMinutes(modelData)
+                            color: Theme.accent2
+                            font.pixelSize: Theme.px(18); font.bold: true
+                        }
                     }
                     Text {
                         width: parent.width
@@ -543,8 +595,14 @@ FocusScope {
                     }
                 }
             }
-            Keys.onReturnPressed: if (currentIndex >= 0) Theme.nav.openStreams(page.meta, page.episodes[currentIndex].id, page.episodeLabel(page.episodes[currentIndex]))
-            Keys.onEnterPressed: if (currentIndex >= 0) Theme.nav.openStreams(page.meta, page.episodes[currentIndex].id, page.episodeLabel(page.episodes[currentIndex]))
+            function activate() {
+                if (currentIndex < 0) return
+                var v = page.episodes[currentIndex]
+                if (onTick) page.toggleEpisodeSeen(v)
+                else Theme.nav.openStreams(page.meta, v.id, page.episodeLabel(v))
+            }
+            Keys.onReturnPressed: activate()
+            Keys.onEnterPressed: activate()
         }
     }
 }

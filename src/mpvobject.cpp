@@ -1,3 +1,4 @@
+#include <cmath>
 #include "mpvobject.h"
 
 #include <QOpenGLContext>
@@ -19,6 +20,7 @@ enum ObservedProp : uint64_t {
     PropTrackList,
     PropHwdec,
     PropVoConfigured,
+    PropCacheTime,
 };
 
 QVariant nodeToVariant(const mpv_node *n)
@@ -166,6 +168,8 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
     mpv_observe_property(h, PropTrackList, "track-list", MPV_FORMAT_NODE);
     mpv_observe_property(h, PropHwdec, "hwdec-current", MPV_FORMAT_STRING);
     mpv_observe_property(h, PropVoConfigured, "vo-configured", MPV_FORMAT_FLAG);
+    // How far the video is already loaded (seconds, in film time).
+    mpv_observe_property(h, PropCacheTime, "demuxer-cache-time", MPV_FORMAT_DOUBLE);
 
     mpv_set_wakeup_callback(h, [](void *ctx) {
         QMetaObject::invokeMethod(static_cast<MpvObject *>(ctx), "processEvents", Qt::QueuedConnection);
@@ -214,6 +218,15 @@ void MpvObject::processEvents()
                 m_buffering = m_pausedForCache;
                 emit bufferingChanged();
                 break;
+            case PropCacheTime: {
+                const double t = has ? *static_cast<double *>(p->data) : 0;
+                // Only worth a repaint when it moves by a visible amount.
+                if (std::abs(t - m_cachedUntil) >= 0.5 || t == 0) {
+                    m_cachedUntil = t;
+                    emit cachedUntilChanged();
+                }
+                break;
+            }
             case PropCacheState:
                 m_bufferingPercent = has ? int(*static_cast<int64_t *>(p->data)) : 0;
                 emit bufferingChanged();
@@ -264,7 +277,9 @@ void MpvObject::applySettings(const QVariantMap &s)
     // decoder (v4l2-request): "Automática" then means that decoder, straight
     // to the screen if possible, else copied, else whatever mpv finds.
     if (hwdec == QLatin1String("auto-safe") && qEnvironmentVariableIsSet("PRIVATV_V4L2REQUEST"))
-        hwdec = QStringLiteral("drm,drm-copy,auto-safe");
+        // The copy mode: the direct one ("drm") hands the frames to the
+        // Mali GPU as they are, and on the H6 that shows a red picture.
+        hwdec = QStringLiteral("drm-copy,auto-safe");
     set("hwdec", hwdec);
     set("alang", s.value("audioLang").toString());
     QString slang = s.value("subLang").toString();

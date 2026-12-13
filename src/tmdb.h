@@ -48,6 +48,9 @@ public:
 
     // The content language, e.g. "pt-PT".
     Q_INVOKABLE QString language() const;
+    // Minutes of each episode of a season, as {episodeNumber: minutes}
+    // (empty without TMDB or when it does not know).
+    Q_INVOKABLE void episodeRuntimes(const QString &id, int season, const QJSValue &callback);
 
     bool enabled() const;
     void enrichList(const QJsonArray &items, std::function<void(QJsonArray)> done);
@@ -89,4 +92,5 @@ private:
     QHash<QString, QVariantMap> m_trailers;      // "pt-PT|tt123"
     QTimer m_saveTimer;
     QJSEngine *m_engine = nullptr;
+    QHash<QString, QVariantMap> m_runtimes;   // id|season -> {episode: minutes}
 };
