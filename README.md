@@ -118,7 +118,7 @@ O texto que escreves é enviado ao serviço escolhido.
 
 Cada capa mostra o que já fizeste com ela, só com o símbolo, sem botões: **♥** nos favoritos, **▶ A ver** com a barra de progresso no que estás a ver, e **✓** verde (capa um pouco mais escura) no que já viste até ao fim. Nas séries aparece **✓ 3 ep.** com os episódios vistos, e na lista de episódios cada episódio visto tem o seu ✓. Na página do filme ou série, **Marcar como visto** faz o mesmo à mão (e desfaz). Os vistos sincronizam com a conta, como os favoritos.
 
-Na barra lateral, **O meu perfil** junta tudo: quem está a usar a box (conta ou convidado), três contadores (**▶ A ver**, **♥ Favoritos**, **✓ Vistos**) que servem de separadores, e por baixo a grelha de capas de cada um. É só escolher e carregar em OK para abrir.
+Por baixo do logótipo JIMMY, o pequeno avatar abre **O meu perfil**, que junta tudo: quem está a usar a box (conta ou convidado), três contadores (**▶ A ver**, **♥ Favoritos**, **✓ Vistos**) que servem de separadores, e por baixo a grelha de capas de cada um. É só escolher e carregar em OK para abrir.
 
 ## Extensões pelo telemóvel
 

@@ -18,7 +18,6 @@ FocusScope {
         { key: "movies", icon: "▶" },
         { key: "series", icon: "▤" },
         { key: "tv", icon: "◉" },
-        { key: "profile", icon: "☻" },
         { key: "search", icon: "⌕" },
         { key: "addons", icon: "✚" },
         { key: "settings", icon: "⚙" }
@@ -63,22 +62,91 @@ FocusScope {
         }
     }
 
+    // "O meu perfil", small, under the logo: avatar (and name when open).
+    FocusScope {
+        id: profileChip
+        x: Theme.px(14)
+        anchors { top: logo.bottom; topMargin: Theme.px(24) }
+        width: bar.width - Theme.px(28)
+        height: Theme.px(64)
+        readonly property bool signedIn: Accounts.current.signedIn === true
+        readonly property bool isCurrent: bar.current === "profile"
+        readonly property bool lit: activeFocus || chipMouse.containsMouse
+
+        Rectangle {
+            anchors.fill: parent
+            radius: height / 2
+            color: profileChip.lit ? Theme.focus : (profileChip.isCurrent && bar.open ? Theme.panel2 : "transparent")
+            Behavior on color { ColorAnimation { duration: Theme.fast } }
+        }
+        Rectangle {
+            id: chipAvatar
+            x: Theme.px(14)
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.px(44); height: width; radius: width / 2
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.accent2 }
+                GradientStop { position: 1.0; color: Theme.accent }
+            }
+            border.color: profileChip.isCurrent ? Theme.focus : "#40ffffff"
+            border.width: Theme.px(profileChip.isCurrent ? 3 : 1)
+            Text {
+                anchors.centerIn: parent
+                text: profileChip.signedIn ? String(Accounts.current.email).charAt(0).toUpperCase() : "☻"
+                color: "white"
+                font.pixelSize: Theme.px(profileChip.signedIn ? 22 : 24); font.bold: true
+            }
+        }
+        Column {
+            anchors { left: chipAvatar.right; leftMargin: Theme.px(14); right: parent.right; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
+            opacity: bar.open ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+            Text {
+                width: parent.width
+                text: profileChip.signedIn ? Accounts.current.email : I18n.s.profileGuest
+                color: profileChip.lit ? "#111" : Theme.text
+                font.pixelSize: Theme.px(19); font.bold: true
+                elide: Text.ElideRight
+            }
+            Text {
+                text: I18n.s.profile
+                color: profileChip.lit ? "#444" : Theme.dim
+                font.pixelSize: Theme.px(15)
+            }
+        }
+        MouseArea {
+            id: chipMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: bar.selected("profile")
+        }
+        Keys.onReturnPressed: bar.selected("profile")
+        Keys.onEnterPressed: bar.selected("profile")
+        Keys.onDownPressed: menu.forceActiveFocus()
+    }
+
     ListView {
         id: menu
-        anchors { top: logo.bottom; topMargin: Theme.px(50); left: parent.left; right: parent.right; bottom: remoteInfo.top }
+        anchors { top: profileChip.bottom; topMargin: Theme.px(20); left: parent.left; right: parent.right; bottom: remoteInfo.top }
         model: bar.sections
         focus: true
         interactive: false
         spacing: Theme.px(6)
         keyNavigationEnabled: true
         currentIndex: 0
+        Keys.onUpPressed: (event) => {
+            if (currentIndex > 0) decrementCurrentIndex()
+            else profileChip.forceActiveFocus()
+        }
 
         delegate: Item {
             id: entry
             width: menu.width
             height: Theme.px(72)
             readonly property bool isCurrent: bar.current === modelData.key
-            readonly property bool lit: (ListView.isCurrentItem && bar.activeFocus) || entryMouse.containsMouse
+            readonly property bool lit: (ListView.isCurrentItem && menu.activeFocus) || entryMouse.containsMouse
 
             Rectangle {
                 anchors { fill: parent; leftMargin: Theme.px(14); rightMargin: Theme.px(14) }
@@ -151,6 +219,9 @@ FocusScope {
     function syncIndex() {
         for (var i = 0; i < sections.length; ++i)
             if (sections[i].key === current) menu.currentIndex = i
+        // Opening the menu lands on the profile when that is the page shown.
+        if (current === "profile") profileChip.focus = true
+        else menu.focus = true
     }
     onCurrentChanged: syncIndex()
 }
