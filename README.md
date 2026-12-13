@@ -135,15 +135,21 @@ Cada capa mostra o que já fizeste com ela, só com o símbolo, sem botões: **�
 
 Por baixo das letras JIMMY, em pequeno, está **O meu perfil**: ao passar por lá, o Jimmy começa a correr no logótipo. Abre uma página que junta tudo: quem está a usar a box (conta ou convidado), três contadores (**▶ A ver**, **♥ Favoritos**, **✓ Vistos**) que servem de separadores, e por baixo a grelha de capas de cada um. É só escolher e carregar em OK para abrir.
 
-## Fontes e arranque do vídeo
+## Ver: sem escolher fontes
 
-Num filme, as fontes aparecem logo na página (sem botão «Ver»): ← → para escolher, OK para ver. Ficam agrupadas por **720p**, depois **1080p**, depois **4K** (no fim as sem informação e as de fraca qualidade); dentro de cada grupo, primeiro as com mais **seeders** e tamanho razoável (ficheiros enormes descem). As de 4K/HEVC/10-bit têm o aviso **⚠ Pesado**, porque a box pode não as conseguir mostrar bem. Nas séries, ao escolher um episódio aparece a mesma linha.
+Num filme ou série há um só **▶ Ver** (ou **Continuar · T2E5 · faltam 23 min**). O JIMMY procura as fontes de todas as extensões e começa logo a **melhor**; se essa não arrancar (torrent sem ligações, link morto, erro), passa sozinho à seguinte, e assim até uma funcionar. A fonte que usaste da última vez começa primeiro. Quem quiser escolher à mão, nos filmes as fontes continuam por baixo do Ver.
 
-Na página de um filme ou série, no canto superior direito estão só símbolos, sem botões: **▷ Trailer**, **♡ Favorito**, **✓ Visto** e, se estiveres a ver, **✕ A ver** para o tirar do Continuar a ver. Com ↑ chega-se lá; o símbolo escolhido diz por baixo o que o OK faz.
+As fontes são ordenadas por **720p**, **1080p**, **4K** (no fim as sem informação), e dentro de cada uma pelas com mais **seeders** e tamanho razoável. As de 4K/HEVC/10-bit têm **⚠ Pesado**.
 
-Ao voltar a um filme ou episódio do **Continuar a ver**, a linha de fontes fica na que estavas a usar, marcada com **↺ Última usada**: basta OK para continuar com a mesma.
+**Qualidade**: em Definições → Reprodutor → **Qualidade predefinida** escolhes com que qualidade tudo abre (Automática, 4K, 1080p, 720p, SD); se não houver essa, usa a mais próxima abaixo. Dentro do filme, o botão **Qualidade** muda só para esse filme, no mesmo ponto. Se a ligação não aguenta (o vídeo pára várias vezes, ou mais de 20 s seguidos), o JIMMY desce sozinho para a qualidade abaixo, sem perder o ponto.
 
-Para o vídeo começar mais depressa, a box já prepara a fonte em que estás (o torrent recebe a informação e os primeiros megabytes antes de carregares em OK). Enquanto carrega, em vez de ecrã preto aparece a imagem do filme com o estado (ligações e velocidade, nos torrents).
+**Rede só para o filme**: enquanto vês, a box pára tudo o que gasta internet em fundo (atualizações, sincronização da conta, procura de TVs, torrents antigos) e retoma no fim.
+
+**Séries**: as temporadas estão na horizontal («3 temporadas · Temporada 1 · Temporada 2…») e por baixo os episódios em cartões, com imagem, nome e resumo em português (TMDB), duração de cada episódio e barra do que já viste. A página abre na temporada e no episódio onde ficaste (ou no primeiro que ainda não viste). Em cada episódio, ↓ chega ao **✓** para o marcar como visto.
+
+Na página de um filme ou série, no canto superior direito estão só símbolos: **▷ Trailer**, **♡ Favorito**, **✓ Visto** e **✕ A ver**.
+
+**Botões sem caixas**: em todo o lado os botões são só texto; o selecionado fica branco com uma linha por baixo que cresce.
 
 ## Legendas
 
@@ -152,6 +158,8 @@ Em Definições escolhes a **língua preferida** e uma **língua secundária**, 
 No leitor há dois botões separados, **Áudio** e **Legendas** (a tecla Menu abre as Legendas). Em Legendas → **Tamanho**, **A−** e **A+** diminuem e aumentam a letra na hora (de 50% a 250%); fica guardado para os próximos filmes e segue a conta. Legenda fora de tempo? Em Legendas → **Sincronizar legenda**:
 - **Acertar automaticamente (pela voz)**: em até 15 segundos a box ouve o áudio à volta do ponto em que estás (vês o tempo a passar), e quando acerta fecha sozinha e volta ao filme. Se não tiver a certeza, diz que não conseguiu e deixa-te nos botões −1 s / +1 s. Ela ouve o áudio, vê onde há vozes e encaixa as falas da legenda. Também corrige legendas feitas para outra velocidade (23,976 / 24 / 25 fps), que se vão atrasando ao longo do filme. Funciona com as legendas das extensões; as que vêm dentro do vídeo acertam-se à mão.
 - **−1 s, −0,1, +0,1, +1 s** para acertar à mão, e **0** para repor. Se a legenda aparece antes da voz, carrega em +; se aparece depois, carrega em −.
+
+**Letra**: em Definições → Reprodutor, **Letra das legendas: Sempre direita** tira o itálico que muitas legendas trazem em todas as linhas (é a predefinição; «Como vem no ficheiro» mantém-no). Também escolhes o **tipo de letra** (Normal, Clássica, Máquina de escrever) e **negrito**. Quando a barra do leitor aparece, as legendas sobem para não ficarem por cima dela.
 
 A **legenda que escolheste e o acerto** (atraso e velocidade) ficam guardados para esse filme ou episódio. Se fechares e voltares, está tudo como deixaste, incluindo «Nenhuma». Com sessão iniciada, segue a conta para os outros dispositivos.
 

@@ -11,24 +11,54 @@ Rectangle {
     signal clicked()
 
     activeFocusOnTab: true
-    implicitWidth: Math.max(Theme.px(120), label.implicitWidth + Theme.px(48))
+    // No box at all: text (and for the page's main action, a round play
+    // mark). Selection shows as brighter text with a line under it.
+    implicitWidth: content.implicitWidth + Theme.px(24)
     implicitHeight: Theme.px(64)
-    radius: height / 2
-    color: btn.activeFocus ? Theme.focus
-         : primary ? Theme.accent
-         : selected ? Theme.panel2
-         : mouse.containsMouse ? Qt.lighter(Theme.panel2, 1.3) : Theme.panel
-    scale: btn.activeFocus ? 1.05 : 1.0
-    Behavior on scale { NumberAnimation { duration: Theme.fast } }
-    Behavior on color { ColorAnimation { duration: Theme.fast } }
+    color: "transparent"
+    readonly property bool lit: btn.activeFocus || mouse.containsMouse
 
-    Text {
-        id: label
+    Row {
+        id: content
         anchors.centerIn: parent
-        text: (btn.icon ? btn.icon + (btn.text ? "  " : "") : "") + btn.text
-        color: btn.activeFocus ? "#111" : Theme.text
-        font.pixelSize: Theme.fontNormal
-        font.bold: btn.primary || btn.activeFocus
+        spacing: Theme.px(14)
+        scale: btn.activeFocus ? 1.06 : 1.0
+        Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
+
+        Rectangle {
+            id: mark
+            visible: btn.primary && btn.icon !== ""
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.px(46); height: width; radius: width / 2
+            color: btn.activeFocus ? Theme.accent : Qt.rgba(1, 1, 1, 0.14)
+            border.width: btn.activeFocus ? Theme.px(3) : 0
+            border.color: Qt.lighter(Theme.accent, 1.5)
+            Behavior on color { ColorAnimation { duration: Theme.fast } }
+            Text {
+                anchors.centerIn: parent
+                anchors.horizontalCenterOffset: btn.icon === "▶" ? Theme.px(2) : 0
+                text: btn.icon
+                color: "white"
+                font.pixelSize: Theme.fontNormal
+            }
+        }
+        Text {
+            id: label
+            anchors.verticalCenter: parent.verticalCenter
+            text: (btn.icon && !mark.visible ? btn.icon + (btn.text ? "  " : "") : "") + btn.text
+            color: btn.lit ? "white" : btn.primary ? Theme.text : btn.selected ? Theme.text : "#b4b4c4"
+            font.pixelSize: btn.primary ? Theme.fontNormal * 1.08 : Theme.fontNormal
+            font.bold: btn.primary || btn.activeFocus || btn.selected
+            Behavior on color { ColorAnimation { duration: Theme.fast } }
+        }
+    }
+    // The line under the selected one.
+    Rectangle {
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.px(4) }
+        height: Theme.px(3); radius: height / 2
+        width: btn.activeFocus ? content.width : btn.selected ? Theme.px(18) : 0
+        color: btn.activeFocus ? Theme.accent : Qt.rgba(1, 1, 1, 0.35)
+        Behavior on width { NumberAnimation { duration: Theme.fast * 2; easing.type: Easing.OutCubic } }
     }
 
     Keys.onReturnPressed: btn.clicked()

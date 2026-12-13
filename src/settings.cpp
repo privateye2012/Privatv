@@ -141,6 +141,9 @@ QVariantMap Settings::defaults()
         {"lowPower", true},             // lighter decoding/rendering for weak boxes
         {"subScale", 1.0},
         {"subColor", "#FFFFFF"},
+        {"subUpright", true},
+        {"subFont", "sans-serif"},
+        {"subBold", false},
         {"audioLang", "por,pt,eng,en"},
         {"subLang", "por,pt,pt-PT,pob,pb"},  // Portugal first, Brazil only as fallback
         {"subLang2", "eng,en"},         // when there is none in the main language
@@ -148,6 +151,7 @@ QVariantMap Settings::defaults()
         {"cacheSecs", 30},
         {"audioDevice", "auto"},
         {"seekStep", 10},
+        {"quality", "auto"},            // auto, 4K, 1080p, 720p, SD
         // TV
         {"m3uUrls", QStringList{QString::fromLatin1(kPtChannels)}},
         {"epgUrl", QString::fromLatin1(kPtGuide)},

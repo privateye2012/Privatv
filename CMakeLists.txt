@@ -39,6 +39,7 @@ qt_add_executable(privatv
     src/subsync.h src/subsync.cpp
     src/addonshare.h src/addonshare.cpp
     src/navsound.h src/navsound.cpp
+    src/playback.h
     third_party/qrcodegen/qrcodegen.hpp third_party/qrcodegen/qrcodegen.cpp
     src/netfactory.h
 )
@@ -64,6 +65,7 @@ qt_add_qml_module(privatv
         qml/components/ShareDialog.qml
         qml/components/LoadingGame.qml
         qml/components/JimmyDog.qml
+        qml/components/Sources.js
         qml/components/OfferDialog.qml
         qml/pages/HomePage.qml
         qml/pages/DetailPage.qml

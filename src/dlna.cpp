@@ -1,4 +1,5 @@
 #include "dlna.h"
+#include "playback.h"
 
 #include <QDateTime>
 #include <QNetworkAccessManager>
@@ -54,7 +55,7 @@ Dlna::Dlna(QObject *parent)
     connect(m_udp, &QUdpSocket::readyRead, this, &Dlna::onDatagrams);
     // TVs come and go (standby): look again from time to time.
     auto *timer = new QTimer(this);
-    connect(timer, &QTimer::timeout, this, &Dlna::discover);
+    connect(timer, &QTimer::timeout, this, [this] { if (!Playback::isActive()) discover(); });
     timer->start(5 * 60 * 1000);
     QTimer::singleShot(1500, this, &Dlna::discover);
 }

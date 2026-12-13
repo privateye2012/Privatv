@@ -274,6 +274,16 @@ FocusScope {
             }
             OptionRow {
                 objectName: "row"; width: col.width
+                label: I18n.s.qualityDefault
+                hint: I18n.s.qualityDefaultHint
+                options: [{ value: "auto", label: I18n.s.qualityAuto }, { value: "4K", label: "4K" },
+                          { value: "1080p", label: "1080p" }, { value: "720p", label: "720p" },
+                          { value: "SD", label: I18n.s.qualitySD }]
+                value: Settings.values.quality || "auto"
+                onChosen: (v) => Settings.set("quality", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
                 label: I18n.s.subScale
                 options: [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.5].map(function(x) { return { value: x, label: Math.round(x * 100) + "%" } })
                 value: Settings.values.subScale
@@ -285,6 +295,29 @@ FocusScope {
                 options: [{ value: "#FFFFFF", label: I18n.s.white }, { value: "#FFFF00", label: I18n.s.yellow }]
                 value: Settings.values.subColor
                 onChosen: (v) => Settings.set("subColor", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.subUpright
+                hint: I18n.s.subUprightHint
+                options: [{ value: true, label: I18n.s.subUprightOn }, { value: false, label: I18n.s.subUprightOff }]
+                value: Settings.values.subUpright
+                onChosen: (v) => Settings.set("subUpright", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.subFont
+                options: [{ value: "sans-serif", label: I18n.s.subFontSans }, { value: "serif", label: I18n.s.subFontSerif },
+                          { value: "monospace", label: I18n.s.subFontMono }]
+                value: Settings.values.subFont
+                onChosen: (v) => Settings.set("subFont", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.subBold
+                options: page.onOff()
+                value: Settings.values.subBold
+                onChosen: (v) => Settings.set("subBold", v)
             }
             OptionRow {
                 objectName: "row"; width: col.width

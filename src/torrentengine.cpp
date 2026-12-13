@@ -1,4 +1,5 @@
 #include "torrentengine.h"
+#include "playback.h"
 #include "lan.h"
 #include "paths.h"
 #include "settings.h"
@@ -607,7 +608,10 @@ void TorrentEngine::housekeeping()
     m_session->pop_alerts(&alerts); // only drained; the streams poll the state
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     for (auto it = m_torrents.begin(); it != m_torrents.end();) {
-        if ((*it)->streams == 0 && now - (*it)->lastUse > idleMs()) {
+        // During a film, other torrents (sources warmed up or tried before)
+        // go at once: the one playing gets the whole connection.
+        const bool idle = now - (*it)->lastUse > (Playback::isActive() ? 3000 : idleMs());
+        if ((*it)->streams == 0 && idle) {
             if ((*it)->handle.is_valid())
                 m_session->remove_torrent((*it)->handle, lt::session::delete_files);
             it = m_torrents.erase(it);

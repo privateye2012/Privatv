@@ -1,6 +1,7 @@
 import QtQuick
 import PrivaTV
 import PrivaTV.Core
+import "../components/Sources.js" as Sources
 
 // Full-screen player (mpv). Works for movies, episodes, trailers and live
 // channels. Remote/keyboard:
@@ -29,6 +30,8 @@ FocusScope {
     readonly property var channel: isLive ? channels[channelIndex] : null
 
     property bool controlsVisible: true
+    // Subtitles move up while the bar is on screen, so they never sit on it.
+    onControlsVisibleChanged: mpv.setProp("sub-margin-y", controlsVisible ? 130 : 34)
     property bool menuOpen: false
     property string errorText: ""
     property bool subtitlesLoaded: false
@@ -52,7 +55,159 @@ FocusScope {
             mpv.setProp("slang", Tmdb.language() + "," + sl + "," + (sl === "pt" ? "pt-BR," : "") + "en")
             mpv.setProp("sid", trailerSubs ? "auto" : "no")
         }
+        if (auto && !url) { findSources(); return }
         load(isLive ? channel.url : url, isLive ? channel.headers : headers)
+    }
+
+    // ------------------------------------------------ automatic source
+    // Opened with auto: true (a film or episode, no source chosen): find the
+    // sources, start the best one for the chosen quality and, if it does
+    // not start, the next one, and so on. The person only picks a quality.
+    property bool auto: false
+    property var candidates: []
+    property var current: null
+    property var tried: ({})
+    property int triedCount: 0
+    property bool sourcesDone: false
+    property int srcGen: 0
+    property real resumeAt: -1
+    property real sourceSince: 0
+    property string quality: Settings.values.quality || "auto"
+    // (a choice made in the player overrides this for the current film only)
+
+    function findSources() {
+        var gen = ++srcGen
+        candidates = []; current = null; tried = ({}); triedCount = 0; sourcesDone = false
+        var series = meta.type === "series"
+        var last = Library.lastSource(meta.id || "")
+        if (!last || last.videoId !== videoId) last = null
+        Addons.loadStreams(meta.type, videoId, function(group) {
+            if (gen !== page.srcGen) return
+            var list = page.candidates.slice()
+            for (var i = 0; i < group.streams.length; ++i) {
+                var s = group.streams[i]
+                var src = { addonName: group.addonName, name: s.name || "", title: s.title || "",
+                            url: s.url, kind: s.kind, headers: s.headers || [] }
+                src.q = Sources.describe(src, series)
+                list.push(src)
+                // The source used last time for this episode: straight away.
+                if (!page.current && last && src.url === last.url) { page.candidates = Sources.forQuality(list, page.quality); page.playSource(src); }
+            }
+            page.candidates = Sources.forQuality(list, page.quality)
+            if (!page.current && page.waitingMore) page.startNext()
+        }, function() {
+            if (gen !== page.srcGen) return
+            page.sourcesDone = true
+            if (!page.current) page.startNext()
+        })
+        pickTimer.restart()
+    }
+    // Sources keep arriving for a few seconds: start with the best so far.
+    Timer {
+        id: pickTimer
+        interval: 4500
+        onTriggered: if (page.auto && !page.current && page.candidates.length) page.startNext()
+    }
+    property bool waitingMore: false
+    function startNext() {
+        for (var i = 0; i < candidates.length; ++i)
+            if (!tried[candidates[i].url]) { playSource(candidates[i]); return }
+        if (!sourcesDone) { waitingMore = true; return }
+        waitingMore = false
+        errorText = candidates.length ? I18n.s.autoNoneWorked : I18n.s.noStreams
+        showControls()
+    }
+    function playSource(src) {
+        waitingMore = false
+        var t = tried; t[src.url] = true; tried = t
+        triedCount += 1
+        current = src
+        url = src.url
+        headers = src.headers
+        torrent = src.kind === "torrent"
+        torrentStats = ({})
+        sourceSince = Date.now()
+        if (meta.id)
+            Library.rememberSource(meta.id, { videoId: videoId, url: src.url, name: src.name, title: src.title, addonName: src.addonName })
+        load(src.url, src.headers)
+    }
+    function tryNext() {
+        if (!auto) return false
+        var left = candidates.some(function(c) { return !tried[c.url] })
+        if (!left && sourcesDone) return false
+        if (started && mpv.position > 5) resumeAt = mpv.position
+        Theme.nav.toast(I18n.s.autoTryingNext)
+        startNext()
+        return true
+    }
+    // A source that does not start in time is given up for the next one.
+    Timer {
+        interval: 1000; repeat: true
+        running: page.auto && page.current !== null && !page.started && page.errorText === ""
+        onTriggered: {
+            var secs = (Date.now() - page.sourceSince) / 1000
+            var st = page.torrentStats || {}
+            var stuck = page.torrent
+                ? (secs > 25 && !st.hasMetadata) || (secs > 35 && !(st.peers > 0)) || secs > 75
+                : secs > 25
+            if (stuck) page.tryNext()
+        }
+    }
+    // Stalling a lot (3 stops in 3 minutes, or one of more than 20 s):
+    // go down a quality (4K → 1080p → 720p) from the same point.
+    property var stalls: []
+    property bool wasBuffering: false
+    property real stallSince: 0
+    Connections {
+        target: mpv
+        function onBufferingChanged() {
+            var b = mpv.buffering
+            if (b === page.wasBuffering) return
+            page.wasBuffering = b
+            if (!b || !page.auto || !page.ready || page.gameOn) return
+            var now = Date.now()
+            page.stallSince = now
+            page.stalls = page.stalls.filter(function(t) { return now - t < 180000 }).concat([now])
+            if (page.stalls.length >= 3) page.stepDown()
+        }
+    }
+    Timer {
+        interval: 1000; repeat: true
+        running: page.auto && mpv.buffering && page.ready
+        onTriggered: if (Date.now() - page.stallSince > 20000) page.stepDown()
+    }
+    function stepDown() {
+        if (!current) return false
+        var rank = { "4K": 3, "1080p": 2, "": 1.5, "720p": 1, "SD": 0 }
+        var cur = rank[current.q.res]
+        for (var i = 0; i < candidates.length; ++i) {
+            var c = candidates[i]
+            if (tried[c.url] || !(rank[c.q.res] < cur)) continue
+            // The best one of the next quality down (candidates are in order).
+            var next = c.q.res
+            var pick = candidates.filter(function(x) { return x.q.res === next && !tried[x.url] })[0]
+            stalls = []
+            stallSince = Date.now()
+            if (started && mpv.position > 5) resumeAt = mpv.position
+            saveProgress()
+            Theme.nav.toast(I18n.s.qualityDown.replace("%1", current.q.res || "?").replace("%2", next || "?"))
+            playSource(pick)
+            return true
+        }
+        return false
+    }
+
+    // The person picked a quality in the player.
+    function setQuality(q) {
+        quality = q   // only for this film; the default is in Settings
+        candidates = Sources.forQuality(candidates, q)
+        closeMenu()
+        if (q === "auto" || (current && current.q.res === q)) return
+        if (started && mpv.position > 5) resumeAt = mpv.position
+        saveProgress()
+        tried = ({})
+        triedCount = 0
+        startNext()
     }
 
     function load(u, hdrs) {
@@ -64,7 +219,8 @@ FocusScope {
         subsTouched = false
         SubSync.cancel()
         mpv.setProp("http-header-fields", (hdrs || []).join(","))
-        var startAt = (!isLive && !isTrailer) ? Library.progress(videoId) : 0
+        var startAt = (!isLive && !isTrailer) ? (resumeAt > 0 ? resumeAt : Library.progress(videoId)) : 0
+        resumeAt = -1
         mpv.play(u, startAt)
         showControls()
     }
@@ -139,7 +295,7 @@ FocusScope {
         menuMode = mode
         menuOpen = true
         showControls();
-        (mode === "subs" ? subList : audioList).forceActiveFocus()
+        (mode === "subs" ? subList : mode === "quality" ? qualityList : audioList).forceActiveFocus()
     }
     function closeMenu() {
         menuOpen = false
@@ -301,6 +457,7 @@ FocusScope {
             Theme.nav.goBack()
         }
         onPlaybackError: (message) => {
+            if (page.tryNext()) return
             page.errorText = I18n.s.playbackError + (message ? " (" + message + ")" : "")
             page.showControls()
         }
@@ -475,10 +632,18 @@ FocusScope {
                 id: playPauseBtn
                 width: Theme.px(64); height: width; radius: width / 2
                 activeFocusOnTab: true
-                color: activeFocus ? Theme.focus : (ppMouse.containsMouse ? Qt.lighter(Theme.panel2, 1.3) : Theme.panel)
-                scale: activeFocus ? 1.08 : 1
+                // Same look as the other buttons: no fill, a line under it when selected.
+                color: "transparent"
+                scale: activeFocus ? 1.12 : 1
+                Rectangle {
+                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: -Theme.px(2) }
+                    height: Theme.px(3); radius: height / 2
+                    width: playPauseBtn.activeFocus ? Theme.px(36) : 0
+                    color: Theme.accent
+                    Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+                }
                 Behavior on scale { NumberAnimation { duration: Theme.fast } }
-                readonly property color ink: activeFocus ? "#111" : Theme.text
+                readonly property color ink: activeFocus || ppMouse.containsMouse ? "white" : "#c8c8d6"
                 Row {
                     visible: !mpv.paused
                     anchors.centerIn: parent
@@ -523,6 +688,16 @@ FocusScope {
                 text: I18n.s.subtitles
                 onClicked: page.openMenu("subs")
                 KeyNavigation.left: audioBtn
+                KeyNavigation.right: qualityBtn.visible ? qualityBtn : null
+                KeyNavigation.down: qualityBtn.visible ? qualityBtn : null
+            }
+            TvButton {
+                id: qualityBtn
+                visible: page.auto && page.candidates.length > 0
+                anchors.verticalCenter: playPauseBtn.verticalCenter
+                text: I18n.s.quality + (page.current && page.current.q.res ? " · " + page.current.q.res : "")
+                onClicked: page.openMenu("quality")
+                KeyNavigation.left: subsBtn
             }
             Keys.onUpPressed: page.forceActiveFocus()
         }
@@ -566,6 +741,12 @@ FocusScope {
     }
     function loadingText() {
         if (errorText !== "") return errorText
+        if (auto && !current) return I18n.s.autoFinding
+        var prefix = auto && current ? (current.q.res ? current.q.res + "  ·  " : "")
+                                       + (triedCount > 1 ? I18n.s.autoAttempt.replace("%1", triedCount) + "  ·  " : "") : ""
+        return prefix + loadingBase()
+    }
+    function loadingBase() {
         if (torrent && !started) {
             var st = torrentStats || {}
             if (!st.hasMetadata) return I18n.s.loadTorrentMeta
@@ -789,7 +970,7 @@ FocusScope {
         width: Theme.px(660)
         color: "#f0101119"
         readonly property bool subs: page.menuMode === "subs"
-        onVisibleChanged: if (visible) { page.syncMsg = ""; (subs ? subList : audioList).forceActiveFocus() }
+        onVisibleChanged: if (visible) { page.syncMsg = ""; (subs ? subList : page.menuMode === "quality" ? qualityList : audioList).forceActiveFocus() }
 
         readonly property var audioTracks: mpv.tracks.filter(function(t) { return t.type === "audio" })
         readonly property var subTracks: [{ id: "no", title: I18n.s.none, selected: !mpv.tracks.some(function(t) { return t.type === "sub" && t.selected }) }]
@@ -807,14 +988,25 @@ FocusScope {
 
         Text {
             x: Theme.px(40); y: Theme.px(40)
-            text: menu.subs ? I18n.s.subtitles : I18n.s.audio
+            text: menu.subs ? I18n.s.subtitles : page.menuMode === "quality" ? I18n.s.quality : I18n.s.audio
             color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
         }
         TrackList {
             id: audioList
-            visible: !menu.subs
+            visible: page.menuMode === "audio"
             kind: "aid"
             model: menu.audioTracks
+        }
+        // Quality: Automatic or one of those found (4K, 1080p, 720p...).
+        TrackList {
+            id: qualityList
+            visible: page.menuMode === "quality"
+            kind: "quality"
+            model: [{ id: "auto", title: I18n.s.qualityAuto + (page.current && page.current.q.res ? "  (" + page.current.q.res + ")" : ""),
+                      selected: page.quality === "auto" }]
+                   .concat(Sources.qualities(page.candidates).map(function(r) {
+                       return { id: r, title: r === "SD" ? I18n.s.qualitySD : r, selected: page.quality === r }
+                   }))
         }
         TrackList {
             id: subList
@@ -963,7 +1155,11 @@ FocusScope {
                 }
             }
         }
-        function choose(id) { mpv.setTrack(kind, id); if (kind === "sid") page.subsChanged() }
+        function choose(id) {
+            if (kind === "quality") { page.setQuality(id); return }
+            mpv.setTrack(kind, id)
+            if (kind === "sid") page.subsChanged()
+        }
         Keys.onReturnPressed: if (currentIndex >= 0) choose(model[currentIndex].id)
         Keys.onEnterPressed: if (currentIndex >= 0) choose(model[currentIndex].id)
     }

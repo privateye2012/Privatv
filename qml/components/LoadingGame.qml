@@ -1,5 +1,6 @@
 import QtQuick
 import PrivaTV.Core
+import PrivaTV
 
 // A little maze game while a film opens: Jimmy eats the biscuits and runs
 // from the cats; a bone makes the cats run from him for a few seconds.

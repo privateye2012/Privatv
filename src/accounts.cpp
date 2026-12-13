@@ -1,4 +1,5 @@
 #include "accounts.h"
+#include "playback.h"
 #include "addonmanager.h"
 #include "library.h"
 #include "paths.h"
@@ -67,7 +68,10 @@ Accounts::Accounts(Settings *settings, Library *library, AddonManager *addons, Q
 
     // Local changes: send them a moment later (several edits, one upload).
     m_pushTimer.setSingleShot(true);
-    connect(&m_pushTimer, &QTimer::timeout, this, [this] { sync(); });
+    connect(&m_pushTimer, &QTimer::timeout, this, [this] {
+        if (Playback::isActive()) return;    // sent when the film ends
+        sync();
+    });
     connect(m_library, &Library::changed, this, [this] { markDirty(Library_); });
     connect(m_addons, &AddonManager::addonsChanged, this, [this] { markDirty(Addons); });
     connect(m_settings, &Settings::valueChanged, this, [this](const QString &key) {
@@ -77,7 +81,12 @@ Accounts::Accounts(Settings *settings, Library *library, AddonManager *addons, Q
 
     // Changes made on other devices.
     m_pullTimer.setInterval(3 * 60 * 1000);
-    connect(&m_pullTimer, &QTimer::timeout, this, [this] { sync(); });
+    connect(&m_pullTimer, &QTimer::timeout, this, [this] { if (!Playback::isActive()) sync(); });
+    // The film is over: catch up (changes made meanwhile, here or elsewhere).
+    connect(Playback::instance(), &Playback::activeChanged, this, [this] {
+        if (!Playback::isActive() && !m_uid.isEmpty())
+            m_pushTimer.start(4000);
+    });
     m_pullTimer.start();
     if (!m_uid.isEmpty())
         QTimer::singleShot(2000, this, [this] { sync(); });

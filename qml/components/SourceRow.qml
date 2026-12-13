@@ -1,6 +1,7 @@
 import QtQuick
 import PrivaTV
 import PrivaTV.Core
+import "Sources.js" as Sources
 
 // The sources of a movie (or episode) as a row of cards: ← → to choose,
 // OK to play. Light sources for the box come first; 4K / HEVC are marked.
@@ -14,34 +15,8 @@ FocusScope {
     readonly property int count: sources.length
     height: Theme.px(262)
 
-    // Quality read from the stream's name and title, as add-ons write it, and
-    // a score that balances good picture, many seeders and a sensible size:
-    // 1080p/720p first; more seeders = starts faster and does not stall;
-    // very big files (and 4K/HEVC, too heavy for the box) go down the list.
-    function describe(s) {
-        var t = (s.name + " " + s.title).toLowerCase()
-        var res = /2160|4k|uhd/.test(t) ? "4K" : /1080/.test(t) ? "1080p" : /720/.test(t) ? "720p"
-                : /480|576|\bsd\b|cam|\bts\b|telesync/.test(t) ? "SD" : ""
-        var heavy = res === "4K" || /hevc|x265|h\.?265|10.?bit|\bhdr|dolby.?vision|\bdv\b|av1/.test(t)
-        var m = s.title.match(/(\d+(?:[.,]\d+)?)\s*(gb|mb)/i)
-        var gb = m ? parseFloat(m[1].replace(",", ".")) / (m[2].toLowerCase() === "mb" ? 1024 : 1) : 0
-        var seedMatch = s.title.match(/👤\s*(\d+)/) || s.title.match(/(\d+)\s*seed/i)
-        var seeds = seedMatch ? Number(seedMatch[1]) : 0
-        var episode = meta.type === "series"
-        var score = res === "1080p" ? 40 : res === "720p" ? 32 : res === "4K" ? 18 : res === "SD" ? 6 : 20
-        if (heavy) score -= 15
-        if (s.kind === "torrent") score += 12 * Math.log(1 + seeds) / Math.LN10   // 10 → 12, 100 → 24, 1000 → 36
-        else score += 26                                                        // direct link: no seeders needed
-        if (s.kind === "torrent" && seeds === 0) score -= 15
-        // Size: a 1080p movie looks good at 1.5–4 GB (an episode at 0.3–1.5 GB).
-        var big = episode ? 2 : 5, tiny = episode ? 0.15 : 0.7
-        if (gb > big) score -= Math.min(30, (gb - big) * (episode ? 8 : 3))
-        if (gb > 0 && gb < tiny) score -= 8
-        return {
-            res: res, heavy: heavy, seeds: seeds ? String(seeds) : "", score: score,
-            size: gb ? (gb >= 1 ? gb.toFixed(1) + " GB" : Math.round(gb * 1024) + " MB") : ""
-        }
-    }
+    // Quality, size and seeders of a source, and its score (Sources.js).
+    function describe(s) { return Sources.describe(s, meta.type === "series") }
 
     // The source used last time for this title/episode (Continuar a ver):
     // the row lands on it, so it is clear which one was playing.
@@ -75,8 +50,7 @@ FocusScope {
             }
             // 720p first (lightest good picture for the box), then 1080p, then
             // 4K; unknown and low quality last. Inside each: seeders and size.
-            var group = { "720p": 0, "1080p": 1, "4K": 2, "": 3, "SD": 4 }
-            list.sort(function(a, b) { return (group[a.q.res] - group[b.q.res]) || (b.q.score - a.q.score) })
+            Sources.sort(list)
             // Keep the one under focus where it is while more arrive.
             var cur = list.length && lv.currentIndex >= 0 && row.sources[lv.currentIndex] ? row.sources[lv.currentIndex].url : ""
             row.sources = list

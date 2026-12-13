@@ -531,7 +531,7 @@ void Tmdb::describe(const QString &type, const QString &id, const QString &curre
 
 // ---------------------------------------------------------------- trailers
 
-void Tmdb::episodeRuntimes(const QString &id, int season, const QJSValue &callback)
+void Tmdb::episodeInfo(const QString &id, int season, const QJSValue &callback)
 {
     QJSValue cb = callback;
     const QString key = id + QLatin1Char('|') + QString::number(season);
@@ -554,20 +554,56 @@ void Tmdb::episodeRuntimes(const QString &id, int season, const QJSValue &callba
             reply({});
             return;
         }
-        QNetworkReply *r = m_nam->get(request(QStringLiteral("/tv/%1/season/%2").arg(it->tmdbId).arg(season), QUrlQuery()));
-        connect(r, &QNetworkReply::finished, this, [this, r, key, reply]() mutable {
+        const QString path = QStringLiteral("/tv/%1/season/%2").arg(it->tmdbId).arg(season);
+        QUrlQuery q;
+        q.addQueryItem("language", language());
+        QNetworkReply *r = m_nam->get(request(path, q));
+        connect(r, &QNetworkReply::finished, this, [this, r, key, reply, path]() mutable {
             r->deleteLater();
             QVariantMap out;
-            if (r->error() == QNetworkReply::NoError) {
-                for (const QJsonValue &v : QJsonDocument::fromJson(r->readAll())["episodes"].toArray()) {
-                    const QJsonObject e = v.toObject();
-                    const int min = e["runtime"].toInt();
-                    if (min > 0)
-                        out.insert(QString::number(e["episode_number"].toInt()), min);
+            bool missing = false;
+            if (r->error() != QNetworkReply::NoError) {
+                reply(out);
+                return;
+            }
+            for (const QJsonValue &v : QJsonDocument::fromJson(r->readAll())["episodes"].toArray()) {
+                const QJsonObject e = v.toObject();
+                QVariantMap m;
+                if (e["runtime"].toInt() > 0)
+                    m["runtime"] = e["runtime"].toInt();
+                m["name"] = e["name"].toString();
+                m["overview"] = e["overview"].toString();
+                if (!e["still_path"].toString().isEmpty())
+                    m["still"] = QStringLiteral("https://image.tmdb.org/t/p/w300") + e["still_path"].toString();
+                missing = missing || m["overview"].toString().isEmpty();
+                out.insert(QString::number(e["episode_number"].toInt()), m);
+            }
+            // Synopses not translated into pt-PT: Brazilian Portuguese is
+            // much closer than the English the add-on gives.
+            const QString alt = neighbour(language());
+            if (!missing || alt.isEmpty()) {
+                m_runtimes.insert(key, out);
+                reply(out);
+                return;
+            }
+            QUrlQuery q2;
+            q2.addQueryItem("language", alt);
+            QNetworkReply *r2 = m_nam->get(request(path, q2));
+            connect(r2, &QNetworkReply::finished, this, [this, r2, key, reply, out]() mutable {
+                r2->deleteLater();
+                if (r2->error() == QNetworkReply::NoError) {
+                    for (const QJsonValue &v : QJsonDocument::fromJson(r2->readAll())["episodes"].toArray()) {
+                        const QJsonObject e = v.toObject();
+                        const QString n = QString::number(e["episode_number"].toInt());
+                        QVariantMap m = out.value(n).toMap();
+                        if (m.value("overview").toString().isEmpty() && !e["overview"].toString().isEmpty())
+                            m["overview"] = e["overview"].toString();
+                        out.insert(n, m);
+                    }
                 }
                 m_runtimes.insert(key, out);
-            }
-            reply(out);
+                reply(out);
+            });
         });
     };
     if (m_cache.contains(cacheKey(id)))

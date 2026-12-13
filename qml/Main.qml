@@ -23,6 +23,8 @@ ApplicationWindow {
     Component.onCompleted: Theme.nav = win
     // Menu sounds stay quiet while a film or channel is on.
     Binding { target: NavSound; property: "suppressed"; value: win.playing }
+    // While a film is on, background network work waits (Playback.active).
+    Binding { target: Playback; property: "active"; value: win.playing }
 
     // ------------------------------------------------------------ navigation
 
@@ -58,6 +60,12 @@ ApplicationWindow {
     }
     function openDevices(kind) {
         stack.push(devicesPage, { kind: kind })
+    }
+    // A film or episode straight away: the player finds the best source
+    // (and the next one if it does not start).
+    function autoPlay(meta, videoId, videoTitle) {
+        stack.push(playerPage, { auto: true, meta: meta, videoId: videoId, videoTitle: videoTitle,
+                                 title: meta.name || "", subtitle: videoTitle && videoTitle !== meta.name ? videoTitle : "" })
     }
     function play(params) {
         stack.push(playerPage, params)

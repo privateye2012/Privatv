@@ -48,9 +48,9 @@ public:
 
     // The content language, e.g. "pt-PT".
     Q_INVOKABLE QString language() const;
-    // Minutes of each episode of a season, as {episodeNumber: minutes}
-    // (empty without TMDB or when it does not know).
-    Q_INVOKABLE void episodeRuntimes(const QString &id, int season, const QJSValue &callback);
+    // Each episode of a season in the chosen language, as {episodeNumber:
+    // {runtime (minutes), name, overview, still}} (empty without TMDB).
+    Q_INVOKABLE void episodeInfo(const QString &id, int season, const QJSValue &callback);
 
     bool enabled() const;
     void enrichList(const QJsonArray &items, std::function<void(QJsonArray)> done);

@@ -1,4 +1,5 @@
 #include "updater.h"
+#include "playback.h"
 #include "settings.h"
 
 #include <QCoreApplication>
@@ -29,6 +30,10 @@ Updater::Updater(Settings *settings, QObject *parent)
     // up), then every 6 hours: the box usually stays on for days.
     m_checkTimer.setSingleShot(true);
     connect(&m_checkTimer, &QTimer::timeout, this, [this] {
+        if (Playback::isActive()) {          // never during a film
+            m_checkTimer.start(10 * 60 * 1000);
+            return;
+        }
         check(false);
         m_checkTimer.start(6 * 3600 * 1000);
     });

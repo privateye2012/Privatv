@@ -23,6 +23,7 @@
 #include "torrentengine.h"
 #include "subsync.h"
 #include "navsound.h"
+#include "playback.h"
 #include "addonshare.h"
 #include "dlna.h"
 #include "systemcontrol.h"
@@ -102,6 +103,7 @@ int main(int argc, char *argv[])
     auto *navSound = new NavSound(settings, &app);
     app.installEventFilter(navSound);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "NavSound", navSound);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Playback", Playback::instance());
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Share", share);
     qmlRegisterType<MpvObject>("PrivaTV.Core", 1, 0, "MpvObject");
 

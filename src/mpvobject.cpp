@@ -290,6 +290,14 @@ void MpvObject::applySettings(const QVariantMap &s)
     set("sid", s.value("autoSubs", true).toBool() ? "auto" : "no");
     set("sub-scale", QString::number(s.value("subScale", 1.0).toDouble()));
     set("sub-color", s.value("subColor", "#FFFFFF").toString());
+    // Letter shape. "Upright" strips the italics (and other styling) that
+    // many .srt files put on every line; the font and bold then apply to all.
+    set("sub-font", s.value("subFont", "sans-serif").toString());
+    set("sub-bold", s.value("subBold", false).toBool() ? "yes" : "no");
+    if (s.value("subUpright", true).toBool()) {
+        set("sub-italic", "no");
+        set("sub-ass-override", "strip");
+    }
     const QString secs = QString::number(s.value("cacheSecs", 30).toInt());
     set("cache-secs", secs);
     set("demuxer-readahead-secs", secs);
