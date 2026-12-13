@@ -1,6 +1,7 @@
 #include "remoteserver.h"
 #include "tmdb.h"
 #include "aiassistant.h"
+#include "accounts.h"
 #include "addonmanager.h"
 #include "dlna.h"
 #include "iptv.h"
@@ -209,6 +210,35 @@ void RemoteServer::handle(QTcpSocket *s, const Request &r)
         if (reloadTv)
             m_iptv->reload();
         reply(s, 200, R"({"ok":true})");
+    } else if (r.path.startsWith("/api/account") && m_accounts) {
+        // Sign in from the phone: much easier than typing on the TV.
+        QPointer<QTcpSocket> sock(s);
+        auto answer = [this, sock](bool ok, const QString &error) {
+            if (sock)
+                replyJson(sock, QJsonObject{{"ok", ok}, {"error", error}});
+        };
+        if (r.path == "/api/account") {
+            const QVariantMap c = m_accounts->current();
+            replyJson(s, QJsonObject{{"available", m_accounts->loginAvailable()}, {"signedIn", c["signedIn"].toBool()},
+                                     {"email", c["email"].toString()}, {"syncState", m_accounts->syncState()},
+                                     {"lastSync", double(m_accounts->lastSync())}});
+        } else if (r.path == "/api/account/login") {
+            m_accounts->signIn(body["email"].toString(), body["password"].toString(), body["create"].toBool(),
+                               std::function<void(bool, QString)>(answer));
+        } else if (r.path == "/api/account/reset") {
+            m_accounts->resetPassword(body["email"].toString(), std::function<void(bool, QString)>(answer));
+        } else if (r.path == "/api/account/logout") {
+            m_accounts->signOut();
+            answer(true, QString());
+        } else if (r.path == "/api/account/guest") {
+            m_accounts->continueAsGuest();
+            answer(true, QString());
+        } else if (r.path == "/api/account/sync") {
+            m_accounts->syncNow();
+            answer(true, QString());
+        } else {
+            reply(s, 404, "{}");
+        }
     } else if (r.path == "/api/addon/install") {
         QPointer<QTcpSocket> sock(s);
         m_addons->install(body["url"].toString(), [this, sock](bool ok, QString msg) {

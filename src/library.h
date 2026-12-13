@@ -24,6 +24,11 @@ public:
     Q_INVOKABLE bool isFavorite(const QString &id) const;
     Q_INVOKABLE bool toggleFavorite(const QVariantMap &item);
 
+    // For syncing between devices and switching profile.
+    QVariantMap data() const;
+    void setData(const QVariantMap &data);
+    void reload();
+
 signals:
     void changed();
 

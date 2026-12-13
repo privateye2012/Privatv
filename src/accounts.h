@@ -1,33 +1,111 @@
 #pragma once
 #include <QJSValue>
+#include <QJsonObject>
 #include <QObject>
+#include <QTimer>
 #include <QVariantMap>
+#include <functional>
 
-// Account layer. For now there is only the local profile, with no login.
-// Every piece of user data already lives under a profile id, so adding a
-// real provider later (a PrivaTV server, a Stremio account...) means
-// implementing login() for it and syncing the profile folder, without
-// changing the rest of the app.
+class AddonManager;
+class Library;
+class QJSEngine;
+class QNetworkAccessManager;
+class QNetworkReply;
+class Settings;
+
+// Accounts: sign in (e-mail + password) so add-ons, favourites, "continue
+// watching" and preferences follow the person from device to device; or
+// carry on as a guest, with everything kept only on this device.
+//
+// The accounts live in a Firebase project (free "Spark" plan: no card, no
+// bills) set in config/cloud.json. Each account is one Firestore document
+// users/<uid> that only that account can read or write.
+//
+// Profiles on disk: profiles/local (the guest) and profiles/u_<uid>.
 class Accounts : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QVariantMap current READ current NOTIFY currentChanged)
-    Q_PROPERTY(QVariantList providers READ providers CONSTANT)
     Q_PROPERTY(bool loginAvailable READ loginAvailable CONSTANT)
+    Q_PROPERTY(bool welcome READ welcome NOTIFY currentChanged)       // show the first-run screen
+    Q_PROPERTY(QString syncState READ syncState NOTIFY syncChanged)   // "", syncing, ok, error, expired
+    Q_PROPERTY(qint64 lastSync READ lastSync NOTIFY syncChanged)      // ms since epoch
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
 public:
-    explicit Accounts(QObject *parent = nullptr);
+    Accounts(Settings *settings, Library *library, AddonManager *addons, QNetworkAccessManager *nam,
+             QObject *parent = nullptr);
+    void setEngine(QJSEngine *engine) { m_engine = engine; }
 
-    QVariantMap current() const { return m_current; }
-    QVariantList providers() const;
-    bool loginAvailable() const { return false; }
+    // Before anything reads the profile folder: pick the signed-in account.
+    static void selectProfileAtStartup();
 
-    Q_INVOKABLE bool login(const QString &provider, const QString &user, const QString &password);
-    Q_INVOKABLE void logout();
+    QVariantMap current() const;
+    bool loginAvailable() const;
+    bool welcome() const;
+    QString syncState() const { return m_syncState; }
+    qint64 lastSync() const { return m_lastSync; }
+    bool busy() const { return m_busy; }
+
+    // Calls back with {ok, error}: error is one of off, email, wrong, exists,
+    // weak, many, network, unknown.
+    Q_INVOKABLE void signIn(const QString &email, const QString &password, bool create, const QJSValue &callback);
+    void signIn(const QString &email, const QString &password, bool create, std::function<void(bool, QString)> done);
+    Q_INVOKABLE void resetPassword(const QString &email, const QJSValue &callback);
+    void resetPassword(const QString &email, std::function<void(bool, QString)> done);
+    Q_INVOKABLE void continueAsGuest();
+    Q_INVOKABLE void signOut();
+    Q_INVOKABLE void syncNow();
 
 signals:
     void currentChanged();
+    void syncChanged();
+    void busyChanged();
 
 private:
-    QVariantMap m_current;
+    enum Section { Addons, Library_, Prefs, SectionCount };
+    static const char *sectionName(int s);
+
+    void loadAccountFile();
+    void saveAccountFile() const;
+    void loadSyncFile();
+    void saveSyncFile() const;
+    void switchProfile(const QString &id);
+    void markDirty(int section);
+    void setBusy(bool b);
+    void setSync(const QString &state);
+
+    // Firebase plumbing.
+    QString authUrl(const QString &method) const;
+    QString tokenUrl() const;
+    QString docUrl() const;
+    void post(const QString &url, const QJsonObject &body, std::function<void(int, QJsonObject)> done);
+    void withToken(std::function<void(bool)> done);
+    void fetchDoc(std::function<void(int, QJsonObject)> done);
+    void sync(std::function<void(bool)> done = nullptr);
+    QJsonObject sectionValue(int s) const;
+    void applySection(int s, const QJsonValue &v);
+    static QString errorCode(const QJsonObject &reply);
+
+    Settings *m_settings;
+    Library *m_library;
+    AddonManager *m_addons;
+    QNetworkAccessManager *m_nam;
+    QJSEngine *m_engine = nullptr;
+
+    QString m_apiKey, m_project, m_emulator;
+    // Signed-in account (empty uid: guest).
+    QString m_uid, m_email, m_refreshToken, m_idToken;
+    qint64 m_tokenExpiry = 0;
+    bool m_guestChosen = false;
+
+    qint64 m_ts[SectionCount] = {0, 0, 0};
+    bool m_dirty[SectionCount] = {false, false, false};
+    bool m_applying = false;          // changes coming from the cloud: not local edits
+    bool m_syncing = false;
+    bool m_again = false;             // something changed during a sync
+    QString m_syncState;
+    qint64 m_lastSync = 0;
+    bool m_busy = false;
+    QTimer m_pushTimer, m_pullTimer;
 };

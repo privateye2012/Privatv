@@ -168,11 +168,39 @@ void AddonManager::load()
     }
 }
 
-void AddonManager::save() const
+QJsonArray AddonManager::exportList() const
 {
     QJsonArray arr;
     for (const Addon &a : m_addons)
         arr.append(QJsonObject{{"transportUrl", a.transportUrl}, {"manifest", a.manifest}});
+    return arr;
+}
+
+void AddonManager::importList(const QJsonArray &list)
+{
+    QList<Addon> next;
+    for (const QJsonValue &v : list) {
+        const QJsonObject o = v.toObject();
+        if (!o["transportUrl"].toString().isEmpty())
+            next.append({o["transportUrl"].toString(), o["manifest"].toObject()});
+    }
+    if (next.isEmpty())
+        return;
+    m_addons = next;
+    save();
+    emit addonsChanged();
+}
+
+void AddonManager::reload()
+{
+    m_addons.clear();
+    load();
+    emit addonsChanged();
+}
+
+void AddonManager::save() const
+{
+    const QJsonArray arr = exportList();
     QFile f(Paths::profileDir() + QStringLiteral("/addons.json"));
     if (f.open(QIODevice::WriteOnly))
         f.write(QJsonDocument(arr).toJson());

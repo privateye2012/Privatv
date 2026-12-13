@@ -1,0 +1,5 @@
+{
+  "_comment": "Firebase project for JIMMY accounts (free Spark plan). Fill in apiKey and projectId from Firebase console > Project settings > General > Web app. These values are public by design; Firestore rules (config/firestore.rules) protect the data.",
+  "firebaseApiKey": "",
+  "firebaseProjectId": ""
+}

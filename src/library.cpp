@@ -14,12 +14,33 @@ static QString libraryFile()
 
 Library::Library(QObject *parent) : QObject(parent)
 {
+    reload();
+}
+
+void Library::reload()
+{
+    m_continue.clear();
+    m_favorites.clear();
     QFile f(libraryFile());
     if (f.open(QIODevice::ReadOnly)) {
         const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
         m_continue = o["continue"].toArray().toVariantList();
         m_favorites = o["favorites"].toArray().toVariantList();
     }
+    emit changed();
+}
+
+QVariantMap Library::data() const
+{
+    return {{"continue", m_continue}, {"favorites", m_favorites}};
+}
+
+void Library::setData(const QVariantMap &data)
+{
+    m_continue = data.value("continue").toList();
+    m_favorites = data.value("favorites").toList();
+    save();
+    emit changed();
 }
 
 void Library::save() const

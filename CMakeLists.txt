@@ -53,6 +53,7 @@ qt_add_qml_module(privatv
         qml/components/TextRow.qml
         qml/components/Toast.qml
         qml/components/UpdateDialog.qml
+        qml/components/AccountDialog.qml
         qml/pages/HomePage.qml
         qml/pages/DetailPage.qml
         qml/pages/StreamsPage.qml
@@ -70,6 +71,7 @@ qt_add_qml_module(privatv
         web/remote.html
         web/tv.html
         assets/jimmy-logo.svg
+        config/cloud.json
         assets/jimmy-logo.png
 )
 

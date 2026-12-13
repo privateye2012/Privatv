@@ -24,6 +24,14 @@ FocusScope {
         return r.map(function(x) { return x.item })
     }
     Component.onCompleted: rows()[0].forceActiveFocus()
+    // A row that had focus can disappear (signed in or out): go to the first one.
+    function fixFocus() {
+        var f = Window.activeFocusItem
+        if (!page.visible || (f && f !== page && f.visible)) return
+        var r = rows()
+        if (r.length) { r[0].forceActiveFocus(); ensureVisible(r[0]) }
+    }
+    onActiveFocusChanged: if (activeFocus) Qt.callLater(fixFocus)
     function move(d) {
         var vis = rows()
         var i = 0
@@ -45,6 +53,15 @@ FocusScope {
         var l = Ai.providers()
         for (var i = 0; i < l.length; ++i) if (l[i].value === Settings.values.aiProvider) return l[i]
         return {}
+    }
+    function syncText() {
+        switch (Accounts.syncState) {
+        case "syncing": return I18n.s.syncing
+        case "error": return I18n.s.syncError
+        case "expired": return I18n.s.syncExpired
+        default:
+            return Accounts.lastSync > 0 ? I18n.s.syncedAt + " " + Qt.formatDateTime(new Date(Accounts.lastSync), "dd/MM HH:mm") : ""
+        }
     }
     function btSummary() {
         var c = System.btDevices.filter(function(d) { return d.connected })
@@ -77,6 +94,7 @@ FocusScope {
         signal clicked()
         width: col.width
         height: Theme.px(90)
+        onVisibleChanged: if (!visible) Qt.callLater(page.fixFocus)
         TvButton { id: btn; x: Theme.px(16); anchors.verticalCenter: parent.verticalCenter; focus: true; onClicked: parent.clicked() }
     }
 
@@ -144,6 +162,28 @@ FocusScope {
             id: col
             width: Math.min(flick.width, Theme.px(1300))
             spacing: Theme.px(6)
+
+            Header { text: I18n.s.account; visible: Accounts.loginAvailable }
+            Info {
+                visible: Accounts.loginAvailable
+                text: Accounts.current.signedIn ? I18n.s.signedInAs + " " + Accounts.current.email + "\n" + page.syncText()
+                                                : I18n.s.accountGuest
+            }
+            ActionRow {
+                visible: Accounts.loginAvailable && (!Accounts.current.signedIn || Accounts.syncState === "expired")
+                text: Accounts.current.signedIn ? I18n.s.signInAgain : I18n.s.accountSignIn
+                onClicked: Theme.nav.showAccount()
+            }
+            ActionRow {
+                visible: Accounts.current.signedIn && Accounts.syncState !== "expired"
+                text: Accounts.syncState === "syncing" ? I18n.s.syncing : I18n.s.syncNow
+                onClicked: Accounts.syncNow()
+            }
+            ActionRow {
+                visible: Accounts.current.signedIn
+                text: I18n.s.signOut
+                onClicked: Accounts.signOut()
+            }
 
             Header { text: I18n.s.general }
             OptionRow {
@@ -377,9 +417,6 @@ FocusScope {
                 color: Theme.text
                 font.pixelSize: Theme.fontNormal
             }
-
-            Header { text: I18n.s.account }
-            Info { text: I18n.s.accountLocal + "\n" + I18n.s.accountHint }
 
             Header { text: I18n.s.about }
             Info { text: "JIMMY · " + I18n.s.version + " " + Qt.application.version + (Updater.version ? " (" + Updater.version + ")" : "") }

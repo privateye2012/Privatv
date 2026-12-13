@@ -63,6 +63,7 @@
   #nowTitle { font-size:14px; margin-bottom:8px; } #nowBar { height:4px; background:#444; border-radius:2px; }
   #nowFill { height:4px; background:var(--accent); width:0; border-radius:2px; }
   #now .btn { height:44px; font-size:16px; }
+  #acct .btn { background:var(--panel2); height:48px; font-size:17px; }  #acct .btn.send { background:var(--accent); color:#fff; }  #acct .row { margin:12px 0 4px; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--panel2); padding:10px 18px; border-radius:20px; opacity:0; transition:opacity .2s; pointer-events:none; }
   #toast.on { opacity:1; }
 </style>
@@ -147,6 +148,7 @@
   </div>
 
   <section id="config" class="hidden">
+    <div id="acct" class="ai" style="display:block"></div>
     <label>Instalar extensão (endereço do manifest.json, igual ao Stremio)</label>
     <div class="type">
       <input id="addonUrl" placeholder="https://…/manifest.json" autocomplete="off" autocapitalize="off">
@@ -255,7 +257,47 @@ $("text").addEventListener("keydown", e => { if (e.key === "Enter") $("sendText"
   pad.addEventListener("touchend", e => { if (!moved) key("ok"); e.preventDefault(); }, { passive: false });
 })();
 
+// ------------------------------------------------------------ account
+const accErr = { off: "As contas ainda não estão ativas nesta box.", email: "Escreve um e-mail válido.",
+  wrong: "E-mail ou palavra-passe errados.", exists: "Já existe uma conta com este e-mail. Usa Entrar.",
+  weak: "A palavra-passe tem de ter pelo menos 6 caracteres.", many: "Demasiadas tentativas. Espera um pouco.",
+  network: "Sem ligação à internet.", unknown: "Não foi possível entrar. Tenta outra vez." };
+async function loadAccount() {
+  const a = await api("/api/account");
+  const box = $("acct");
+  if (!a.available) { box.innerHTML = "<b>Conta</b><small>As contas ainda não estão ativas nesta box. Estás como convidado: os dados ficam só na box.</small>"; return; }
+  if (a.signedIn) {
+    const when = a.lastSync ? new Date(a.lastSync).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" }) : "";
+    const st = { syncing: "A sincronizar…", error: "Sem ligação à conta; tenta mais tarde.", expired: "A sessão expirou: entra outra vez." }[a.syncState] || (when ? "Sincronizado em " + when : "");
+    box.innerHTML = `<b>Conta: ${esc(a.email)}</b><small>${esc(st)}</small>
+      <p>Extensões, favoritos, o que estás a ver e as preferências passam para os teus outros dispositivos.</p>
+      <div class="row"><button class="btn" id="accSync">Sincronizar agora</button><button class="btn" id="accOut">Terminar sessão</button></div>`;
+    $("accSync").onclick = async () => { await api("/api/account/sync", {}); toast("A sincronizar…"); setTimeout(loadAccount, 2500); };
+    $("accOut").onclick = async () => { if (!confirm("Terminar a sessão nesta box? Os dados da conta ficam guardados na conta.")) return; await api("/api/account/logout", {}); toast("Sessão terminada"); setTimeout(loadAccount, 1500); };
+    return;
+  }
+  box.innerHTML = `<b>Conta JIMMY (grátis)</b><small>Com conta, as extensões, favoritos e o que estás a ver passam para qualquer dispositivo. Sem conta, és convidado e tudo fica só nesta box.</small>
+    <input id="accEmail" type="email" placeholder="E-mail" autocomplete="username" autocapitalize="off" style="margin-top:10px">
+    <input id="accPw" type="password" placeholder="Palavra-passe (6 ou mais caracteres)" autocomplete="current-password" style="margin-top:8px">
+    <div class="row"><button class="btn send" id="accIn">Entrar</button><button class="btn" id="accNew">Criar conta</button></div>
+    <a href="#" id="accForgot" style="color:var(--dim);font-size:14px">Esqueci-me da palavra-passe</a>`;
+  const go = async create => {
+    const email = $("accEmail").value.trim(), password = $("accPw").value;
+    toast(create ? "A criar a conta…" : "A entrar…");
+    const r = await api("/api/account/login", { email, password, create });
+    if (r.ok) { toast("Sessão iniciada na box ✓"); loadAccount(); loadConfig(); } else toast(accErr[r.error] || accErr.unknown);
+  };
+  $("accIn").onclick = () => go(false);
+  $("accNew").onclick = () => go(true);
+  $("accForgot").onclick = async e => {
+    e.preventDefault();
+    const r = await api("/api/account/reset", { email: $("accEmail").value.trim() });
+    toast(r.ok ? "Enviámos-te um e-mail para mudares a palavra-passe." : (accErr[r.error] || accErr.unknown));
+  };
+}
+
 async function loadConfig() {
+  loadAccount();
   const c = await api("/api/config");
   $("m3u").value = (c.m3uUrls || []).join("\n");
   $("epg").value = c.epgUrl || "";

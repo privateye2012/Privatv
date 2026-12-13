@@ -55,6 +55,8 @@ int main(int argc, char *argv[])
     nam->setCache(apiCache);
 
     app.setWindowIcon(QIcon(QStringLiteral(":/PrivaTV/assets/jimmy-logo.png")));
+    // The signed-in account's folder (or the guest's) before anything reads it.
+    Accounts::selectProfileAtStartup();
     auto *settings = new Settings(&app);
     auto *i18n = new I18n(&app);
     i18n->setLanguage(settings->value("language").toString());
@@ -71,7 +73,7 @@ int main(int argc, char *argv[])
     auto *addons = new AddonManager(settings, tmdb, nam, &app);
     auto *iptv = new Iptv(settings, nam, &app);
     auto *library = new Library(&app);
-    auto *accounts = new Accounts(&app);
+    auto *accounts = new Accounts(settings, library, addons, nam, &app);
     auto *torrents = new TorrentEngine(settings, &app);
     auto *dlna = new Dlna(&app);
     auto *remote = new RemoteServer(settings, addons, iptv, torrents, dlna, &app);
@@ -98,6 +100,8 @@ int main(int argc, char *argv[])
     addons->setEngine(&engine);
     tmdb->setEngine(&engine);
     ai->setEngine(&engine);
+    accounts->setEngine(&engine);
+    remote->setAccounts(accounts);
     engine.rootContext()->setContextProperty(QStringLiteral("startWindowed"), cli.isSet(windowed));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);

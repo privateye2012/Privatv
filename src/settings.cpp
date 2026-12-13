@@ -4,39 +4,109 @@
 #include <QFile>
 #include <QRandomGenerator>
 #include <QRegularExpression>
+#include <QSet>
+
+bool Settings::isDeviceKey(const QString &key)
+{
+    static const QSet<QString> device{"uiScale", "hwdec", "lowPower", "cacheSecs", "audioDevice",
+                                      "streamingServer", "remoteEnabled", "remotePort", "remotePin",
+                                      "animations", "guestChosen"};
+    return device.contains(key);
+}
+
+QVariant Settings::read(QSettings &store, const QString &key, const QVariant &def) const
+{
+    // INI files store everything as text: convert back to the default's
+    // type, otherwise "false" would be a truthy string in QML.
+    QVariant v = store.value(key, def);
+    if (v.metaType() != def.metaType()) {
+        if (def.metaType().id() == QMetaType::QStringList)
+            v = v.toStringList();
+        else if (!v.convert(def.metaType()))
+            v = def;
+    }
+    return v;
+}
 
 Settings::Settings(QObject *parent)
     : QObject(parent)
-    , m_store(Paths::profileDir() + QStringLiteral("/settings.ini"), QSettings::IniFormat)
+    , m_device(Paths::dataDir() + QStringLiteral("/device.ini"), QSettings::IniFormat)
 {
-    const QVariantMap d = defaults();
-    for (auto it = d.begin(); it != d.end(); ++it) {
-        // INI files store everything as text: convert back to the default's
-        // type, otherwise "false" would be a truthy string in QML.
-        QVariant v = m_store.value(it.key(), it.value());
-        if (v.metaType() != it.value().metaType()) {
-            if (it.value().metaType().id() == QMetaType::QStringList)
-                v = v.toStringList();
-            else if (!v.convert(it.value().metaType()))
-                v = it.value();
-        }
-        m_values.insert(it.key(), v);
+    // Before accounts, everything was in the guest profile: take this
+    // box's own settings from there once.
+    if (!m_device.value("migrated").toBool()) {
+        QSettings old(Paths::profileDir(QStringLiteral("local")) + QStringLiteral("/settings.ini"), QSettings::IniFormat);
+        const QVariantMap d = defaults();
+        for (auto it = d.begin(); it != d.end(); ++it)
+            if (isDeviceKey(it.key()) && old.contains(it.key()))
+                m_device.setValue(it.key(), old.value(it.key()));
+        m_device.setValue("migrated", true);
+        m_device.sync();
     }
+    const QVariantMap d = defaults();
+    for (auto it = d.begin(); it != d.end(); ++it)
+        if (isDeviceKey(it.key()))
+            m_values.insert(it.key(), read(m_device, it.key(), it.value()));
+    loadProfile();
+
+    // A PIN so that only people who can see the TV can use the phone remote.
+    if (m_values.value("remotePin").toString().isEmpty())
+        set("remotePin", QString::number(QRandomGenerator::global()->bounded(1000, 10000)));
+}
+
+void Settings::loadProfile()
+{
+    m_store = std::make_unique<QSettings>(Paths::profileDir() + QStringLiteral("/settings.ini"), QSettings::IniFormat);
+    const QVariantMap d = defaults();
+    for (auto it = d.begin(); it != d.end(); ++it)
+        if (!isDeviceKey(it.key()))
+            m_values.insert(it.key(), read(*m_store, it.key(), it.value()));
     // Installs made before the preset existed: add the Portuguese channels
     // once, unless the user already has lists of their own.
-    if (!m_store.value("tvPreset").toBool()) {
+    if (!m_store->value("tvPreset").toBool()) {
         if (m_values.value("m3uUrls").toStringList().join(QString()).trimmed().isEmpty())
             set("m3uUrls", QStringList{QString::fromLatin1(kPtChannels)});
         if (m_values.value("epgUrl").toString().trimmed().isEmpty())
             set("epgUrl", QString::fromLatin1(kPtGuide));
-        m_store.setValue("tvPreset", true);
-        m_store.sync();
+        m_store->setValue("tvPreset", true);
+        m_store->sync();
     }
     if (m_values.value("subLang").toString() == QLatin1String("por,pt,pob,pb"))
         set("subLang", QStringLiteral("por,pt,pt-PT,pob,pb"));
-    // A PIN so that only people who can see the TV can use the phone remote.
-    if (m_values.value("remotePin").toString().isEmpty())
-        set("remotePin", QString::number(QRandomGenerator::global()->bounded(1000, 10000)));
+}
+
+void Settings::reloadProfile()
+{
+    const QVariantMap before = m_values;
+    loadProfile();
+    for (auto it = m_values.begin(); it != m_values.end(); ++it)
+        if (before.value(it.key()) != it.value())
+            emit valueChanged(it.key(), it.value());
+    emit changed();
+}
+
+QVariantMap Settings::profileValues() const
+{
+    QVariantMap out;
+    for (auto it = m_values.begin(); it != m_values.end(); ++it)
+        if (!isDeviceKey(it.key()))
+            out.insert(it.key(), it.value());
+    return out;
+}
+
+void Settings::applyProfileValues(const QVariantMap &values)
+{
+    const QVariantMap d = defaults();
+    for (auto it = values.begin(); it != values.end(); ++it) {
+        if (isDeviceKey(it.key()) || !d.contains(it.key()))
+            continue;
+        QVariant v = it.value();
+        if (d.value(it.key()).metaType().id() == QMetaType::QStringList)
+            v = v.toStringList();
+        else
+            v.convert(d.value(it.key()).metaType());
+        set(it.key(), v);
+    }
 }
 
 QVariantList Settings::audioDevices() const
@@ -102,8 +172,9 @@ void Settings::set(const QString &key, const QVariant &value)
     if (m_values.value(key) == value)
         return;
     m_values.insert(key, value);
-    m_store.setValue(key, value);
-    m_store.sync();
+    QSettings &store = storeFor(key);
+    store.setValue(key, value);
+    store.sync();
     emit valueChanged(key, value);
     emit changed();
 }

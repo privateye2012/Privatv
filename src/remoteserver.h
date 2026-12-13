@@ -31,6 +31,7 @@ public:
                  QObject *parent = nullptr);
 
     void setAi(class AiAssistant *ai) { m_ai = ai; }
+    void setAccounts(class Accounts *accounts) { m_accounts = accounts; }
     QStringList addresses() const;
     bool running() const;
 
@@ -75,5 +76,6 @@ private:
     TorrentEngine *m_engine;
     Dlna *m_dlna;
     class AiAssistant *m_ai = nullptr;
+    class Accounts *m_accounts = nullptr;
     QTcpServer *m_server = nullptr;
 };

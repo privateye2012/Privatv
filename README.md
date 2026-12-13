@@ -114,6 +114,25 @@ O serviço escolhe-se em Definições → Assistente IA (ou no telemóvel, em Co
 
 O texto que escreves é enviado ao serviço escolhido.
 
+## Contas: o mesmo JIMMY em todos os dispositivos
+
+Ao abrir pela primeira vez, o JIMMY pergunta se queres **entrar**, **criar conta** ou **continuar como convidado**. Também dá para fazer isto mais tarde, em Definições → Conta, ou no telemóvel, em Configurar → Conta (é mais fácil escrever o e-mail lá).
+
+- **Com conta**: as extensões, os favoritos, o «Continuar a ver» e as preferências (línguas, legendas, listas M3U, IA...) vão para a conta e aparecem em qualquer box onde entres. As mudanças sincronizam sozinhas ao fim de poucos segundos e a box vai buscar as dos outros dispositivos de 3 em 3 minutos.
+- **Convidado**: tudo fica guardado só nesta box. Se depois criares uma conta, o que tinhas como convidado passa para a conta nova.
+- **Terminar sessão** apaga os dados da conta desta box (continuam guardados na conta) e volta aos dados de convidado.
+- O que é próprio da box não sincroniza: tamanho da interface, aceleração de vídeo, saída de áudio, PIN e porta do comando.
+
+As contas usam o Firebase da Google, no plano gratuito (Spark), sem cartão. Para as ativar:
+
+1. Em console.firebase.google.com, cria um projeto (o Google Analytics não é preciso).
+2. **Authentication → Começar → E-mail/palavra-passe → Ativar**.
+3. **Firestore Database → Criar base de dados** (modo de produção, servidor na Europa). Em **Regras**, cola o conteúdo de `config/firestore.rules` e publica.
+4. **Definições do projeto → As tuas apps → Web (</>)**: regista uma app e copia `apiKey` e `projectId` para `config/cloud.json` (estes valores não são secretos; quem protege os dados são as regras).
+5. Na box: `cd ~/Privatv && git pull && sudo ./deploy/install.sh` (ou põe o ficheiro em `/etc/privatv/cloud.json`, que tem prioridade).
+
+Sem isto configurado, o JIMMY funciona como sempre, só em modo convidado.
+
 ## Torrents sem serviços pagos
 
 O JIMMY tem um motor de streaming de torrents integrado (porta 11470, compatível com o do Stremio):

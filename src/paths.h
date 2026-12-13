@@ -22,9 +22,17 @@ inline QString cacheDir()
     return d;
 }
 
-inline QString profileDir(const QString &profileId = QStringLiteral("local"))
+// The profile in use: "local" for a guest (data only on this device),
+// "u_<id>" for a signed-in account.
+inline QString &activeProfile()
 {
-    QString d = dataDir() + QStringLiteral("/profiles/") + profileId;
+    static QString id = QStringLiteral("local");
+    return id;
+}
+
+inline QString profileDir(const QString &profileId = QString())
+{
+    QString d = dataDir() + QStringLiteral("/profiles/") + (profileId.isEmpty() ? activeProfile() : profileId);
     QDir().mkpath(d);
     return d;
 }

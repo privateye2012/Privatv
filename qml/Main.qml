@@ -127,6 +127,25 @@ ApplicationWindow {
 
     Toast { id: toastBox }
 
+    // ------------------------------------------------------------ account
+
+    AccountDialog { id: accountDialog }
+    function showAccount() { accountDialog.open(false) }
+    // First start: sign in, create an account or carry on as a guest.
+    Timer {
+        interval: 600; running: true
+        onTriggered: if (Accounts.welcome && Accounts.loginAvailable) accountDialog.open(true)
+    }
+    Connections {
+        target: Accounts
+        // Signed in from the phone while the screen was open.
+        function closeIfSignedIn() {
+            if (Accounts.current.signedIn && accountDialog.visible && !Accounts.busy) accountDialog.close()
+        }
+        function onCurrentChanged() { closeIfSignedIn() }
+        function onBusyChanged() { closeIfSignedIn() }
+    }
+
     // ------------------------------------------------------------ updates
 
     UpdateDialog { id: updateDialog }
