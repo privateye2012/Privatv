@@ -222,6 +222,14 @@ FocusScope {
             }
             OptionRow {
                 objectName: "row"; width: col.width
+                label: I18n.s.screensaver
+                hint: I18n.s.screensaverHint
+                options: [0, 3, 5, 10, 20].map(function(m) { return { value: m, label: m === 0 ? I18n.s.off : I18n.s.minutesShort.arg(m) } })
+                value: Settings.values.screensaver === undefined ? 5 : Settings.values.screensaver
+                onChosen: (v) => Settings.set("screensaver", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
                 label: I18n.s.navSounds
                 hint: I18n.s.navSoundsHint
                 options: page.onOff()

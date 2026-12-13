@@ -447,5 +447,8 @@
  "sleepSet": "O filme para daqui a %1 min",
  "sleepDone": "Boa noite! O temporizador parou o filme (o ponto fica guardado).",
  "stillTitle": "Ainda estás a ver?",
- "stillHint": "OK continuar   ·   Voltar parar"
+ "stillHint": "OK continuar   ·   Voltar parar",
+ "screensaver": "Protetor de ecrã",
+ "screensaverHint": "Ao fim de uns minutos sem mexer no comando nos menus, escurece o ecrã com um relógio (protege a TV).",
+ "minutesShort": "%1 min"
 }

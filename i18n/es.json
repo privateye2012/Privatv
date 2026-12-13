@@ -447,5 +447,8 @@
  "sleepSet": "Se detiene en %1 min",
  "sleepDone": "¡Buenas noches! El temporizador detuvo la reproducción (se guarda el punto).",
  "stillTitle": "¿Sigues viendo?",
- "stillHint": "OK continuar   ·   Atrás parar"
+ "stillHint": "OK continuar   ·   Atrás parar",
+ "screensaver": "Salvapantallas",
+ "screensaverHint": "Tras unos minutos sin tocar el mando en los menús, oscurece la pantalla con un reloj (protege la TV).",
+ "minutesShort": "%1 min"
 }

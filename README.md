@@ -153,6 +153,10 @@ Ao mudar de qualidade dentro do filme, enquanto a nova carrega aparece o jogo do
 
 **Durante o filme** nada pesa por trás: sincronização, atualizações e procura de TVs esperam; os menus escondidos já não se redesenham a cada gravação do progresso (atualizam-se uma vez no fim); o envio para outros utilizadores de torrents fica limitado a 256 KB/s para não travar a descarga; o mpv guarda no máximo ~110 MB de vídeo em memória no modo máquina fraca; e uns segundos depois de começar, o JIMMY devolve ao sistema a memória que os menus usaram.
 
+**Temporizador** (botão ☾ na barra do filme): para o filme daqui a 15–120 min ou no fim do episódio/filme, guarda o ponto e volta ao menu. Depois de **3 episódios seguidos sem tocares no comando**, o JIMMY pergunta «Ainda estás a ver?» antes do próximo (OK continua, Voltar para; sem resposta em 5 min, para).
+
+**Protetor de ecrã**: nos menus, ao fim de 5 min sem tocar no comando (muda em Definições → Protetor de ecrã), o ecrã escurece com imagens do que andas a ver, a mexer devagar, e um relógio. Qualquer tecla volta ao mesmo sítio, sem fazer mais nada.
+
 **Rede só para o filme**: enquanto vês, a box pára tudo o que gasta internet em fundo (atualizações, sincronização da conta, procura de TVs, torrents antigos) e retoma no fim.
 
 **A seguir**: nos últimos 40 segundos de um episódio aparece no canto um cartão com o próximo (imagem, T1E6 e o nome) e uma contagem de 15 s. OK passa já; Voltar deixa-te ver os créditos. No fim, o próximo começa sozinho, sem sair do leitor, e o episódio que acabou fica com ✓. Enquanto o cartão está no ecrã, a box já procura as fontes do próximo e começa a ligar ao melhor torrent, por isso ele arranca quase de imediato.

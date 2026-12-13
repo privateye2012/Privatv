@@ -148,6 +148,73 @@ ApplicationWindow {
 
     Toast { id: toastBox }
 
+    // ------------------------------------------------------------ screensaver
+    // A few minutes in the menus with no key: a dark, slowly moving picture
+    // of what you watch, with the clock (protects the TV's screen). Any key
+    // brings back the menu exactly where it was, and does nothing else.
+    property Item saverFrom: null
+    Timer {
+        interval: 20000; repeat: true
+        running: !win.playing && !saver.visible && (Settings.values.screensaver === undefined ? 5 : Settings.values.screensaver) > 0
+        onTriggered: if (Playback.idleSeconds() >= (Settings.values.screensaver === undefined ? 5 : Settings.values.screensaver) * 60) {
+            win.saverFrom = win.activeFocusItem
+            saver.pictures = Library.continueWatching.concat(Library.favorites).map(function(x) { return x.background || "" })
+                                    .filter(function(u, i, a) { return u && a.indexOf(u) === i }).slice(0, 12)
+            saver.visible = true
+            saver.forceActiveFocus()
+        }
+    }
+    Rectangle {
+        id: saver
+        anchors.fill: parent
+        visible: false
+        z: 100
+        color: "black"
+        property var pictures: []
+        property int index: 0
+        function close() { visible = false; win.restoreFocus(win.saverFrom) }
+        Keys.onPressed: (event) => { event.accepted = true; saver.close() }
+        Connections { target: Playback; function onActiveChanged() { if (Playback.active) saver.visible = false } }
+        Image {
+            id: saverPic
+            anchors.centerIn: parent
+            width: parent.width * 1.12; height: parent.height * 1.12
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            sourceSize.width: 960
+            source: saver.visible && saver.pictures.length ? saver.pictures[saver.index % saver.pictures.length] : ""
+            opacity: status === Image.Ready ? 0.45 : 0
+            Behavior on opacity { NumberAnimation { duration: 2500 } }
+            // A slow drift, so nothing stays in one place on the screen.
+            NumberAnimation on anchors.horizontalCenterOffset { running: saver.visible; from: -40; to: 40; duration: 30000; loops: Animation.Infinite; easing.type: Easing.InOutSine }
+        }
+        Timer {
+            interval: 30000; repeat: true; running: saver.visible && saver.pictures.length > 1
+            onTriggered: saver.index++
+        }
+        Column {
+            id: saverClock
+            x: Theme.px(90); y: parent.height - height - Theme.px(90)
+            spacing: Theme.px(4)
+            Text { id: saverTime; color: "white"; font.pixelSize: Theme.px(110); font.weight: Font.Light }
+            Text { id: saverDate; color: "#c0c0cc"; font.pixelSize: Theme.fontLarge }
+            Timer {
+                interval: 10000; repeat: true; triggeredOnStart: true; running: saver.visible
+                onTriggered: {
+                    var d = new Date()
+                    saverTime.text = Qt.formatTime(d, "hh:mm")
+                    saverDate.text = d.toLocaleDateString(Qt.locale(Settings.values.language || "pt-PT"), "dddd, d MMMM")
+                    // Moves a little every minute too.
+                    saverClock.x = Theme.px(90) + (d.getMinutes() % 5) * Theme.px(30)
+                }
+            }
+        }
+        Text {
+            anchors { right: parent.right; bottom: parent.bottom; margins: Theme.px(60) }
+            text: "JIMMY"; color: "#55ffffff"; font.pixelSize: Theme.fontNormal; font.bold: true; font.letterSpacing: Theme.px(4)
+        }
+    }
+
     // ------------------------------------------------------------ account
 
     AccountDialog { id: accountDialog }

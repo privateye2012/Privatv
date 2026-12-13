@@ -447,5 +447,8 @@
  "sleepSet": "Arrêt dans %1 min",
  "sleepDone": "Bonne nuit ! La minuterie a arrêté la lecture (la position est gardée).",
  "stillTitle": "Vous regardez toujours ?",
- "stillHint": "OK continuer   ·   Retour arrêter"
+ "stillHint": "OK continuer   ·   Retour arrêter",
+ "screensaver": "Économiseur d'écran",
+ "screensaverHint": "Après quelques minutes sans toucher la télécommande dans les menus, assombrit l'écran avec une horloge (protège la TV).",
+ "minutesShort": "%1 min"
 }
