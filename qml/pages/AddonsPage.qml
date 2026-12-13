@@ -10,6 +10,28 @@ FocusScope {
     property bool discover: false        // false: installed, true: official catalogue
     property var catalog: []
     property bool loadingCatalog: false
+    property string category: ""         // "" = all
+    property string query: ""
+    readonly property var categoryList: {
+        var defs = [["", I18n.s.addonsCatAll], ["movie", I18n.s.movies], ["series", I18n.s.series],
+                    ["anime", I18n.s.addonsCatAnime], ["subtitles", I18n.s.addonsCatSubs], ["tv", I18n.s.addonsCatTv]]
+        var out = []
+        for (var i = 0; i < defs.length; ++i) {
+            var n = 0
+            for (var j = 0; j < catalog.length; ++j)
+                if (!defs[i][0] || (catalog[j].categories || []).indexOf(defs[i][0]) >= 0) n++
+            if (n > 0 || !defs[i][0]) out.push({ id: defs[i][0], label: defs[i][1] + "  " + n })
+        }
+        return out
+    }
+    // The catalogue as shown: category and search applied.
+    readonly property var shown: {
+        var q = query.trim().toLowerCase()
+        return catalog.filter(function(x) {
+            return (!category || (x.categories || []).indexOf(category) >= 0)
+                && (!q || (x.name + " " + (x.description || "")).toLowerCase().indexOf(q) >= 0)
+        })
+    }
 
     function showDiscover(on) {
         discover = on
@@ -150,7 +172,7 @@ FocusScope {
             onClicked: page.showDiscover(true)
             KeyNavigation.left: tabInstalled
             KeyNavigation.up: urlField
-            Keys.onDownPressed: list.forceActiveFocus()
+            Keys.onDownPressed: (page.discover ? findField : list).forceActiveFocus()
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
@@ -160,17 +182,69 @@ FocusScope {
         }
     }
 
+    // Discover: search and categories.
+    Row {
+        id: filters
+        visible: page.discover
+        anchors { left: heading.left; top: tabs.bottom; topMargin: Theme.px(20) }
+        height: visible ? Theme.px(60) : 0
+        spacing: Theme.px(12)
+        TextField {
+            id: findField
+            width: Theme.px(420); height: Theme.px(60)
+            placeholderText: "🔍  " + I18n.s.addonsSearch
+            placeholderTextColor: Theme.dim
+            color: Theme.text
+            font.pixelSize: Theme.fontSmall
+            leftPadding: Theme.px(20)
+            onTextChanged: { page.query = text; list.currentIndex = 0 }
+            background: Rectangle {
+                radius: Theme.px(14)
+                color: Theme.panel
+                border.color: findField.activeFocus ? Theme.focus : Theme.panel2
+                border.width: Theme.px(3)
+            }
+            Keys.onUpPressed: tabDiscover.forceActiveFocus()
+            Keys.onDownPressed: list.forceActiveFocus()
+            Keys.onReturnPressed: list.forceActiveFocus()
+            Keys.onRightPressed: (event) => {
+                if (cursorPosition >= text.length && catRepeater.count) catRepeater.itemAt(0).forceActiveFocus()
+                else event.accepted = false
+            }
+        }
+        Repeater {
+            id: catRepeater
+            model: page.categoryList
+            TvButton {
+                height: Theme.px(60)
+                text: modelData.label
+                primary: page.category === modelData.id
+                onClicked: { page.category = modelData.id; list.currentIndex = 0 }
+                Keys.onLeftPressed: (index > 0 ? catRepeater.itemAt(index - 1) : findField).forceActiveFocus()
+                Keys.onRightPressed: if (index < catRepeater.count - 1) catRepeater.itemAt(index + 1).forceActiveFocus()
+                Keys.onUpPressed: tabDiscover.forceActiveFocus()
+                Keys.onDownPressed: list.forceActiveFocus()
+            }
+        }
+    }
+    Text {
+        visible: page.discover && !page.loadingCatalog && page.shown.length === 0
+        anchors { left: heading.left; top: filters.bottom; topMargin: Theme.px(30) }
+        text: I18n.s.addonsNone
+        color: Theme.dim; font.pixelSize: Theme.fontNormal
+    }
+
     ListView {
         id: list
-        anchors { top: tabs.bottom; topMargin: Theme.px(24); left: parent.left; leftMargin: Theme.px(60); right: parent.right; rightMargin: Theme.px(60); bottom: parent.bottom }
-        model: page.discover ? page.catalog : Addons.addons
+        anchors { top: filters.visible ? filters.bottom : tabs.bottom; topMargin: Theme.px(24); left: parent.left; leftMargin: Theme.px(60); right: parent.right; rightMargin: Theme.px(60); bottom: parent.bottom }
+        model: page.discover ? page.shown : Addons.addons
         clip: true
         spacing: Theme.px(12)
         keyNavigationEnabled: true
         highlightMoveDuration: Theme.normal
         Keys.onUpPressed: (event) => {
             if (currentIndex > 0) currentIndex--
-            else (page.discover ? tabDiscover : tabInstalled).forceActiveFocus()
+            else (page.discover ? findField : tabInstalled).forceActiveFocus()
         }
 
         delegate: FocusScope {

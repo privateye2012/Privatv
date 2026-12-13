@@ -219,5 +219,11 @@
  "episodesShort": "ép.",
  "markWatched": "Marquer comme vu",
  "watchedShort": "Vu",
- "watchedDone": "Vu ✓"
+ "watchedDone": "Vu ✓",
+ "addonsCatAll": "Toutes",
+ "addonsCatAnime": "Anime",
+ "addonsCatSubs": "Sous-titres",
+ "addonsCatTv": "TV et chaînes",
+ "addonsSearch": "Rechercher des extensions",
+ "addonsNone": "Aucune extension trouvée."
 }

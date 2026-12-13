@@ -219,5 +219,11 @@
  "episodesShort": "ep.",
  "markWatched": "Mark as watched",
  "watchedShort": "Watched",
- "watchedDone": "Watched ✓"
+ "watchedDone": "Watched ✓",
+ "addonsCatAll": "All",
+ "addonsCatAnime": "Anime",
+ "addonsCatSubs": "Subtitles",
+ "addonsCatTv": "TV & channels",
+ "addonsSearch": "Search add-ons",
+ "addonsNone": "No add-ons found."
 }

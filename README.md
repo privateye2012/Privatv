@@ -120,7 +120,7 @@ Cada capa mostra o que já fizeste com ela, só com o símbolo, sem botões: **�
 
 ## Extensões pelo telemóvel
 
-No telemóvel, o separador **Extensões** mostra as que tens (remover, mudar a ordem, configurar) e o **catálogo oficial do Stremio** com pesquisa: um toque e fica instalada na box. Na TV, a página Extensões tem o mesmo catálogo em **Descobrir**. Qualquer outra extensão do Stremio instala-se colando o endereço (`…/manifest.json` ou `stremio://…`) no telemóvel ou na TV.
+No telemóvel, o separador **Extensões** mostra as que tens (remover, mudar a ordem, configurar) e o **catálogo oficial do Stremio** com pesquisa e categorias (Filmes, Séries, Anime, Legendas, TV e canais): um toque e fica instalada na box. Na TV, a página Extensões tem o mesmo catálogo em **Descobrir**, também com pesquisa e categorias. Qualquer outra extensão do Stremio instala-se colando o endereço (`…/manifest.json` ou `stremio://…`) no telemóvel ou na TV.
 
 ## Contas: o mesmo JIMMY em todos os dispositivos
 
