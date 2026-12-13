@@ -126,6 +126,8 @@ O serviço escolhe-se em Definições → Assistente IA (ou no telemóvel, em Co
 O texto que escreves é enviado ao serviço escolhido.
 
 
+Na Pesquisar há, em pequeno, **Não sabes o que ver? Pergunta ao Jimmy**: escolhe-se, diz-se o que apetece e o Jimmy (o assistente) responde com 30 a 40 títulos que encaixam no pedido, quando os há (num pedido muito específico, só os que encaixam mesmo).
+
 A pesquisa (na TV e no separador **Ver** do telemóvel) percebe se escreveste um nome («Inception») ou um pedido («comédias dos anos 90 para ver em família»): com um pedido, a IA entra sozinha e as sugestões dela aparecem primeiro, com os resultados normais por baixo. Também se pode falar: no telemóvel há o botão 🎤 na pesquisa e **🎤 Falar e procurar na TV** no Comando, que abre a Pesquisar na TV com o que disseste. Se o browser do telemóvel não deixar usar o microfone na página (alguns só o permitem em sites https), usa o 🎤 do teclado do telemóvel, que faz o mesmo.
 ## Capas com o teu estado
 

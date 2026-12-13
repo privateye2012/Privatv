@@ -135,8 +135,10 @@ void AiAssistant::suggest(const QString &request, std::function<void(QVariantMap
         "{\"title\": \"título curto para esta lista, em %1\", \"items\": [{\"title\": \"título original\", "
         "\"localTitle\": \"título em %1 se existir\", \"year\": 2010, \"type\": \"movie\" ou \"series\", "
         "\"why\": \"uma frase curta em %1 a dizer porque encaixa\"}]}. "
-        "Dá entre 15 e 20 títulos que existem mesmo (nunca inventes), sem repetir, dos mais conhecidos e "
-        "bem avaliados primeiro. Se pedir só filmes, só filmes; se pedir séries, só séries; se não disser, "
+        "Dá entre 30 e 40 títulos que existem mesmo e encaixam no pedido (nunca inventes nem acrescentes "
+        "títulos que não encaixam só para chegar ao número: se o pedido for muito específico, dá só os que "
+        "encaixam), sem repetir, dos mais conhecidos e bem avaliados primeiro. A frase do why tem no máximo "
+        "12 palavras. Se pedir só filmes, só filmes; se pedir séries, só séries; se não disser, "
         "podes misturar. O ano é o da estreia.").arg(languageName(lang));
 
     QJsonObject body{{"model", p.model},
@@ -198,7 +200,7 @@ void AiAssistant::resolve(const QString &title, const QVariantList &wanted, std:
         QTimer quiet;      // no answer for a moment: every search is done
     };
     auto st = std::make_shared<State>();
-    for (const QVariant &w : wanted.mid(0, 20))
+    for (const QVariant &w : wanted.mid(0, 40))
         st->entries.append(Slot{w.toMap(), {}, 0});
 
     auto finish = [st, title, done] {
@@ -274,5 +276,5 @@ void AiAssistant::resolve(const QString &title, const QVariantList &wanted, std:
         }));
     }
     // Searches answer one catalog at a time: never more than a few seconds.
-    QTimer::singleShot(8000, this, finish);
+    QTimer::singleShot(12000, this, finish);
 }

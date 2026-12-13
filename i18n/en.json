@@ -262,5 +262,11 @@
  "watchedUnmark": "Unmark as watched",
  "continueShort": "Watching",
  "continueRemove": "Remove from Continue watching",
- "continueRemoved": "Removed from Continue watching"
+ "continueRemoved": "Removed from Continue watching",
+ "askJimmy": "Don't know what to watch? Ask Jimmy",
+ "jimmyBack": "Back to normal search",
+ "jimmyPlaceholder": "Tell Jimmy what you feel like watching…",
+ "jimmyHint": "E.g. “90s family comedies”, then OK. You can also speak into the phone.",
+ "jimmyThinking": "Jimmy is picking… (may take a few seconds)",
+ "jimmySuggests": "Jimmy suggests"
 }

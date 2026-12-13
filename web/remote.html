@@ -138,8 +138,9 @@
   </section>
 
   <section id="watch" class="hidden">
-    <div class="type"><input id="wq" placeholder="Procurar, ou dizer o que te apetece…" enterkeyhint="search"><button class="send" id="wmic" title="Falar">🎤</button><button class="send" id="wgo">🔍</button><button class="send" id="wai" title="Pedir à IA">✨</button></div>
-    <p style="color:var(--dim);font-size:13px;margin:8px 2px 0">Escreve ou fala (🎤) um nome, ou o que te apetece, ex.: «terror que não seja muito assustador». Quando é um pedido, a ✨ IA procura sozinha.</p>
+    <div class="type"><input id="wq" placeholder="Procurar um filme ou série…" enterkeyhint="search"><button class="send" id="wmic" title="Falar">🎤</button><button class="send" id="wgo">🔍</button></div>
+    <a id="wjimmy" href="#" style="display:inline-block;color:var(--accent2);font-size:13px;margin:10px 2px 0;text-decoration:none">🐾 Não sabes o que ver? Pergunta ao Jimmy</a>
+    <p id="wjhint" class="hidden" style="color:var(--dim);font-size:13px;margin:6px 2px 0">Diz o que te apetece, ex.: «terror que não seja muito assustador», e toca em 🔍. Podes falar no 🎤.</p>
     <div id="waiBox"></div>
     <div id="wrows"></div>
   </section>
@@ -453,8 +454,19 @@ function looksLikeRequest(q) {
   const words = q.trim().split(/\s+/).filter(Boolean).length;
   return words >= 4 || (words >= 2 && /(apetece|quero|algo|parecid|tipo|sobre|anos ?\d0|para ver|filmes? de|s[ée]ries? de|que (seja|tenha|n[ãa]o)|com |sem |recomend|sugere|melhores|engra[çc]ad|assustador|rom[âa]ntic|infantil|fam[íi]lia)/i.test(q));
 }
+// "Pergunta ao Jimmy": say what you feel like and the assistant picks.
+let jimmy = false;
+function setJimmy(on) {
+  jimmy = on;
+  $("wjimmy").textContent = on ? "← Voltar à pesquisa normal" : "🐾 Não sabes o que ver? Pergunta ao Jimmy";
+  $("wjhint").classList.toggle("hidden", !on);
+  $("wq").placeholder = on ? "Diz ao Jimmy o que te apetece ver…" : "Procurar um filme ou série…";
+  $("wq").focus();
+}
+$("wjimmy").onclick = e => { e.preventDefault(); setJimmy(!jimmy); };
 async function doSearch() {
   const q = $("wq").value.trim(); if (!q) { $("waiBox").innerHTML = ""; return loadHome(); }
+  if (jimmy) return askAi(false);
   $("waiBox").innerHTML = "";
   if (looksLikeRequest(q)) askAi(true);
   $("wrows").innerHTML = "<p style='color:var(--dim)'>A procurar…</p>";
@@ -468,7 +480,7 @@ async function askAi(auto) {
   $("wq").blur();
   aiAsked = q;
   const box = $("waiBox");
-  box.innerHTML = "<p style='color:var(--dim)'>✨ A IA está a escolher… (pode demorar uns segundos)</p>";
+  box.innerHTML = "<p style='color:var(--dim)'>🐾 O Jimmy está a escolher… (pode demorar uns segundos)</p>";
   if (auto !== true) $("wrows").innerHTML = "";
   const r = await api("/api/ai?q=" + encodeURIComponent(q)).catch(() => null);
   if (aiAsked !== q) return;   // a newer search took over
@@ -481,12 +493,11 @@ async function askAi(auto) {
     box.innerHTML = `<p style='color:var(--dim)'>⚠ ${esc(errors[(r && r.error) || "network"] || errors.network)}</p>`; return;
   }
   r.items.forEach(it => items[it.type + ":" + it.id] = it);
-  box.innerHTML = `<div class="wrow"><h3>✨ ${esc(r.title || q)}</h3></div>` + r.items.map(it =>
+  box.innerHTML = `<div class="wrow"><h3>🐾 O Jimmy sugere · ${esc(r.title || q)}</h3></div>` + r.items.map(it =>
     `<div class="ai" data-id="${esc(it.id)}" data-type="${esc(it.type)}"><div class="aip" style="background-image:url('${esc(it.poster || "")}')"></div>
       <div><b>${esc(it.name)}</b><small>${esc([it.releaseInfo || it.year, it.type === "series" ? "Série" : "Filme", it.imdbRating && "★ " + it.imdbRating].filter(Boolean).join(" · "))}</small><p>${esc(it.why || "")}</p></div></div>`).join("");
   document.querySelectorAll(".ai").forEach(p => p.onclick = () => openDetail(items[p.dataset.type + ":" + p.dataset.id]));
 }
-$("wai").onclick = () => askAi(false);
 $("wgo").onclick = doSearch;
 
 // Microphone: the browser's speech recognition when it has it; otherwise the

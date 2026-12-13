@@ -262,5 +262,11 @@
  "watchedUnmark": "Desmarcar como visto",
  "continueShort": "Viendo",
  "continueRemove": "Quitar de Seguir viendo",
- "continueRemoved": "Quitado de Seguir viendo"
+ "continueRemoved": "Quitado de Seguir viendo",
+ "askJimmy": "¿No sabes qué ver? Pregunta a Jimmy",
+ "jimmyBack": "Volver a la búsqueda normal",
+ "jimmyPlaceholder": "Dile a Jimmy lo que te apetece ver…",
+ "jimmyHint": "Ej.: «comedias de los 90 en familia» y OK. También puedes hablar con el micrófono del móvil.",
+ "jimmyThinking": "Jimmy está eligiendo… (puede tardar unos segundos)",
+ "jimmySuggests": "Jimmy sugiere"
 }

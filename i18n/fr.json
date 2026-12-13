@@ -262,5 +262,11 @@
  "watchedUnmark": "Marquer comme non vu",
  "continueShort": "En cours",
  "continueRemove": "Retirer de Reprendre",
- "continueRemoved": "Retiré de Reprendre"
+ "continueRemoved": "Retiré de Reprendre",
+ "askJimmy": "Pas d'idée ? Demande à Jimmy",
+ "jimmyBack": "Retour à la recherche normale",
+ "jimmyPlaceholder": "Dis à Jimmy ce que tu as envie de voir…",
+ "jimmyHint": "Ex. « comédies des années 90 en famille », puis OK. Tu peux aussi parler dans le téléphone.",
+ "jimmyThinking": "Jimmy choisit… (quelques secondes)",
+ "jimmySuggests": "Jimmy suggère"
 }

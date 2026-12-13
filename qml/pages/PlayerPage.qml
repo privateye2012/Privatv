@@ -622,7 +622,7 @@ FocusScope {
             TvButton {
                 id: syncAuto
                 width: parent.width
-                icon: "🎙"
+                icon: "♪"
                 text: SubSync.running ? I18n.s.subSyncWorking : I18n.s.subSyncAuto
                 enabled: syncBox.usable
                 opacity: enabled ? 1 : 0.4

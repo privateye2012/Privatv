@@ -27,7 +27,7 @@ apt-get install -y --no-install-recommends \
     qt6-image-formats-plugins \
     libmpv-dev zlib1g-dev libtorrent-rasterbar-dev ffmpeg bluez \
     libgl1-mesa-dri libegl1 libgles2 libgbm1 \
-    alsa-utils fonts-dejavu-core fonts-noto-core
+    alsa-utils fonts-dejavu-core fonts-noto-core fonts-noto-color-emoji
 
 # yt-dlp plays the trailers (YouTube). The distribution package goes out of
 # date quickly, so use the official release.

@@ -30,20 +30,49 @@ Item {
         transformOrigin: Item.Bottom
         Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
 
+        // No poster (or not loaded yet): a tile of its own, coloured from the
+        // title, with the name, year and kind, instead of an empty square.
         Rectangle {
+            id: blank
             anchors.fill: parent
-            color: Theme.panel2
             radius: Theme.px(8)
+            visible: poster.status !== Image.Ready
+            readonly property real hue: {
+                var n = String(card.item.name || card.item.id || ""), h = 0
+                for (var i = 0; i < n.length; ++i) h = (h * 31 + n.charCodeAt(i)) % 360
+                return h / 360
+            }
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.hsla(blank.hue, 0.35, 0.30, 1) }
+                GradientStop { position: 1.0; color: Qt.hsla((blank.hue + 0.08) % 1, 0.40, 0.13, 1) }
+            }
             Text {
-                anchors.fill: parent
-                anchors.margins: Theme.px(12)
-                visible: poster.status !== Image.Ready
-                text: card.item.name || ""
-                color: Theme.dim
-                font.pixelSize: Theme.fontSmall
-                wrapMode: Text.WordWrap
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
+                anchors { top: parent.top; left: parent.left; margins: Theme.px(12) }
+                text: card.isSeries ? "▤" : card.item.type === "tv" || card.item.type === "channel" ? "◉" : "▶"
+                color: "#80ffffff"
+                font.pixelSize: Theme.px(26)
+            }
+            Column {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.px(14) }
+                spacing: Theme.px(6)
+                Text {
+                    width: parent.width
+                    text: card.item.name || ""
+                    color: "#f2f2f7"
+                    font.pixelSize: card.landscape ? Theme.px(22) : Theme.px(24)
+                    font.bold: true
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 4
+                    elide: Text.ElideRight
+                    lineHeight: 1.05
+                }
+                Text {
+                    width: parent.width
+                    visible: text !== ""
+                    text: String(card.item.releaseInfo || card.item.year || "").substring(0, 4)
+                    color: "#b0ffffff"
+                    font.pixelSize: Theme.px(17)
+                }
             }
         }
 
