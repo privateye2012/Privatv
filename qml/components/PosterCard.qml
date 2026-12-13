@@ -1,5 +1,6 @@
 import QtQuick
 import PrivaTV
+import PrivaTV.Core
 
 // A poster in a catalog row. Grows and gets a white frame when selected.
 Item {
@@ -10,6 +11,12 @@ Item {
     signal activated()
 
     readonly property bool lit: activeFocus || mouse.containsMouse
+    // Favourite / watching / watched, kept up to date with the library.
+    readonly property var st: (Library.revision, Library.state(card.item.id || ""))
+    readonly property bool isSeries: card.item.type === "series"
+    readonly property bool seen: st.watched && !st.watching
+    readonly property int seenEpisodes: isSeries && !st.watched ? st.episodesWatched : 0
+    readonly property real shownProgress: card.progress >= 0 ? card.progress : (st.watching ? st.progress : -1)
 
     width: Theme.px(landscape ? 340 : 190)
     height: frame.height + Theme.px(52)
@@ -54,13 +61,48 @@ Item {
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
         }
 
+        // Seen: the poster rests a little darker under a green tick.
         Rectangle {
-            visible: card.progress >= 0
+            anchors.fill: parent
+            radius: Theme.px(8)
+            visible: card.seen
+            gradient: Gradient {
+                GradientStop { position: 0.45; color: "#00000000" }
+                GradientStop { position: 1.0; color: "#c0000000" }
+            }
+        }
+
+        // Watching: pill top-left and the progress line at the bottom.
+        Badge {
+            shown: card.st.watching && !card.landscape
+            anchors { left: parent.left; top: parent.top; margins: Theme.px(8) }
+            label: "<font color='" + Theme.accent2 + "'>▶</font> " + I18n.s.watchingBadge
+            labelSize: Theme.px(18)
+        }
+        // Favourite: heart top-right.
+        Badge {
+            shown: card.st.favorite
+            anchors { right: parent.right; top: parent.top; margins: Theme.px(8) }
+            label: "♥"
+            labelColor: "#ff4d6d"
+            labelSize: Theme.px(28)
+        }
+        // Watched: green tick bottom-right (series: how many episodes).
+        Badge {
+            shown: card.seen || card.seenEpisodes > 0
+            anchors { right: parent.right; bottom: parent.bottom; margins: Theme.px(10); bottomMargin: Theme.px(card.shownProgress >= 0 ? 16 : 10) }
+            label: card.seen ? "✓" : "<font color='#4ade80'>✓</font> " + card.seenEpisodes + " " + I18n.s.episodesShort
+            labelColor: card.seen ? "#4ade80" : "#ffffff"
+            labelSize: card.seen ? Theme.px(30) : Theme.px(18)
+        }
+
+        Rectangle {
+            visible: card.shownProgress >= 0
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
             height: Theme.px(6)
             color: "#80000000"
             Rectangle {
-                width: parent.width * Math.max(0, Math.min(1, card.progress))
+                width: parent.width * Math.max(0, Math.min(1, card.shownProgress))
                 height: parent.height
                 color: Theme.accent
             }
@@ -85,6 +127,27 @@ Item {
         font.pixelSize: Theme.fontSmall
         font.bold: card.activeFocus
         elide: Text.ElideRight
+    }
+
+    // A plain symbol over the poster (no button look); the outline keeps it
+    // readable on any image.
+    component Badge: Text {
+        property bool shown: false
+        property string label: ""
+        property color labelColor: "#ffffff"
+        property int labelSize: Theme.px(22)
+        text: label
+        textFormat: Text.StyledText
+        color: labelColor
+        font.pixelSize: labelSize
+        font.bold: true
+        style: Text.Outline
+        styleColor: "#b0000000"
+        visible: opacity > 0
+        opacity: shown ? 1 : 0
+        scale: shown ? 1 : 0.6
+        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutBack } }
     }
 
     Keys.onReturnPressed: card.activated()

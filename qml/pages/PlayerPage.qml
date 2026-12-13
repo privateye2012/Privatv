@@ -145,8 +145,11 @@ FocusScope {
         }
         onEndOfFile: {
             if (page.isLive) return
-            page.saveProgress()
-            page.exit()
+            // Played to the end: counts as watched (✓ on the poster).
+            if (!page.isTrailer && page.meta.id && mpv.duration > 0)
+                Library.saveProgress(page.meta, page.videoId, page.videoTitle, mpv.duration, mpv.duration)
+            mpv.stop()
+            Theme.nav.goBack()
         }
         onPlaybackError: (message) => {
             page.errorText = I18n.s.playbackError + (message ? " (" + message + ")" : "")

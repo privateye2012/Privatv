@@ -26,21 +26,25 @@ void Library::reload()
         const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
         m_continue = o["continue"].toArray().toVariantList();
         m_favorites = o["favorites"].toArray().toVariantList();
+        m_watched = o["watched"].toObject().toVariantMap();
+    } else {
+        m_watched.clear();
     }
-    emit changed();
+    touch();
 }
 
 QVariantMap Library::data() const
 {
-    return {{"continue", m_continue}, {"favorites", m_favorites}};
+    return {{"continue", m_continue}, {"favorites", m_favorites}, {"watched", m_watched}};
 }
 
 void Library::setData(const QVariantMap &data)
 {
     m_continue = data.value("continue").toList();
     m_favorites = data.value("favorites").toList();
+    m_watched = data.value("watched").toMap();
     save();
-    emit changed();
+    touch();
 }
 
 void Library::save() const
@@ -48,6 +52,7 @@ void Library::save() const
     QFile f(libraryFile());
     if (f.open(QIODevice::WriteOnly))
         f.write(QJsonDocument(QJsonObject{{"continue", QJsonArray::fromVariantList(m_continue)},
+                                {"watched", QJsonObject::fromVariantMap(m_watched)},
                                           {"favorites", QJsonArray::fromVariantList(m_favorites)}})
                     .toJson(QJsonDocument::Compact));
 }
@@ -64,6 +69,8 @@ void Library::saveProgress(const QVariantMap &item, const QString &videoId, cons
 
     // Finished (or barely started) items do not belong in the list.
     const bool finished = position / duration > 0.92;
+    if (finished)
+        addWatched(item, {videoId.isEmpty() ? id : videoId}, item.value("type") != QLatin1String("series"));
     if (!finished && position > 30) {
         m_continue.prepend(QVariantMap{
             {"id", id}, {"type", item.value("type")}, {"name", item.value("name")},
@@ -76,7 +83,7 @@ void Library::saveProgress(const QVariantMap &item, const QString &videoId, cons
             m_continue.removeLast();
     }
     save();
-    emit changed();
+    touch();
 }
 
 double Library::progress(const QString &videoId) const
@@ -95,7 +102,7 @@ void Library::removeProgress(const QString &id)
         if (m_continue[i].toMap().value("id") == id)
             m_continue.removeAt(i--);
     save();
-    emit changed();
+    touch();
 }
 
 bool Library::isFavorite(const QString &id) const
@@ -113,13 +120,106 @@ bool Library::toggleFavorite(const QVariantMap &item)
         if (m_favorites[i].toMap().value("id") == id) {
             m_favorites.removeAt(i);
             save();
-            emit changed();
+            touch();
             return false;
         }
     }
     m_favorites.prepend(QVariantMap{{"id", id}, {"type", item.value("type")}, {"name", item.value("name")},
                                     {"poster", item.value("poster")}});
     save();
-    emit changed();
+    touch();
     return true;
+}
+
+void Library::touch()
+{
+    ++m_revision;
+    emit changed();
+}
+
+void Library::addWatched(const QVariantMap &item, const QStringList &videoIds, bool whole)
+{
+    const QString id = item.value("id").toString();
+    QVariantMap w = m_watched.value(id).toMap();
+    QStringList videos = w.value("videos").toStringList();
+    for (const QString &v : videoIds)
+        if (!v.isEmpty() && !videos.contains(v))
+            videos << v;
+    w["type"] = item.value("type");
+    w["name"] = item.value("name");
+    w["poster"] = item.value("poster");
+    w["videos"] = videos;
+    w["all"] = whole || w.value("all").toBool();
+    w["updated"] = QDateTime::currentSecsSinceEpoch();
+    m_watched[id] = w;
+}
+
+QVariantMap Library::state(const QString &id) const
+{
+    QVariantMap st{{"favorite", isFavorite(id)}, {"watching", false}, {"progress", 0.0},
+                   {"watched", false}, {"episodesWatched", 0}};
+    for (const QVariant &v : m_continue) {
+        const QVariantMap m = v.toMap();
+        if (m.value("id") == id) {
+            const double d = m.value("duration").toDouble();
+            st["watching"] = true;
+            st["progress"] = d > 0 ? m.value("position").toDouble() / d : 0.0;
+            break;
+        }
+    }
+    const QVariantMap w = m_watched.value(id).toMap();
+    if (!w.isEmpty()) {
+        st["watched"] = w.value("all").toBool();
+        st["episodesWatched"] = w.value("videos").toList().size();
+    }
+    return st;
+}
+
+bool Library::isWatched(const QString &id, const QString &videoId) const
+{
+    const QVariantMap w = m_watched.value(id).toMap();
+    if (w.isEmpty())
+        return false;
+    if (videoId.isEmpty() || (w.value("all").toBool() && w.value("type") != QLatin1String("series")))
+        return w.value("all").toBool();
+    return w.value("videos").toStringList().contains(videoId);
+}
+
+void Library::setWatched(const QVariantMap &meta, const QString &videoId, bool watched)
+{
+    const QString id = meta.value("id").toString();
+    if (id.isEmpty())
+        return;
+    const bool series = meta.value("type") == QLatin1String("series");
+    QStringList ids;
+    if (!videoId.isEmpty()) {
+        ids << videoId;
+    } else if (series) {
+        for (const QVariant &v : meta.value("videos").toList())
+            ids << v.toMap().value("id").toString();
+    } else {
+        ids << id;
+    }
+    if (watched) {
+        addWatched(meta, ids, videoId.isEmpty());
+        // Seen to the end: no longer "continue watching" (for that episode).
+        for (int i = 0; i < m_continue.size(); ++i) {
+            const QVariantMap c = m_continue[i].toMap();
+            if (c.value("id") == id && (videoId.isEmpty() || c.value("videoId") == videoId))
+                m_continue.removeAt(i--);
+        }
+    } else {
+        QVariantMap w = m_watched.value(id).toMap();
+        QStringList videos = w.value("videos").toStringList();
+        for (const QString &v : ids)
+            videos.removeAll(v);
+        w["videos"] = videos;
+        w["all"] = false;
+        if (videos.isEmpty())
+            m_watched.remove(id);
+        else
+            m_watched[id] = w;
+    }
+    save();
+    touch();
 }

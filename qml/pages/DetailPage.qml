@@ -236,6 +236,19 @@ FocusScope {
                 text: fav ? I18n.s.favoriteRemove : I18n.s.favoriteAdd
                 onClicked: Library.toggleFavorite(page.meta)
                 KeyNavigation.left: trailerBtn.visible ? trailerBtn : playBtn
+                KeyNavigation.right: seenBtn
+            }
+            TvButton {
+                id: seenBtn
+                readonly property bool seen: (Library.revision, Library.isWatched(page.preview.id))
+                icon: "✓"
+                text: seen ? I18n.s.watchedDone : I18n.s.markWatched
+                onClicked: {
+                    var mark = !seen
+                    Library.setWatched(page.meta, "", mark)
+                    if (mark) Theme.nav.toast(I18n.s.watchedDone)
+                }
+                KeyNavigation.left: favBtn
                 Keys.onRightPressed: (event) => {
                     if (page.isSeries && episodeList.count) episodeList.forceActiveFocus()
                     else event.accepted = false
@@ -303,7 +316,7 @@ FocusScope {
 
             Keys.onLeftPressed: {
                 if (page.seasons.length > 1) page.selectSeason(page.seasonIndex - 1)
-                else favBtn.forceActiveFocus()
+                else seenBtn.forceActiveFocus()
             }
             Keys.onRightPressed: page.selectSeason(page.seasonIndex + 1)
 
@@ -332,6 +345,19 @@ FocusScope {
                         sourceSize.width: width
                         opacity: status === Image.Ready ? 1 : 0
                         Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+                    }
+                    // Watched episode: darker thumbnail and a green tick.
+                    readonly property bool seen: (Library.revision, Library.isWatched(page.preview.id, modelData.id))
+                    Rectangle {
+                        anchors.fill: parent; radius: parent.radius
+                        color: "#99000000"
+                        visible: parent.seen
+                    }
+                    Text {
+                        visible: parent.seen
+                        anchors { right: parent.right; bottom: parent.bottom; rightMargin: Theme.px(8); bottomMargin: Theme.px(4) }
+                        text: "✓"; color: "#4ade80"; font.bold: true; font.pixelSize: Theme.px(26)
+                        style: Text.Outline; styleColor: "#b0000000"
                     }
                     Rectangle {
                         readonly property real p: {

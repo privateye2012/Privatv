@@ -10,6 +10,8 @@ class Library : public QObject
     Q_OBJECT
     Q_PROPERTY(QVariantList continueWatching READ continueWatching NOTIFY changed)
     Q_PROPERTY(QVariantList favorites READ favorites NOTIFY changed)
+    // Bumped on every change: bind to it to refresh badges.
+    Q_PROPERTY(int revision READ revision NOTIFY changed)
 
 public:
     explicit Library(QObject *parent = nullptr);
@@ -23,6 +25,15 @@ public:
     Q_INVOKABLE void removeProgress(const QString &id);
     Q_INVOKABLE bool isFavorite(const QString &id) const;
     Q_INVOKABLE bool toggleFavorite(const QVariantMap &item);
+    int revision() const { return m_revision; }
+
+    // Everything a poster needs: {favorite, watching, progress (0..1), watched,
+    // episodesWatched}. A title is "watched" when a movie was seen to the end;
+    // a series when its episodes were (or it was marked by hand).
+    Q_INVOKABLE QVariantMap state(const QString &id) const;
+    Q_INVOKABLE bool isWatched(const QString &id, const QString &videoId = QString()) const;
+    // videoId empty: the whole title (every episode of a series in meta.videos).
+    Q_INVOKABLE void setWatched(const QVariantMap &meta, const QString &videoId, bool watched);
 
     // For syncing between devices and switching profile.
     QVariantMap data() const;
@@ -34,6 +45,10 @@ signals:
 
 private:
     void save() const;
+    void touch();
+    void addWatched(const QVariantMap &item, const QStringList &videoIds, bool whole);
     QVariantList m_continue;
+    QVariantMap m_watched;   // id -> {type, name, poster, videos: [ids], all: bool, updated}
+    int m_revision = 0;
     QVariantList m_favorites;
 };

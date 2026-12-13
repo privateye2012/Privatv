@@ -141,6 +141,9 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
     mpv_set_option_string(h, "demuxer-max-bytes", "64MiB");
     mpv_set_option_string(h, "demuxer-max-back-bytes", "16MiB");
     mpv_set_option_string(h, "cache", "yes");
+    // PRIVATV_MPV_AO=null: play without sound (machines with no audio device).
+    if (qEnvironmentVariableIsSet("PRIVATV_MPV_AO"))
+        mpv_set_option_string(h, "ao", qgetenv("PRIVATV_MPV_AO").constData());
 
     if (mpv_initialize(h) < 0)
         qFatal("PrivaTV: mpv_initialize failed");

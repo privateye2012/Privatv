@@ -214,5 +214,10 @@
  "addonsDiscover": "Descubrir",
  "addonsDiscoverHint": "Catálogo oficial de Stremio",
  "addonsInstalledOne": "Instalada ✓",
- "addonsSetupPhone": "Configurar en el móvil"
+ "addonsSetupPhone": "Configurar en el móvil",
+ "watchingBadge": "Viendo",
+ "episodesShort": "ep.",
+ "markWatched": "Marcar como visto",
+ "watchedShort": "Visto",
+ "watchedDone": "Visto ✓"
 }
