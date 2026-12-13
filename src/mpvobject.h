@@ -42,6 +42,8 @@ public:
     bool videoReady() const { return m_videoReady; }
 
     Q_INVOKABLE void applySettings(const QVariantMap &s);
+    // Clearer voices: "off", "clear" or "night" (also quiets loud scenes).
+    Q_INVOKABLE void setVoice(const QString &mode);
     Q_INVOKABLE void play(const QString &url, double startSeconds = 0);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void togglePause();

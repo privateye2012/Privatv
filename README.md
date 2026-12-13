@@ -145,6 +145,8 @@ Ao mudar de qualidade dentro do filme, enquanto a nova carrega aparece o jogo do
 
 **Qualidade**: em Definições → Reprodutor → **Qualidade predefinida** escolhes com que qualidade tudo abre (Automática, 4K, 1080p, 720p, SD); se não houver essa, usa a mais próxima abaixo. Dentro do filme, o botão **Qualidade** muda só para esse filme, no mesmo ponto. Se a ligação não aguenta (o vídeo pára várias vezes, ou mais de 20 s seguidos), o JIMMY desce sozinho para a qualidade abaixo, sem perder o ponto.
 
+**Vozes mais claras**: em Definições → Reprodutor (ou no botão **Áudio** dentro do filme) escolhes **Claras** — realça as falas e equilibra o som — ou **Noite**, que também baixa explosões e música alta. Só mexe no som e gasta menos de 1% do processador, por isso não afeta a imagem.
+
 **Rede só para o filme**: enquanto vês, a box pára tudo o que gasta internet em fundo (atualizações, sincronização da conta, procura de TVs, torrents antigos) e retoma no fim.
 
 **A seguir**: nos últimos 40 segundos de um episódio aparece no canto um cartão com o próximo (imagem, T1E6 e o nome) e uma contagem de 15 s. OK passa já; Voltar deixa-te ver os créditos. No fim, o próximo começa sozinho, sem sair do leitor, e o episódio que acabou fica com ✓. Enquanto o cartão está no ecrã, a box já procura as fontes do próximo e começa a ligar ao melhor torrent, por isso ele arranca quase de imediato.

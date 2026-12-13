@@ -370,5 +370,10 @@
  "subShareSignIn": "Inicia sessão (Perfil) para partilhar acertos",
  "subShareFailed": "Não foi possível partilhar agora",
  "subCommunitySetting": "Acertos de legendas da comunidade",
- "subCommunityHint": "Quando alguém acertou a legenda que escolhes para o mesmo ficheiro de vídeo, o acerto entra sozinho. O teu, acertado à mão ou pela voz, podes partilhar em Legendas."
+ "subCommunityHint": "Quando alguém acertou a legenda que escolhes para o mesmo ficheiro de vídeo, o acerto entra sozinho. O teu, acertado à mão ou pela voz, podes partilhar em Legendas.",
+ "voice": "Vozes mais claras",
+ "voiceHint": "Realça as falas e equilibra o som: ouve-se melhor quem fala sem ter de subir o volume. \"Noite\" também baixa explosões e música alta.",
+ "voiceClear": "Claras",
+ "voiceNight": "Noite",
+ "voiceShort": "Vozes"
 }

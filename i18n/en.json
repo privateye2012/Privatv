@@ -370,5 +370,10 @@
  "subShareSignIn": "Sign in (Profile) to share fixes",
  "subShareFailed": "Couldn't share right now",
  "subCommunitySetting": "Community subtitle fixes",
- "subCommunityHint": "When someone fixed the timing of the subtitle you pick for the same video file, it's applied by itself. You can share yours in Subtitles."
+ "subCommunityHint": "When someone fixed the timing of the subtitle you pick for the same video file, it's applied by itself. You can share yours in Subtitles.",
+ "voice": "Clearer voices",
+ "voiceHint": "Brings dialogue forward and evens the sound, so you hear people without turning it up. \"Night\" also tames explosions and loud music.",
+ "voiceClear": "Clear",
+ "voiceNight": "Night",
+ "voiceShort": "Voices"
 }

@@ -284,6 +284,15 @@ FocusScope {
             }
             OptionRow {
                 objectName: "row"; width: col.width
+                label: I18n.s.voice
+                hint: I18n.s.voiceHint
+                options: [{ value: "off", label: I18n.s.off }, { value: "clear", label: I18n.s.voiceClear },
+                          { value: "night", label: I18n.s.voiceNight }]
+                value: Settings.values.voice || "off"
+                onChosen: (v) => Settings.set("voice", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
                 label: I18n.s.subScale
                 options: [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.5].map(function(x) { return { value: x, label: Math.round(x * 100) + "%" } })
                 value: Settings.values.subScale

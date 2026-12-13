@@ -370,5 +370,10 @@
  "subShareSignIn": "Connecte-toi (Profil) pour partager",
  "subShareFailed": "Partage impossible pour l'instant",
  "subCommunitySetting": "Réglages de sous-titres de la communauté",
- "subCommunityHint": "Si quelqu'un a recalé le sous-titre choisi pour le même fichier vidéo, le réglage s'applique tout seul. Tu peux partager le tien dans Sous-titres."
+ "subCommunityHint": "Si quelqu'un a recalé le sous-titre choisi pour le même fichier vidéo, le réglage s'applique tout seul. Tu peux partager le tien dans Sous-titres.",
+ "voice": "Voix plus claires",
+ "voiceHint": "Met les dialogues en avant et équilibre le son : on entend mieux sans monter le volume. « Nuit » adoucit aussi les explosions et la musique forte.",
+ "voiceClear": "Claires",
+ "voiceNight": "Nuit",
+ "voiceShort": "Voix"
 }

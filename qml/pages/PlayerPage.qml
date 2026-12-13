@@ -1270,6 +1270,44 @@ FocusScope {
             visible: page.menuMode === "audio"
             kind: "aid"
             model: menu.audioTracks
+            height: voiceBox.y - y - Theme.px(20)
+            downTarget: voiceRow.children[0]
+        }
+        // Clearer voices, changed at once and kept (Definições › Vozes mais claras).
+        Column {
+            id: voiceBox
+            visible: page.menuMode === "audio"
+            x: Theme.px(40)
+            width: menu.width - Theme.px(80)
+            anchors { bottom: parent.bottom; bottomMargin: Theme.px(36) }
+            spacing: Theme.px(14)
+            Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
+            Text {
+                text: I18n.s.voice
+                color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+            }
+            Row {
+                id: voiceRow
+                spacing: Theme.px(18)
+                Repeater {
+                    model: [{ v: "off", t: I18n.s.off }, { v: "clear", t: I18n.s.voiceClear }, { v: "night", t: I18n.s.voiceNight }]
+                    TvButton {
+                        required property var modelData
+                        required property int index
+                        text: ((Settings.values.voice || "off") === modelData.v ? "● " : "") + modelData.t
+                        onClicked: { Settings.set("voice", modelData.v); mpv.setVoice(modelData.v) }
+                        KeyNavigation.up: audioList
+                        Keys.onLeftPressed: if (index > 0) voiceRow.children[index - 1].forceActiveFocus()
+                        Keys.onRightPressed: if (index < 2) voiceRow.children[index + 1].forceActiveFocus()
+                    }
+                }
+            }
+            Text {
+                width: parent.width
+                text: I18n.s.voiceHint
+                color: Theme.dim; font.pixelSize: Theme.fontSmall
+                wrapMode: Text.WordWrap
+            }
         }
         // Quality: Automatic or one of those found (4K, 1080p, 720p...).
         TrackList {

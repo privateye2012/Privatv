@@ -370,5 +370,10 @@
  "subShareSignIn": "Inicia sesión (Perfil) para compartir ajustes",
  "subShareFailed": "No se pudo compartir ahora",
  "subCommunitySetting": "Ajustes de subtítulos de la comunidad",
- "subCommunityHint": "Si alguien ajustó el subtítulo que eliges para el mismo archivo de vídeo, el ajuste se aplica solo. El tuyo lo puedes compartir en Subtítulos."
+ "subCommunityHint": "Si alguien ajustó el subtítulo que eliges para el mismo archivo de vídeo, el ajuste se aplica solo. El tuyo lo puedes compartir en Subtítulos.",
+ "voice": "Voces más claras",
+ "voiceHint": "Realza los diálogos y equilibra el sonido: se oye mejor a quien habla sin subir el volumen. \"Noche\" también baja explosiones y música alta.",
+ "voiceClear": "Claras",
+ "voiceNight": "Noche",
+ "voiceShort": "Voces"
 }
