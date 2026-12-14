@@ -41,7 +41,10 @@ fi
 
 echo "==> A compilar (pode demorar alguns minutos na box)"
 cmake -S "$SRC" -B "$SRC/build" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$SRC/build" -j"$(nproc)"
+# -j2: with -j4 the 2 GB boxes run out of RAM and freeze. Drop empty .o files
+# left by a power cut mid-build (make would think they are up to date).
+find "$SRC/build" -name "*.o" -size 0 -delete 2>/dev/null || true
+cmake --build "$SRC/build" -j2
 install -m 755 "$SRC/build/privatv" /usr/local/bin/privatv
 
 if [ "$WITH_SERVICE" -eq 0 ]; then
