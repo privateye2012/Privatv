@@ -653,5 +653,10 @@
  "seeAll": "SEE ALL",
  "director": "Director",
  "cast": "Cast",
- "writer": "Writers"
+ "writer": "Writers",
+ "heroTrailerSet": "Trailer on Home",
+ "heroTrailerSetHint": "Stay on a title for a few seconds and its trailer plays in the banner.",
+ "wideCardsSet": "Wide cards with logo",
+ "sleepShort": "Sleep",
+ "episodesTitle": "Episodes"
 }

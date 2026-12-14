@@ -653,5 +653,10 @@
  "seeAll": "TOUT VOIR",
  "director": "Réalisation",
  "cast": "Distribution",
- "writer": "Scénario"
+ "writer": "Scénario",
+ "heroTrailerSet": "Bande-annonce sur l'accueil",
+ "heroTrailerSetHint": "Reste quelques secondes sur un titre et sa bande-annonce démarre dans la bannière.",
+ "wideCardsSet": "Cartes larges avec logo",
+ "sleepShort": "Veille",
+ "episodesTitle": "Épisodes"
 }

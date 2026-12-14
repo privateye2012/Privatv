@@ -245,7 +245,7 @@ FocusScope {
 
         Image {
             id: logo
-            source: meta.logo || ""
+            source: Theme.logoOf(meta)
             visible: status === Image.Ready
             asynchronous: true
             fillMode: Image.PreserveAspectFit
@@ -320,9 +320,14 @@ FocusScope {
             elide: Text.ElideRight
         }
 
+        // Trailer, favourite, later...: symbols in a line, then the action.
+        Item {
+            id: tvSlot
+            width: corner.width
+            height: corner.height
+        }
         // One clear action to start (or carry on): the best source starts
-        // by itself. Films can still pick one by hand, just under it.
-        Item { width: 1; height: Theme.px(8) }
+        // by itself. Films can still pick one by hand, beside it.
         Row {
             spacing: Theme.px(40)
             PlayAction {
@@ -333,7 +338,7 @@ FocusScope {
                 focus: true
                 onClicked: page.playMain()
                 Keys.onUpPressed: corner.enter()
-                Keys.onRightPressed: page.isSeries ? corner.enter() : pickBtn.forceActiveFocus()
+                Keys.onRightPressed: if (!page.isSeries) pickBtn.forceActiveFocus()
                 Keys.onDownPressed: {
                     if (!page.isSeries) pickBtn.forceActiveFocus()
                     else if (page.seasons.length > 1) seasonTabs.forceActiveFocus()
@@ -348,7 +353,6 @@ FocusScope {
                 onClicked: { page.showSources = !page.showSources; if (page.showSources) sourceRow.forceActiveFocus() }
                 Keys.onLeftPressed: playBtn.forceActiveFocus()
                 Keys.onUpPressed: corner.enter()
-                Keys.onRightPressed: corner.enter()
                 Keys.onDownPressed: if (page.showSources) sourceRow.forceActiveFocus()
             }
         }
@@ -358,10 +362,12 @@ FocusScope {
     // Trailer, favourite, watched and "out of Continuar a ver": plain symbols
     // in the top-right corner, read at a glance; the focused one says what OK does.
 
+    // TV: in a line just above "Ver", like the logo and the synopsis on the left.
     Item {
         id: corner
         visible: !Theme.phone
-        anchors { right: parent.right; rightMargin: Theme.px(60); top: parent.top; topMargin: Theme.px(44) }
+        parent: tvSlot
+        anchors { left: parent.left; top: parent.top }
         width: actions.width
         height: actions.height + hint.height + Theme.px(6)
         opacity: page.loaded ? 1 : 0
@@ -372,7 +378,6 @@ FocusScope {
         function move(from, step) {
             var i = items.indexOf(from) + step
             if (i >= 0 && i < items.length) items[i].forceActiveFocus()
-            else if (i < 0 && page.isSeries) playBtn.forceActiveFocus()
         }
         function down() {
             playBtn.forceActiveFocus()
@@ -383,13 +388,13 @@ FocusScope {
             id: actions
             // Phone: the same symbols, under the title in the scrolling page.
             parent: phoneLoader.item ? phoneLoader.item.slot : corner
-            anchors.right: parent.right
+            anchors.left: parent.left
             spacing: Theme.px(34)
 
             CornerAction {
                 id: trailerAct
                 visible: page.trailer !== null
-                symbol: "▷"
+                symbol: "film"
                 caption: "Trailer"
                 hint: page.trailerLabel()
                 onActivated: page.playTrailer()
@@ -397,7 +402,7 @@ FocusScope {
             CornerAction {
                 id: favAct
                 readonly property bool fav: (Library.revision, Library.isFavorite(page.preview.id))
-                symbol: fav ? "♥" : "♡"
+                symbol: "heart"
                 on: fav
                 onColor: "#ff4d6d"
                 caption: I18n.s.favoriteShort
@@ -409,7 +414,7 @@ FocusScope {
                 readonly property bool later: (Library.revision, Library.isLater(page.preview.id))
                 // Not for what is already being watched.
                 visible: later || !page.resumeEntry
-                symbol: "◷"
+                symbol: "clock"
                 on: later
                 onColor: "#fbbf24"
                 caption: I18n.s.laterShort
@@ -423,7 +428,7 @@ FocusScope {
                 readonly property var order: ["", "1080p", "4K", "720p"]
                 readonly property string nextQ: order[(order.indexOf(want) + 1) % order.length]
                 visible: Settings.values.alertQuality !== false && (page.meta.type === "movie" || page.preview.type === "movie")
-                symbol: "⚑"
+                symbol: "flag"
                 on: want !== ""
                 onColor: "#4ade80"
                 caption: want ? want : I18n.s.alertShort
@@ -437,7 +442,7 @@ FocusScope {
             CornerAction {
                 id: seenAct
                 readonly property bool seen: (Library.revision, Library.isWatched(page.preview.id))
-                symbol: "✓"
+                symbol: "check"
                 on: seen
                 onColor: "#4ade80"
                 caption: I18n.s.watchedShort
@@ -451,7 +456,7 @@ FocusScope {
             CornerAction {
                 id: dropAct
                 visible: !!page.resumeEntry
-                symbol: "✕"
+                symbol: "close"
                 caption: I18n.s.continueShort
                 hint: I18n.s.continueRemove
                 onActivated: {
@@ -464,7 +469,7 @@ FocusScope {
         }
         Text {
             id: hint
-            anchors { right: parent.right; top: actions.bottom; topMargin: Theme.px(6) }
+            anchors { left: parent.left; top: actions.bottom; topMargin: Theme.px(6) }
             text: corner.focused ? corner.focused.hint : ""
             color: Theme.text
             font.pixelSize: Theme.fontSmall
@@ -487,25 +492,34 @@ FocusScope {
         property bool on: false
         property color onColor: Theme.accent2
         signal activated()
-        width: Math.max(sym.implicitWidth, cap.implicitWidth)
-        height: sym.implicitHeight + cap.implicitHeight + Theme.px(2)
+        width: Math.max(sym.width, cap.implicitWidth)
+        height: sym.height + cap.implicitHeight + Theme.px(6)
         readonly property bool lit: activeFocus || am.containsMouse
 
-        Text {
+        // Prime-style: a thin ring with a line drawing inside, filled
+        // white when focused.
+        Rectangle {
             id: sym
             anchors.horizontalCenter: parent.horizontalCenter
-            text: act.symbol
-            color: act.on ? act.onColor : (act.lit ? Theme.text : "#c8c8d4")
-            font.pixelSize: Theme.px(40)
-            font.bold: true
-            style: Text.Outline; styleColor: "#80000000"
-            scale: act.activeFocus ? 1.25 : 1
+            width: Theme.px(Theme.phone ? 46 : 58); height: width
+            radius: width / 2
+            color: act.activeFocus ? Theme.text : (act.lit ? "#33ffffff" : "#26000000")
+            border.width: Math.max(1, Theme.px(2))
+            border.color: act.on ? act.onColor : (act.lit ? Theme.text : "#b4b4c0")
+            scale: act.activeFocus ? 1.12 : 1
             Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutBack } }
-            Behavior on color { ColorAnimation { duration: Theme.normal } }
+            Behavior on color { ColorAnimation { duration: Theme.fast } }
+            LineIcon {
+                anchors.centerIn: parent
+                width: parent.width * 0.5; height: width
+                name: act.symbol
+                filled: act.on && act.symbol === "heart"
+                color: act.activeFocus ? "#111" : (act.on ? act.onColor : Theme.text)
+            }
         }
         Text {
             id: cap
-            anchors { top: sym.bottom; topMargin: Theme.px(2); horizontalCenter: parent.horizontalCenter }
+            anchors { top: sym.bottom; topMargin: Theme.px(6); horizontalCenter: parent.horizontalCenter }
             text: act.caption
             color: act.lit ? Theme.text : Theme.dim
             font.pixelSize: Theme.px(17)
@@ -529,7 +543,7 @@ FocusScope {
         }
         Keys.onReturnPressed: act.activated()
         Keys.onEnterPressed: act.activated()
-        Keys.onLeftPressed: corner.move(act, -1)
+        Keys.onLeftPressed: (event) => { if (corner.items.indexOf(act) > 0) corner.move(act, -1); else event.accepted = false }
         Keys.onRightPressed: corner.move(act, 1)
         Keys.onDownPressed: corner.down()
     }
@@ -810,7 +824,7 @@ FocusScope {
                         id: plogo
                         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.px(16) }
                         width: parent.width * 0.7; height: Theme.px(130)
-                        source: page.meta.logo || ""
+                        source: Theme.logoOf(page.meta)
                         visible: status === Image.Ready
                         asynchronous: true
                         fillMode: Image.PreserveAspectFit

@@ -230,6 +230,23 @@ FocusScope {
                 value: Settings.values.navSounds
                 onChosen: (v) => { Settings.set("navSounds", v); if (v) NavSound.play(1) }
             }
+            OptionRow {
+                objectName: "row"; width: col.width
+                visible: !Theme.phone
+                label: I18n.s.heroTrailerSet
+                hint: I18n.s.heroTrailerSetHint
+                options: page.onOff()
+                value: Settings.values.heroTrailer !== false
+                onChosen: (v) => Settings.set("heroTrailer", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                visible: !Theme.phone
+                label: I18n.s.wideCardsSet
+                options: page.onOff()
+                value: Settings.values.wideCards !== false
+                onChosen: (v) => Settings.set("wideCards", v)
+            }
 
             // ---------------------------------------------- Network
             // Android has its own network and Bluetooth settings.

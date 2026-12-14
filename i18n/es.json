@@ -653,5 +653,10 @@
  "seeAll": "VER TODO",
  "director": "Dirección",
  "cast": "Reparto",
- "writer": "Guion"
+ "writer": "Guion",
+ "heroTrailerSet": "Tráiler en Inicio",
+ "heroTrailerSetHint": "Al quedarte unos segundos en un título, el tráiler empieza en el destacado.",
+ "wideCardsSet": "Tarjetas anchas con logotipo",
+ "sleepShort": "Apagar",
+ "episodesTitle": "Episodios"
 }

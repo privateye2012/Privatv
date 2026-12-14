@@ -11,7 +11,8 @@ bool Settings::isDeviceKey(const QString &key)
 {
     static const QSet<QString> device{"uiScale", "hwdec", "lowPower", "cacheSecs", "audioDevice",
                                       "streamingServer", "remoteEnabled", "remotePort", "remotePin",
-                                      "animations", "navSounds", "guestChosen", "passthrough"};
+                                      "animations", "navSounds", "guestChosen", "passthrough",
+                                      "heroTrailer"};
     return device.contains(key);
 }
 
@@ -182,6 +183,8 @@ QVariantMap Settings::defaults()
         // Interface
         {"animations", true},
         {"navSounds", true},            // sounds when moving in the menus
+        {"heroTrailer", true},          // Início: the trailer plays after a moment on a title
+        {"wideCards", true},            // Início: wide pictures with the title's logo
         // Jimmy's game (while films load, and in the profile)
         {"gameBest", 0},
         {"gameLevel", 1},

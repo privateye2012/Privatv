@@ -653,5 +653,10 @@
  "seeAll": "VER TUDO",
  "director": "Realização",
  "cast": "Elenco",
- "writer": "Argumento"
+ "writer": "Argumento",
+ "heroTrailerSet": "Trailer no Início",
+ "heroTrailerSetHint": "Ao parar uns segundos num título, o trailer começa no destaque.",
+ "wideCardsSet": "Cartões largos com logótipo",
+ "sleepShort": "Desligar",
+ "episodesTitle": "Episódios"
 }

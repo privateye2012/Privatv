@@ -15,6 +15,7 @@ FocusScope {
 
     Component.onCompleted: {
         build()
+        loadFeatured()
         // Start on the first posters; the genres are one step up.
         if (rows.length > 1 && rows[0].kind === "genres") rowsView.currentIndex = 1
     }
@@ -98,7 +99,7 @@ FocusScope {
 
     Connections {
         target: Addons
-        function onAddonsChanged() { page.build() }
+        function onAddonsChanged() { page.build(); if (!page.featured.length) page.loadFeatured() }
     }
     Connections {
         target: Library
@@ -114,24 +115,62 @@ FocusScope {
     }
 
     // ------------------------------------------------------------ hero
+    // The top of the screen: the sections as words, and a large picture of
+    // a title with its logo. At the top it is a slide show of the first
+    // catalog's titles (← → to change, ↓ to the rows); in the rows it is the
+    // title under focus. Staying on one for a moment plays its trailer.
 
     property string pendingBackdrop: ""
     property int front: 0
     property var focused: null
+    property var featured: []          // the slide show
+    property int slide: 0
+    readonly property bool atTop: heroNav.activeFocus || topTabs.activeFocus
     function setHero(item) {
         focused = item
         if (!hero) hero = item
         heroTimer.restart()
     }
+    function showSlide(i) {
+        if (!featured.length) return
+        slide = (i + featured.length) % featured.length
+        focused = featured[slide]
+        heroTimer.restart()
+    }
+    onAtTopChanged: if (atTop && featured.length) showSlide(slide)
+    // The slide show: the first catalog of this page.
+    function loadFeatured() {
+        if (Theme.phone) return
+        var cats = Addons.boardCatalogs(filterType, "")
+        if (!cats.length) return
+        var c = cats[0]
+        Addons.loadCatalogGenre(c.addon, c.type, c.id, 0, "", function(list) {
+            var withPictures = list.filter(function(m) { return Theme.backdropOf(m) !== "" }).slice(0, 8)
+            if (!withPictures.length) return
+            var first = !page.featured.length
+            page.featured = withPictures
+            if (first && (page.atTop || !page.hero)) page.showSlide(0)
+        })
+    }
+    Timer {
+        id: slideTimer
+        interval: 9000
+        repeat: true
+        running: page.atTop && page.featured.length > 1 && !trailer.playing && page.visible && !Theme.nav.playing
+        onTriggered: page.showSlide(page.slide + 1)
+    }
+
     Timer {
         id: heroTimer
         interval: 650   // change only after the user stops moving
         onTriggered: {
+            trailer.stop()
             page.hero = page.focused
             page.heroDescription = ""
             var h = page.hero
             if (h && h.id) Tmdb.describe(h.type, h.id, h.description || "", function(t) { if (t && page.hero === h) page.heroDescription = t })
-            var src = page.hero ? (page.hero.background || "") : ""
+            trailer.later(h)
+            var src = Theme.backdropOf(page.hero)
             if (!src || src === page.pendingBackdrop) return
             page.pendingBackdrop = src
             if (page.front === 0) backB.source = src
@@ -139,10 +178,42 @@ FocusScope {
         }
     }
 
+    // The trailer, in the picture's place, after a few seconds on a title.
+    Item {
+        id: trailer
+        property var item: null
+        property bool playing: false
+        readonly property bool allowed: !Theme.phone && Settings.values.heroTrailer !== false && page.visible
+                                        && !Theme.nav.playing && Qt.platform.os !== "android"
+        onAllowedChanged: if (!allowed) stop()
+        function later(it) { item = it; if (allowed && it && it.id) waitTimer.restart() }
+        function stop() {
+            waitTimer.stop()
+            playing = false
+            videoLoader.active = false
+        }
+        Timer {
+            id: waitTimer
+            interval: 4500
+            onTriggered: {
+                var it = trailer.item
+                if (!it || it !== page.hero || !trailer.allowed) return
+                var year = String(it.releaseInfo || it.year || "").substring(0, 4)
+                Tmdb.trailer(it.type, it.id, it.name || "", year, function(t) {
+                    var key = t ? t.key : ""
+                    if (!key && it.trailerStreams && it.trailerStreams.length) key = it.trailerStreams[0].ytId || ""
+                    if (!key || it !== page.hero || !trailer.allowed) return
+                    videoLoader.url = "https://www.youtube.com/watch?v=" + key
+                    videoLoader.active = true
+                })
+            }
+        }
+    }
+
     Item {
         id: heroArea
         anchors { top: parent.top; left: parent.left; right: parent.right }
-        height: parent.height * 0.48
+        height: parent.height * 0.56
         clip: true
         visible: !Theme.phone
 
@@ -155,79 +226,150 @@ FocusScope {
             y: -(height - parent.height) * 0.3
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            sourceSize.width: 960
-            opacity: page.front === 0 && status === Image.Ready ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+            sourceSize.width: 1280
+            opacity: page.front === 0 && status === Image.Ready && !trailer.playing ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
             onStatusChanged: if (status === Image.Ready && String(source) === page.pendingBackdrop) page.front = 0
         }
         Image {
             id: backB
-            // The band is wide and short: rather than the middle of the
-            // picture, show a little higher up (where faces usually are).
             width: parent.width
             height: implicitWidth > 0 ? Math.max(parent.height, width * implicitHeight / implicitWidth) : parent.height
             y: -(height - parent.height) * 0.3
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            sourceSize.width: 960
-            opacity: page.front === 1 && status === Image.Ready ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+            sourceSize.width: 1280
+            opacity: page.front === 1 && status === Image.Ready && !trailer.playing ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
             onStatusChanged: if (status === Image.Ready && String(source) === page.pendingBackdrop) page.front = 1
         }
-        // Fades so the text is readable and the image melts into the page.
+        Loader {
+            id: videoLoader
+            property string url: ""
+            active: false
+            anchors.fill: parent
+            onActiveChanged: if (!active) trailer.playing = false
+            sourceComponent: MpvObject {
+                anchors.fill: parent
+                opacity: videoReady ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+                onVideoReadyChanged: if (videoReady) trailer.playing = true
+                onEndOfFile: trailer.stop()
+                onPlaybackError: trailer.stop()
+                Component.onCompleted: {
+                    // Light for the box: 720p at most.
+                    setProp("ytdl-format", "bestvideo[height<=720][vcodec!*=av01]+bestaudio/best[height<=720]")
+                    setProp("volume", 70)
+                    play(videoLoader.url)
+                }
+            }
+        }
+        // Fades so the text is readable and the picture melts into the page.
         Rectangle {
             anchors.fill: parent
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: "#f20c0d13" }
-                GradientStop { position: 0.55; color: "#800c0d13" }
+                GradientStop { position: 0.0; color: "#f80c0d13" }
+                GradientStop { position: 0.38; color: "#c00c0d13" }
+                GradientStop { position: 0.7; color: "#200c0d13" }
                 GradientStop { position: 1.0; color: "#000c0d13" }
             }
         }
         Rectangle {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: parent.height * 0.6
+            height: parent.height * 0.5
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "#000c0d13" }
                 GradientStop { position: 1.0; color: Theme.bg }
             }
         }
+        Rectangle {
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            height: Theme.px(150)
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#c00c0d13" }
+                GradientStop { position: 1.0; color: "#000c0d13" }
+            }
+        }
 
         Column {
             id: heroText
-            anchors { left: parent.left; leftMargin: Theme.px(70); top: parent.top; topMargin: Theme.px(70) }
-            width: parent.width * 0.5
-            spacing: Theme.px(14)
+            anchors { left: parent.left; leftMargin: Theme.px(70); top: parent.top; topMargin: Theme.px(150) }
+            width: parent.width * 0.42
+            spacing: Theme.px(16)
             opacity: page.hero ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
 
-            Text {
+            // The title's logo (its name while there is none).
+            Item {
                 width: parent.width
-                text: page.hero ? (page.hero.name || "") : ""
-                color: Theme.text
-                font.pixelSize: Theme.fontTitle
-                font.bold: true
-                wrapMode: Text.WordWrap
-                maximumLineCount: 2
-                elide: Text.ElideRight
-            }
-            Text {
-                text: {
-                    if (!page.hero) return ""
-                    var parts = []
-                    if (page.hero.releaseInfo) parts.push(page.hero.releaseInfo)
-                    if (page.hero.imdbRating) parts.push("★ " + page.hero.imdbRating)
-                    if (page.hero.type) parts.push(page.hero.type === "movie" ? I18n.s.movie : I18n.s.show)
-                    if (page.hero.videoTitle) parts.push(page.hero.videoTitle)
-                    return parts.join("   ·   ")
+                height: Theme.px(150)
+                Image {
+                    id: heroLogo
+                    anchors { left: parent.left; bottom: parent.bottom }
+                    width: Math.min(parent.width * 0.85, Theme.px(560)); height: parent.height
+                    source: Theme.logoOf(page.hero)
+                    fillMode: Image.PreserveAspectFit
+                    horizontalAlignment: Image.AlignLeft
+                    verticalAlignment: Image.AlignBottom
+                    asynchronous: true
+                    sourceSize.height: 300
+                    opacity: status === Image.Ready ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Theme.normal } }
                 }
-                color: Theme.accent2
-                font.pixelSize: Theme.fontNormal
+                Text {
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                    visible: heroLogo.status !== Image.Ready
+                    text: page.hero ? (page.hero.name || "") : ""
+                    color: Theme.text
+                    font.pixelSize: Theme.fontTitle
+                    font.bold: true
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                }
+            }
+            Row {
+                spacing: Theme.px(22)
+                Repeater {
+                    model: {
+                        var h = page.hero
+                        if (!h) return []
+                        var parts = []
+                        if (h.genres && h.genres.length) parts.push(page.genreName(h.genres[0]))
+                        if (h.releaseInfo) parts.push(String(h.releaseInfo))
+                        if (h.type) parts.push(h.type === "movie" ? I18n.s.movie : I18n.s.show)
+                        if (h.videoTitle) parts.push(h.videoTitle)
+                        return parts
+                    }
+                    Text {
+                        required property string modelData
+                        text: modelData
+                        color: "#e6e6ee"
+                        font.pixelSize: Theme.fontNormal
+                    }
+                }
+                // IMDb rating, as a small badge.
+                Rectangle {
+                    visible: !!(page.hero && page.hero.imdbRating)
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: rating.implicitWidth + Theme.px(18); height: rating.implicitHeight + Theme.px(6)
+                    radius: Theme.px(6)
+                    color: "#26ffffff"
+                    border.color: "#40ffffff"; border.width: 1
+                    Text {
+                        id: rating
+                        anchors.centerIn: parent
+                        text: page.hero ? "★ " + (page.hero.imdbRating || "") : ""
+                        color: "#fbbf24"
+                        font.pixelSize: Theme.fontSmall; font.bold: true
+                    }
+                }
             }
             Text {
                 width: parent.width
                 text: page.heroDescription || (page.hero ? (page.hero.description || "") : "")
-                color: "#d0d0dc"
+                color: "#d8d8e2"
                 font.pixelSize: Theme.fontNormal
                 wrapMode: Text.WordWrap
                 maximumLineCount: 3
@@ -235,6 +377,112 @@ FocusScope {
                 lineHeight: 1.15
             }
         }
+
+        // The slide show's place: one dot each, the current one long.
+        Row {
+            visible: page.featured.length > 1 && page.atTop
+            anchors { left: heroText.left; bottom: parent.bottom; bottomMargin: Theme.px(96) }
+            spacing: Theme.px(10)
+            Repeater {
+                model: page.featured.length
+                Rectangle {
+                    required property int index
+                    width: index === page.slide ? Theme.px(34) : Theme.px(10); height: Theme.px(10); radius: height / 2
+                    color: index === page.slide ? "white" : "#70ffffff"
+                    Behavior on width { NumberAnimation { duration: Theme.normal } }
+                }
+            }
+        }
+        // Playing: a small word in the corner.
+        Text {
+            visible: trailer.playing
+            anchors { right: parent.right; rightMargin: Theme.px(60); bottom: parent.bottom; bottomMargin: Theme.px(96) }
+            text: "▶ Trailer"
+            color: "#d0ffffff"
+            font.pixelSize: Theme.fontSmall; font.bold: true
+            style: Text.Raised; styleColor: "#80000000"
+        }
+    }
+
+    // The slide show under focus: ← → change title, OK opens it.
+    FocusScope {
+        id: heroNav
+        visible: !Theme.phone
+        focus: !Theme.phone
+        anchors { left: parent.left; top: heroArea.top; right: parent.right; bottom: heroArea.bottom; bottomMargin: Theme.px(70) }
+        // Focused: a line under the title's text.
+        Rectangle {
+            x: heroText.x; y: heroText.y + heroText.height + Theme.px(16)
+            width: heroNav.activeFocus ? Theme.px(120) : 0
+            height: Theme.px(4); radius: height / 2
+            color: Theme.accent
+            Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+        }
+        Keys.onLeftPressed: (event) => {
+            if (page.slide > 0) page.showSlide(page.slide - 1)
+            else event.accepted = false          // to the menu
+        }
+        Keys.onRightPressed: page.showSlide(page.slide + 1)
+        Keys.onUpPressed: topTabs.forceActiveFocus()
+        Keys.onDownPressed: rowsView.forceActiveFocus()
+        Keys.onReturnPressed: if (page.hero) Theme.nav.openItem(page.hero)
+        Keys.onEnterPressed: if (page.hero) Theme.nav.openItem(page.hero)
+        MouseArea { anchors.fill: parent; onClicked: if (page.hero) Theme.nav.openItem(page.hero) }
+    }
+
+    // Início, Filmes, Séries, TV, Jogos: words along the top.
+    FocusScope {
+        id: topTabs
+        visible: !Theme.phone
+        x: Theme.px(70); y: Theme.px(44)
+        width: tabRow.width; height: tabRow.height
+        property int current: Math.max(0, keys.indexOf(Theme.nav ? Theme.nav.section : "home"))
+        readonly property var keys: ["home", "movies", "series", "tv", "arcade"]
+        onActiveFocusChanged: if (activeFocus) current = Math.max(0, keys.indexOf(Theme.nav.section))
+        Row {
+            id: tabRow
+            spacing: Theme.px(44)
+            Repeater {
+                model: [I18n.s.home, I18n.s.movies, I18n.s.series, I18n.s.tv, I18n.s.arcade]
+                Item {
+                    required property string modelData
+                    required property int index
+                    readonly property bool open: topTabs.keys[index] === (Theme.nav ? Theme.nav.section : "home")
+                    readonly property bool lit: topTabs.activeFocus && topTabs.current === index
+                    width: tabText.implicitWidth; height: tabText.implicitHeight + Theme.px(14)
+                    Text {
+                        id: tabText
+                        text: modelData
+                        color: parent.lit || parent.open ? "white" : "#b0b0c0"
+                        font.pixelSize: Theme.fontNormal * 1.08
+                        font.bold: parent.open || parent.lit
+                        scale: parent.lit ? 1.08 : 1
+                        Behavior on scale { NumberAnimation { duration: Theme.fast } }
+                    }
+                    Rectangle {
+                        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+                        width: parent.lit ? tabText.implicitWidth : parent.open ? Theme.px(22) : 0
+                        height: Theme.px(4); radius: height / 2
+                        color: parent.lit ? Theme.accent : "white"
+                        Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: Theme.nav.selectSection(topTabs.keys[index], true) }
+                }
+            }
+        }
+        Keys.onLeftPressed: (event) => {
+            if (current > 0) current--
+            else event.accepted = false
+        }
+        Keys.onRightPressed: {
+            if (current < keys.length - 1) current++
+            else if (bell.visible) bell.forceActiveFocus()
+        }
+        Keys.onDownPressed: page.featured.length ? heroNav.forceActiveFocus() : rowsView.forceActiveFocus()
+        Keys.onReturnPressed: if (keys[current] !== Theme.nav.section) Theme.nav.selectSection(keys[current], true)
+                              else heroNav.forceActiveFocus()
+        Keys.onEnterPressed: if (keys[current] !== Theme.nav.section) Theme.nav.selectSection(keys[current], true)
+                             else heroNav.forceActiveFocus()
     }
 
     // ------------------------------------------------------------ rows
@@ -312,7 +560,7 @@ FocusScope {
         anchors { top: Theme.phone ? phoneHead.bottom : heroArea.bottom; topMargin: Theme.phone ? 0 : -Theme.px(70)
                   left: parent.left; leftMargin: Theme.phone ? Theme.px(24) : Theme.px(60); right: parent.right; bottom: parent.bottom }
         model: page.rows
-        focus: true
+        focus: Theme.phone           // the TV starts on the slide show
         clip: true
         spacing: Theme.px(8)
         cacheBuffer: Theme.px(700)
@@ -355,8 +603,9 @@ FocusScope {
             var i = currentIndex - 1
             while (i >= 0 && itemAtIndex(i) && itemAtIndex(i).empty) i--
             if (i >= 0) currentIndex = i
-            else if (bell.visible) bell.forceActiveFocus()
-            else event.accepted = false
+            else if (Theme.phone) event.accepted = false
+            else if (page.featured.length) heroNav.forceActiveFocus()
+            else topTabs.forceActiveFocus()
         }
     }
 
@@ -451,6 +700,7 @@ FocusScope {
             Behavior on width { NumberAnimation { duration: Theme.fast * 2; easing.type: Easing.OutCubic } }
         }
         Keys.onDownPressed: rowsView.forceActiveFocus()
+        Keys.onLeftPressed: topTabs.forceActiveFocus()
         Keys.onReturnPressed: Theme.nav.selectSection("profile", true, { tab: "alerts" })
         Keys.onEnterPressed: Theme.nav.selectSection("profile", true, { tab: "alerts" })
     }

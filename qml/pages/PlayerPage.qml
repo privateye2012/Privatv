@@ -33,7 +33,9 @@ FocusScope {
 
     property bool controlsVisible: true
     // Subtitles move up while the bar is on screen, so they never sit on it.
-    onControlsVisibleChanged: mpv.setProp("sub-margin-y", controlsVisible ? 130 : 34)
+    // Paused with the episodes along the bottom: higher still.
+    readonly property int subMargin: !controlsVisible ? 34 : (showEpisodes ? 300 : 130)
+    onSubMarginChanged: mpv.setProp("sub-margin-y", subMargin)
     property bool menuOpen: false
     property string errorText: ""
     property bool subtitlesLoaded: false
@@ -694,10 +696,12 @@ FocusScope {
         }
         Rectangle {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: Theme.px(300)
+            height: Theme.px(page.showEpisodes ? 620 : 300)
+            Behavior on height { NumberAnimation { duration: Theme.normal } }
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "#00000000" }
-                GradientStop { position: 1.0; color: "#e6000000" }
+                GradientStop { position: 0.45; color: page.showEpisodes ? "#b0000000" : "#60000000" }
+                GradientStop { position: 1.0; color: "#f0000000" }
             }
         }
 
@@ -813,7 +817,7 @@ FocusScope {
 
         Row {
             id: buttonsRow
-            anchors { left: parent.left; bottom: parent.bottom; margins: Theme.px(50) }
+            anchors { left: parent.left; bottom: episodesStrip.visible ? episodesStrip.top : parent.bottom; margins: Theme.px(50); bottomMargin: Theme.px(episodesStrip.visible ? 30 : 50) }
             spacing: Theme.px(16)
             // Play / pause drawn as shapes, so it sits right in the middle.
             Rectangle {
@@ -859,40 +863,44 @@ FocusScope {
                 Keys.onEnterPressed: { mpv.togglePause(); page.showControls() }
                 KeyNavigation.right: audioBtn
                 // Down also reaches Áudio / Legendas (nothing is under it).
-                KeyNavigation.down: audioBtn
+                KeyNavigation.down: episodesStrip.visible ? epsList : audioBtn
             }
-            TvButton {
+            IconBtn {
                 id: audioBtn
                 anchors.verticalCenter: playPauseBtn.verticalCenter
+                icon: "audio"
                 text: I18n.s.audio
                 onClicked: page.openMenu("audio")
                 KeyNavigation.left: playPauseBtn
                 KeyNavigation.right: subsBtn
-                KeyNavigation.down: subsBtn
+                KeyNavigation.down: episodesStrip.visible ? epsList : subsBtn
             }
-            TvButton {
+            IconBtn {
                 id: subsBtn
                 anchors.verticalCenter: playPauseBtn.verticalCenter
+                icon: "subs"
                 text: I18n.s.subtitles
                 onClicked: page.openMenu("subs")
                 KeyNavigation.left: audioBtn
                 KeyNavigation.right: qualityBtn.visible ? qualityBtn : sleepBtn
-                KeyNavigation.down: qualityBtn.visible ? qualityBtn : sleepBtn
+                KeyNavigation.down: episodesStrip.visible ? epsList : (qualityBtn.visible ? qualityBtn : sleepBtn)
             }
-            TvButton {
+            IconBtn {
                 id: qualityBtn
                 visible: page.auto && page.candidates.length > 0
                 anchors.verticalCenter: playPauseBtn.verticalCenter
-                text: I18n.s.quality + (page.current && page.current.q.res ? " · " + page.current.q.res : "")
+                badge: page.current && page.current.q.res ? page.current.q.res : "HD"
+                text: I18n.s.quality
                 onClicked: page.openMenu("quality")
                 KeyNavigation.left: subsBtn
                 KeyNavigation.right: sleepBtn
             }
-            TvButton {
+            IconBtn {
                 id: sleepBtn
                 anchors.verticalCenter: playPauseBtn.verticalCenter
-                text: "☾" + (page.sleepMode > 0 ? "  " + page.sleepLeft + " min" : page.sleepMode === -1 ? "  " + I18n.s.sleepEndShort : "")
-                selected: page.sleepMode !== 0
+                icon: "moon"
+                text: I18n.s.sleepShort
+                extra: page.sleepMode > 0 ? page.sleepLeft + " min" : page.sleepMode === -1 ? I18n.s.sleepEndShort : ""
                 onClicked: page.openMenu("sleep")
                 KeyNavigation.left: qualityBtn.visible ? qualityBtn : subsBtn
                 KeyNavigation.right: introBtn.visible ? introBtn : null
@@ -907,7 +915,142 @@ FocusScope {
                 KeyNavigation.left: sleepBtn
             }
             Keys.onUpPressed: page.toVideo()
+            Keys.onDownPressed: if (episodesStrip.visible) epsList.forceActiveFocus()
         }
+
+        // Paused, in a series: the next episodes along the bottom.
+        Item {
+            id: episodesStrip
+            visible: page.showEpisodes
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Theme.px(50) }
+            height: visible ? Theme.px(250) : 0
+            Text {
+                id: epsTitle
+                text: I18n.s.episodesTitle
+                color: "white"
+                font.pixelSize: Theme.fontNormal; font.bold: true
+            }
+            ListView {
+                id: epsList
+                anchors { top: epsTitle.bottom; topMargin: Theme.px(14); left: parent.left; right: parent.right; bottom: parent.bottom }
+                orientation: ListView.Horizontal
+                spacing: Theme.px(22)
+                focus: true
+                clip: false
+                model: page.comingEpisodes
+                keyNavigationEnabled: true
+                highlightRangeMode: ListView.ApplyRange
+                preferredHighlightBegin: 0
+                preferredHighlightEnd: width - Theme.px(400)
+                highlightMoveDuration: Theme.normal
+                delegate: Item {
+                    required property var modelData
+                    required property int index
+                    readonly property bool lit: ListView.isCurrentItem && epsList.activeFocus
+                    width: Theme.px(300); height: epsList.height
+                    Rectangle {
+                        id: epThumb
+                        width: parent.width; height: width * 9 / 16
+                        radius: Theme.px(10)
+                        color: Theme.panel2
+                        border.color: parent.lit ? "white" : "transparent"
+                        border.width: Theme.px(3)
+                        scale: parent.lit ? 1.05 : 1
+                        Behavior on scale { NumberAnimation { duration: Theme.fast } }
+                        clip: true
+                        Image {
+                            anchors.fill: parent; anchors.margins: parent.border.width
+                            source: modelData.thumbnail || page.meta.background || ""
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            sourceSize.width: 400
+                        }
+                    }
+                    Text {
+                        anchors { top: epThumb.bottom; topMargin: Theme.px(8); left: parent.left; right: parent.right }
+                        text: page.episodeLabel(modelData)
+                        color: parent.lit ? "white" : "#c8c8d6"
+                        font.pixelSize: Theme.fontSmall; font.bold: parent.lit
+                        elide: Text.ElideRight
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: page.playEpisode(modelData) }
+                }
+                Keys.onUpPressed: playPauseBtn.forceActiveFocus()
+                Keys.onReturnPressed: if (currentIndex >= 0) page.playEpisode(page.comingEpisodes[currentIndex])
+                Keys.onEnterPressed: if (currentIndex >= 0) page.playEpisode(page.comingEpisodes[currentIndex])
+            }
+        }
+    }
+
+    // A control under the film: a drawn symbol (or a small badge such as
+    // "1080p"), its name under it while it is selected. No box.
+    component IconBtn: Item {
+        id: ib
+        property string icon: ""
+        property string badge: ""
+        property string text: ""
+        property string extra: ""
+        signal clicked()
+        activeFocusOnTab: true
+        width: Math.max(Theme.px(64), sym.width + (extraText.visible ? extraText.implicitWidth + Theme.px(10) : 0))
+        height: Theme.px(64)
+        readonly property bool lit: activeFocus || ibMouse.containsMouse
+        Item {
+            id: sym
+            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+            width: ib.badge ? badgeBox.width : Theme.px(40); height: Theme.px(40)
+            scale: ib.activeFocus ? 1.15 : 1
+            Behavior on scale { NumberAnimation { duration: Theme.fast } }
+            LineIcon {
+                visible: !ib.badge
+                anchors.fill: parent
+                name: ib.icon
+                color: ib.lit ? "white" : "#c8c8d6"
+                line: Theme.px(3)
+            }
+            Rectangle {
+                id: badgeBox
+                visible: !!ib.badge
+                anchors.verticalCenter: parent.verticalCenter
+                width: badgeText.implicitWidth + Theme.px(16); height: Theme.px(32)
+                radius: Theme.px(6)
+                color: "transparent"
+                border.color: ib.lit ? "white" : "#c8c8d6"; border.width: Theme.px(2)
+                Text {
+                    id: badgeText
+                    anchors.centerIn: parent
+                    text: ib.badge
+                    color: ib.lit ? "white" : "#c8c8d6"
+                    font.pixelSize: Theme.px(18); font.bold: true
+                }
+            }
+        }
+        Text {
+            id: extraText
+            visible: ib.extra !== ""
+            anchors { left: sym.right; leftMargin: Theme.px(10); verticalCenter: parent.verticalCenter }
+            text: ib.extra
+            color: Theme.accent2
+            font.pixelSize: Theme.fontSmall; font.bold: true
+        }
+        Text {
+            anchors { top: parent.bottom; topMargin: Theme.px(2); horizontalCenter: sym.horizontalCenter }
+            text: ib.text
+            color: "white"
+            font.pixelSize: Theme.px(16)
+            opacity: ib.activeFocus ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+        }
+        Rectangle {
+            anchors { horizontalCenter: sym.horizontalCenter; bottom: parent.bottom; bottomMargin: -Theme.px(2) }
+            height: Theme.px(3); radius: height / 2
+            width: ib.activeFocus ? Theme.px(36) : 0
+            color: Theme.accent
+            Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+        }
+        MouseArea { id: ibMouse; anchors.fill: parent; hoverEnabled: true; onClicked: { ib.forceActiveFocus(); ib.clicked() } }
+        Keys.onReturnPressed: ib.clicked()
+        Keys.onEnterPressed: ib.clicked()
     }
 
     // "Saltar intro": OK skips to its end. Plain text with a line under
@@ -1230,8 +1373,18 @@ FocusScope {
         goNextEpisode()
     }
 
-    function goNextEpisode() {
-        var n = nextEpisode
+    function goNextEpisode() { playEpisode(nextEpisode) }
+    // Paused, in a series: the episodes after this one (Down to them).
+    readonly property var comingEpisodes: {
+        if (meta.type !== "series" || !meta.videos || isTrailer || isLive) return []
+        var all = meta.videos.filter(function(v) { return (v.season || 0) > 0 }).slice()
+        all.sort(function(a, b) { return (a.season - b.season) || ((a.episode || a.number || 0) - (b.episode || b.number || 0)) })
+        for (var i = 0; i < all.length; ++i)
+            if (all[i].id === videoId) return all.slice(i + 1, i + 13)
+        return []
+    }
+    readonly property bool showEpisodes: mpv.paused && started && comingEpisodes.length > 0 && !menuOpen
+    function playEpisode(n) {
         if (!n) return
         upNextTimer.stop()
         if (mpv.duration > 0)

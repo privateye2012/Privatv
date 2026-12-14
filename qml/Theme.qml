@@ -31,6 +31,25 @@ QtObject {
 
     function px(v) { return Math.round(v * u) }
 
+    // A title's pictures. IMDb titles (tt...) have a logo and a wide
+    // picture on metahub even when the add-on gives none.
+    function imdbOf(item) {
+        var m = /^(tt\d+)/.exec(String(item && item.id || ""))
+        return m ? m[1] : ""
+    }
+    function logoOf(item) {
+        if (!item) return ""
+        if (item.logo) return item.logo
+        var tt = imdbOf(item)
+        return tt ? "https://images.metahub.space/logo/medium/" + tt + "/img" : ""
+    }
+    function backdropOf(item) {
+        if (!item) return ""
+        if (item.background) return item.background
+        var tt = imdbOf(item)
+        return tt ? "https://images.metahub.space/background/medium/" + tt + "/img" : ""
+    }
+
     // "há 2 h", "ontem", "há 3 dias" for a time in ms.
     function ago(ms) {
         var m = Math.floor((Date.now() - ms) / 60000)

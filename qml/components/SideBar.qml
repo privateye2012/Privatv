@@ -14,14 +14,14 @@ FocusScope {
     Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
 
     readonly property var sections: [
-        { key: "home", icon: "⌂" },
-        { key: "movies", icon: "▶" },
-        { key: "series", icon: "▤" },
-        { key: "tv", icon: "◉" },
-        { key: "arcade", icon: "◆" },
-        { key: "search", icon: "⌕" },
-        { key: "addons", icon: "✚" },
-        { key: "settings", icon: "⚙" }
+        { key: "home", icon: "home" },
+        { key: "movies", icon: "film" },
+        { key: "series", icon: "stack" },
+        { key: "tv", icon: "tv" },
+        { key: "arcade", icon: "game" },
+        { key: "search", icon: "search" },
+        { key: "addons", icon: "grid" },
+        { key: "settings", icon: "gear" }
     ]
 
     HoverHandler { id: hover }
@@ -148,11 +148,11 @@ FocusScope {
                 radius: width / 2
                 color: Theme.accent
             }
-            Text {
+            LineIcon {
                 x: Theme.px(36)
                 anchors.verticalCenter: parent.verticalCenter
-                text: modelData.icon
-                font.pixelSize: Theme.px(30)
+                width: Theme.px(32); height: width
+                name: modelData.icon
                 color: entry.lit ? "#111" : (entry.isCurrent ? Theme.accent2 : Theme.dim)
             }
             Text {

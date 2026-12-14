@@ -31,7 +31,9 @@ Item {
 
     width: Theme.px(landscape ? 340 : 190)
     // Phone: the picture only (touch: no frame, no growing).
-    height: frame.height + Theme.px(Theme.phone ? 8 : 52)
+    height: frame.height + Theme.px(Theme.phone ? 8 : card.wide ? 14 : 52)
+    // TV, wide card: the title's logo on the picture, no name under it.
+    readonly property bool wide: card.landscape && !Theme.phone
     z: activeFocus ? 2 : 1
 
     Item {
@@ -91,7 +93,7 @@ Item {
         Image {
             id: poster
             anchors.fill: parent
-            source: card.light(card.landscape ? (card.item.background || card.item.poster || "") : (card.item.poster || ""))
+            source: card.light(card.landscape ? (Theme.backdropOf(card.item) || card.item.poster || "") : (card.item.poster || ""))
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: true
@@ -102,6 +104,39 @@ Item {
             sourceSize.height: Math.round(height * (Theme.phone ? Math.min(2, Screen.devicePixelRatio) : 0.8))
             opacity: status === Image.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        }
+
+        Item {
+            visible: card.wide && poster.status === Image.Ready
+            anchors.fill: parent
+            Rectangle {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: parent.height * 0.6
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#00000000" }
+                    GradientStop { position: 1.0; color: "#b0000000" }
+                }
+            }
+            Image {
+                id: cardLogo
+                anchors { left: parent.left; bottom: parent.bottom; margins: Theme.px(14); bottomMargin: Theme.px(card.shownProgress >= 0 ? 18 : 12) }
+                width: parent.width * 0.62; height: parent.height * 0.36
+                source: card.wide ? Theme.logoOf(card.item) : ""
+                fillMode: Image.PreserveAspectFit
+                horizontalAlignment: Image.AlignLeft
+                verticalAlignment: Image.AlignBottom
+                asynchronous: true
+                sourceSize.height: 120
+            }
+            Text {
+                visible: cardLogo.status !== Image.Ready
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.px(14); bottomMargin: Theme.px(card.shownProgress >= 0 ? 18 : 12) }
+                text: card.item.name || ""
+                color: "white"
+                font.pixelSize: Theme.px(24); font.bold: true
+                elide: Text.ElideRight
+                style: Text.Raised; styleColor: "#a0000000"
+            }
         }
 
         // Seen: the poster rests a little darker under a green tick.
@@ -178,7 +213,7 @@ Item {
     }
 
     Text {
-        visible: !Theme.phone
+        visible: !Theme.phone && !card.wide
         anchors { top: frame.bottom; topMargin: Theme.px(12); left: parent.left; right: parent.right }
         text: card.item.name || ""
         color: card.lit ? Theme.text : Theme.dim

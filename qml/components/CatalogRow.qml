@@ -13,7 +13,9 @@ FocusScope {
     property bool loading: false
     property bool loadingMore: false
     property bool exhausted: false
+    // TV: wide pictures with the title's logo (Settings: "Cartões largos").
     readonly property bool landscape: descriptor.kind === "continue" || descriptor.landscape === true
+                                      || (!Theme.phone && Settings.values.wideCards !== false && descriptor.kind !== "genres")
     readonly property bool empty: !loading && items.length === 0
     signal itemFocused(var item)
 
@@ -110,7 +112,7 @@ FocusScope {
     ListView {
         id: list
         anchors { top: header.bottom; topMargin: Theme.px(16); left: parent.left; right: parent.right }
-        height: (row.landscape ? Theme.px(340) * 9 / 16 : Theme.px(190) * 1.5) + Theme.px(Theme.phone ? 16 : 60)
+        height: (row.landscape ? Theme.px(340) * 9 / 16 : Theme.px(190) * 1.5) + Theme.px(Theme.phone ? 16 : row.landscape ? 34 : 60)
         orientation: ListView.Horizontal
         spacing: Theme.px(Theme.phone ? 18 : 22)
         focus: true
