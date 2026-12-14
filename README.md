@@ -158,6 +158,7 @@ A página do perfil mostra também:
 - Em **O meu perfil → Avisos** fica a lista: o que aconteceu, há quanto tempo, e em cada linha **Abrir** e **✕ Fechar** (esquerda/direita para escolher). Há também **Fechar todos** e, por baixo, os filmes à espera de qualidade, com **Cancelar aviso**.
 - Ao abrir o título de um aviso (do perfil ou de qualquer lado), a página dele diz «Saiu um episódio novo: T2 E8» ou «Já há 4K deste filme», e o aviso sai da lista sozinho.
 - Os avisos seguem a conta, como a biblioteca.
+- Em **Definições → Avisos** escolhe-se o que se quer: episódios novos das séries, filmes na qualidade pedida, o aviso no ecrã quando chega, o sino no Início e os avisos no comando do telemóvel. Cada um liga e desliga à parte; o que se desliga deixa de ser verificado e não aparece (os avisos guardados voltam se se ligar outra vez).
 
 ## Saltar intro
 

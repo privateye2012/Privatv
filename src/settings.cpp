@@ -149,6 +149,12 @@ QVariantMap Settings::defaults()
         {"passthrough", false},         // Dolby/DTS straight to a soundbar
         {"subCommunity", true},
         {"introAuto", false},
+        // Alerts: which kinds, and where they show.
+        {"alertEpisodes", true},        // a new episode of a series you follow
+        {"alertQuality", true},         // a film in the quality you asked for
+        {"alertPopup", true},           // the card in the corner when one arrives
+        {"alertBell", true},            // the bell on Início
+        {"alertPhone", true},           // on the phone remote
         {"tvFavorites", QStringList{}},   // live TV: favourite channels (names)
         {"tvLast", QString()},            // live TV: last channel watched
         {"voice", "off"},               // clearer voices: off, clear, night        // use subtitle fixes shared by others

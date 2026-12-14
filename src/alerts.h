@@ -7,6 +7,7 @@
 
 class AddonManager;
 class Library;
+class Settings;
 
 // Alerts the box raises by itself:
 //  - a new episode of a series you follow (favourite, being watched, or
@@ -26,7 +27,12 @@ class Alerts : public QObject
     Q_PROPERTY(QVariantList watching READ watching NOTIFY changed)
 
 public:
-    Alerts(AddonManager *addons, Library *library, QObject *parent = nullptr);
+    Alerts(AddonManager *addons, Library *library, Settings *settings, QObject *parent = nullptr);
+
+    // The kinds turned on in Definições (the others are kept, not shown).
+    bool episodesOn() const;
+    bool qualityOn() const;
+    bool shows(const QVariantMap &alert) const;
 
     QVariantList inbox() const;
     int unread() const;
@@ -63,6 +69,7 @@ private:
 
     AddonManager *m_addons;
     Library *m_library;
+    Settings *m_settings;
     QTimer m_timer;
     bool m_busy = false;
 };

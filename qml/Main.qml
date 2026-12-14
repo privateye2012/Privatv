@@ -150,7 +150,7 @@ ApplicationWindow {
     AlertCard { id: alertCard; held: win.playing }
     Connections {
         target: Alerts
-        function onNewAlert(a) { alertCard.add(a) }
+        function onNewAlert(a) { if (Settings.values.alertPopup !== false) alertCard.add(a) }
     }
 
     // ------------------------------------------------------------ account

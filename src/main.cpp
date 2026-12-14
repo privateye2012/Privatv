@@ -140,7 +140,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Addons", addons);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Iptv", iptv);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Library", library);
-    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Alerts", new Alerts(addons, library, &app));
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Alerts", new Alerts(addons, library, settings, &app));
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Accounts", accounts);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Remote", remote);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Tmdb", tmdb);

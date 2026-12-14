@@ -2,6 +2,7 @@
 #include "addonmanager.h"
 #include "library.h"
 #include "playback.h"
+#include "settings.h"
 
 #include <QDateTime>
 #include <QRegularExpression>
@@ -10,9 +11,13 @@
 
 static const qint64 kDay = 24LL * 3600 * 1000;
 
-Alerts::Alerts(AddonManager *addons, Library *library, QObject *parent)
-    : QObject(parent), m_addons(addons), m_library(library)
+Alerts::Alerts(AddonManager *addons, Library *library, Settings *settings, QObject *parent)
+    : QObject(parent), m_addons(addons), m_library(library), m_settings(settings)
 {
+    connect(m_settings, &Settings::valueChanged, this, [this](const QString &key, const QVariant &) {
+        if (key == QLatin1String("alertEpisodes") || key == QLatin1String("alertQuality"))
+            emit changed();
+    });
     m_timer.setSingleShot(true);
     connect(&m_timer, &QTimer::timeout, this, &Alerts::check);
     // A while after start-up (not during it), then every 6 hours.
@@ -28,8 +33,25 @@ void Alerts::store(const QVariantMap &d)
     emit changed();
 }
 
-QVariantList Alerts::inbox() const { return data().value("inbox").toList(); }
-QVariantList Alerts::watching() const { return data().value("watch").toList(); }
+bool Alerts::episodesOn() const { return m_settings->value("alertEpisodes").toBool(); }
+bool Alerts::qualityOn() const { return m_settings->value("alertQuality").toBool(); }
+bool Alerts::shows(const QVariantMap &a) const
+{
+    return a.value("kind") == QLatin1String("quality") ? qualityOn() : episodesOn();
+}
+
+QVariantList Alerts::inbox() const
+{
+    QVariantList out;
+    for (const QVariant &v : data().value("inbox").toList())
+        if (shows(v.toMap()))
+            out.append(v);
+    return out;
+}
+QVariantList Alerts::watching() const
+{
+    return qualityOn() ? data().value("watch").toList() : QVariantList();
+}
 
 int Alerts::unread() const
 {
@@ -140,8 +162,13 @@ void Alerts::remove(const QString &id, const QString &kind)
 
 void Alerts::clear()
 {
+    // Only the kinds shown: the others stay for when they are turned on.
     QVariantMap d = data();
-    d["inbox"] = QVariantList();
+    QVariantList in = d.value("inbox").toList();
+    for (int i = 0; i < in.size(); ++i)
+        if (shows(in[i].toMap()))
+            in.removeAt(i--);
+    d["inbox"] = in;
     store(d);
 }
 
@@ -178,8 +205,10 @@ void Alerts::check()
         m_timer.start(10 * 60 * 1000);
         return;
     }
-    checkEpisodes();
-    checkQualities();
+    if (episodesOn())
+        checkEpisodes();
+    if (qualityOn())
+        checkQualities();
     m_timer.start(6 * 3600 * 1000);
 }
 

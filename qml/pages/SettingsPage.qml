@@ -439,6 +439,48 @@ FocusScope {
                 onChosen: (v) => Settings.set("seekStep", v)
             }
 
+            Header { text: I18n.s.alerts }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.alertEpisodesSet
+                hint: I18n.s.alertEpisodesSetHint
+                options: page.onOff()
+                value: Settings.values.alertEpisodes !== false
+                onChosen: (v) => Settings.set("alertEpisodes", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.alertQualitySet
+                hint: I18n.s.alertQualitySetHint
+                options: page.onOff()
+                value: Settings.values.alertQuality !== false
+                onChosen: (v) => Settings.set("alertQuality", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.alertPopupSet
+                hint: I18n.s.alertPopupSetHint
+                options: page.onOff()
+                value: Settings.values.alertPopup !== false
+                onChosen: (v) => Settings.set("alertPopup", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.alertBellSet
+                hint: I18n.s.alertBellSetHint
+                options: page.onOff()
+                value: Settings.values.alertBell !== false
+                onChosen: (v) => Settings.set("alertBell", v)
+            }
+            OptionRow {
+                objectName: "row"; width: col.width
+                label: I18n.s.alertPhoneSet
+                hint: I18n.s.alertPhoneSetHint
+                options: page.onOff()
+                value: Settings.values.alertPhone !== false
+                onChosen: (v) => Settings.set("alertPhone", v)
+            }
+
             Header { text: I18n.s.tvSection }
             TextRow {
                 objectName: "row"; width: col.width

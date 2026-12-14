@@ -527,5 +527,15 @@
  "notifHereEpisode": "Ha salido un episodio nuevo: %1",
  "notifHereQuality": "Ya hay %1 de esta película",
  "notifWaitingFor": "Esperando %1 · pedido %2",
- "notifNew": "nuevo"
+ "notifNew": "nuevo",
+ "alertEpisodesSet": "Episodios nuevos de series",
+ "alertEpisodesSetHint": "Avisar cuando sale un episodio de una serie que sigues",
+ "alertQualitySet": "Películas en la calidad pedida",
+ "alertQualitySetHint": "El ⚑ en las películas: avisar cuando haya 720p, 1080p o 4K",
+ "alertPopupSet": "Mostrar en pantalla al llegar",
+ "alertPopupSetHint": "El aviso en la esquina unos segundos (nunca encima de una película)",
+ "alertBellSet": "Campana en Inicio",
+ "alertBellSetHint": "El aviso pequeño en la esquina superior derecha de Inicio",
+ "alertPhoneSet": "Avisos en el mando del móvil",
+ "alertPhoneSetHint": "Mostrar el aviso más reciente en el móvil"
 }

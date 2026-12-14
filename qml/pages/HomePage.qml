@@ -298,7 +298,7 @@ FocusScope {
         id: bell
         readonly property var inbox: Alerts.inbox
         readonly property var last: inbox.length ? inbox[0] : null
-        visible: page.filterType === "" && inbox.length > 0
+        visible: page.filterType === "" && inbox.length > 0 && Settings.values.alertBell !== false
         anchors { right: parent.right; rightMargin: Theme.px(56); top: parent.top; topMargin: Theme.px(36) }
         width: bellRow.width
         height: bellRow.height + Theme.px(14)

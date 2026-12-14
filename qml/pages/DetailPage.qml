@@ -414,7 +414,7 @@ FocusScope {
                 readonly property string want: (Alerts.watching, Alerts.qualityFor(page.preview.id))
                 readonly property var order: ["", "1080p", "4K", "720p"]
                 readonly property string nextQ: order[(order.indexOf(want) + 1) % order.length]
-                visible: page.meta.type === "movie" || page.preview.type === "movie"
+                visible: Settings.values.alertQuality !== false && (page.meta.type === "movie" || page.preview.type === "movie")
                 symbol: "⚑"
                 on: want !== ""
                 onColor: "#4ade80"

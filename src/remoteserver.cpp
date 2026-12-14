@@ -557,8 +557,13 @@ bool RemoteServer::handleCast(QTcpSocket *s, const Request &r, const QJsonObject
         QJsonObject st = QJsonObject::fromVariantMap(Playback::info());
         // The newest alert (a new episode, a film in the quality wanted):
         // the phone shows it once.
-        if (m_library) {
-            const QVariantList inbox = m_library->alertsData().value("inbox").toList();
+        if (m_library && m_settings->value("alertPhone").toBool()) {
+            QVariantList inbox;
+            for (const QVariant &v : m_library->alertsData().value("inbox").toList()) {
+                const bool quality = v.toMap().value("kind") == QLatin1String("quality");
+                if (m_settings->value(quality ? "alertQuality" : "alertEpisodes").toBool())
+                    inbox.append(v);
+            }
             if (!inbox.isEmpty()) {
                 const QVariantMap a = inbox.first().toMap();
                 const QString text = a.value("kind") == QLatin1String("quality")
