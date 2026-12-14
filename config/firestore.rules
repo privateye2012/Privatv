@@ -30,6 +30,86 @@ service cloud.firestore {
         && request.resource.data.end - request.resource.data.start <= 300
         && request.resource.data.videoId is string && request.resource.data.videoId.size() <= 120;
     }
+    // ---------------------------------------------------------- arcade
+    // Monthly ranking of each game: boards/<yyyy-mm>_<game>/scores/<uid>
+    // with the replay next to it (replays/<uid>). Each person writes only
+    // their own, only in the current month, only a better score, and the
+    // score and its replay always together (the app saves both at once).
+    // Whoever is first at the end of the month wins a free month: the
+    // admin watches the replay (it plays back exactly) and gives the prize.
+    function monthNow() {
+      return string(request.time.year()) + '-'
+        + (request.time.month() < 10 ? '0' : '') + string(request.time.month());
+    }
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function boardOk(board) {
+      return board.split('_')[0] == monthNow()
+        && board.split('_')[1] in ['voa', 'corre', 'chuva', 'neve'];
+    }
+    // At most 4 points a tick (60 a second) plus the bonus for the lives
+    // left: no real game comes near it.
+    function plausible(d) {
+      return d.score is int && d.score > 0
+        && d.ticks is int && d.ticks >= 300 && d.ticks <= 108000
+        && d.score <= d.ticks * 4 + 3000
+        && d.level is int && d.level >= 1 && d.level <= 10
+        && d.at == request.time;
+    }
+    match /boards/{board} {
+      match /scores/{uid} {
+        allow read: if true;
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && boardOk(board)
+          && request.resource.data.keys().hasOnly(['name', 'score', 'level', 'ticks', 'won', 'at'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 20
+          && request.resource.data.won is bool
+          && plausible(request.resource.data)
+          && (resource == null || request.resource.data.score > resource.data.score)
+          && getAfter(/databases/$(database)/documents/boards/$(board)/replays/$(uid)).data.score
+             == request.resource.data.score
+          && getAfter(/databases/$(database)/documents/boards/$(board)/replays/$(uid)).data.ticks
+             == request.resource.data.ticks;
+        // A new name only.
+        allow update: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 20;
+      }
+      match /replays/{uid} {
+        allow read: if true;
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && boardOk(board)
+          && request.resource.data.keys().hasOnly(['score', 'ticks', 'seed', 'inputs', 'ver', 'level', 'at'])
+          && request.resource.data.inputs is string && request.resource.data.inputs.size() <= 300000
+          && request.resource.data.seed is int && request.resource.data.ver is int
+          && plausible(request.resource.data)
+          && getAfter(/databases/$(database)/documents/boards/$(board)/scores/$(uid)).data.score
+             == request.resource.data.score;
+      }
+    }
+    // The winners of each month and game: everyone sees them, only the
+    // admin gives them (once).
+    match /winners/{id} {
+      allow read: if true;
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['month', 'game', 'uid', 'name', 'score', 'at']);
+      allow delete: if isAdmin();
+    }
+    // Free months won: the person reads theirs; only the admin writes.
+    match /members/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow write: if isAdmin()
+        && request.resource.data.keys().hasOnly(['freeMonths', 'lastPrize', 'paidUntil']);
+    }
+    // Who is admin: made by hand in the Firebase console (admins/<uid>).
+    match /admins/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
     match /{document=**} {
       allow read, write: if false;
     }

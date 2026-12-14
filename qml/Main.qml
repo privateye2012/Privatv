@@ -14,6 +14,8 @@ ApplicationWindow {
 
     property string section: "home"
     readonly property bool playing: stack.currentItem !== null && stack.currentItem.isPlayer === true
+    // The whole screen: a film, or a game of the arcade.
+    readonly property bool fullScreen: playing || (stack.currentItem !== null && stack.currentItem.fullScreen === true)
 
     Binding {
         target: Theme
@@ -22,7 +24,7 @@ ApplicationWindow {
     }
     Component.onCompleted: Theme.nav = win
     // Menu sounds stay quiet while a film or channel is on.
-    Binding { target: NavSound; property: "suppressed"; value: win.playing }
+    Binding { target: NavSound; property: "suppressed"; value: win.fullScreen }
     // While a film is on, background network work waits (Playback.active).
     Binding { target: Playback; property: "active"; value: win.playing }
 
@@ -37,6 +39,7 @@ ApplicationWindow {
         case "addons": return addonsPage
         case "profile": return profilePage
         case "settings": return settingsPage
+        case "arcade": return arcadePage
         default: return homePage
         }
     }
@@ -50,13 +53,17 @@ ApplicationWindow {
         if (stack.currentItem) stack.currentItem.forceActiveFocus()
     }
     function focusSidebar() {
-        if (!playing) sidebar.forceActiveFocus()
+        if (!fullScreen) sidebar.forceActiveFocus()
     }
     function openItem(item) {
         stack.push(detailPage, { preview: item })
     }
     function openStreams(meta, videoId, videoTitle) {
         stack.push(streamsPage, { meta: meta, videoId: videoId, videoTitle: videoTitle })
+    }
+    // A game of the arcade (or someone's game, watched again).
+    function playGame(game, replay) {
+        stack.push(gamePage, { game: game, replay: replay || null })
     }
     function openDevices(kind) {
         stack.push(devicesPage, { kind: kind })
@@ -102,7 +109,7 @@ ApplicationWindow {
         StackView {
             id: stack
             anchors.fill: parent
-            anchors.leftMargin: win.playing ? 0 : Theme.px(100)
+            anchors.leftMargin: win.fullScreen ? 0 : Theme.px(100)
             focus: true
             initialItem: homePage
 
@@ -122,7 +129,7 @@ ApplicationWindow {
         SideBar {
             id: sidebar
             anchors { top: parent.top; bottom: parent.bottom; left: parent.left }
-            visible: !win.playing
+            visible: !win.fullScreen
             current: win.section
             z: 10
             onSelected: (s) => win.selectSection(s, true)
@@ -147,7 +154,7 @@ ApplicationWindow {
     }
 
     Toast { id: toastBox }
-    AlertCard { id: alertCard; held: win.playing }
+    AlertCard { id: alertCard; held: win.fullScreen }
     Connections {
         target: Alerts
         function onNewAlert(a) { if (Settings.values.alertPopup !== false) alertCard.add(a) }
@@ -232,6 +239,8 @@ ApplicationWindow {
     Component { id: addonsPage; AddonsPage {} }
     Component { id: profilePage; ProfilePage {} }
     Component { id: settingsPage; SettingsPage {} }
+    Component { id: arcadePage; ArcadePage {} }
+    Component { id: gamePage; GamePage {} }
     Component { id: devicesPage; DevicesPage {} }
     Component { id: detailPage; DetailPage {} }
     Component { id: streamsPage; StreamsPage {} }

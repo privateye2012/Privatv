@@ -73,6 +73,14 @@ public:
     // Ours, shared: callback({ok, error}); error: off, signin, network.
     Q_INVOKABLE void shareIntro(const QString &videoId, double start, double end, const QJSValue &callback);
 
+    // For the other cloud parts (the arcade): who is signed in, where the
+    // Firestore documents are, and a fresh token (empty when signed out).
+    QString uid() const { return m_uid; }
+    QString projectId() const { return m_project; }
+    QString apiKey() const { return m_apiKey; }
+    QString firestoreRoot() const;     // .../v1/projects/<p>/databases/(default)/documents
+    void authorize(std::function<void(const QString &token)> done);
+
 signals:
     void currentChanged();
     void syncChanged();

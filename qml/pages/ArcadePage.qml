@@ -1,0 +1,488 @@
+import QtQuick
+import PrivaTV
+import PrivaTV.Core
+import "../games/Games.js" as Games
+
+// Jimmy's arcade: four games played with the arrows, a ranking for each
+// one every month, and a free month for whoever is first at the end of
+// it. Any game in the ranking can be watched again (OK on the name).
+FocusScope {
+    id: page
+
+    readonly property var games: Games.GAMES
+    property int current: 0
+    readonly property string game: games[current]
+    property string shownMonth: Arcade.month        // this month or the one before
+    readonly property bool pastMonth: shownMonth !== Arcade.month
+    property var boards: ({})       // "<month>_<game>" -> rows
+    property var mines: ({})        // game -> {score, rank}
+    property var lastWinners: []
+    property bool loading: false
+
+    readonly property var rows: boards[shownMonth + "_" + game] || []
+    readonly property var winnerOfShown: lastWinners.filter(function(w) { return w.game === page.game })[0] || null
+
+    function tintOf(g) { return g === "voa" ? "#a78bfa" : g === "corre" ? "#38bdf8" : g === "chuva" ? "#f472b6" : "#7dd3fc" }
+    function monthName(m) {
+        var n = Number(String(m).split("-")[1]) - 1
+        var name = Qt.locale().standaloneMonthName(n, Locale.LongFormat)
+        return name.charAt(0).toUpperCase() + name.slice(1)
+    }
+    function fmt(n) { return Number(n || 0).toLocaleString(Qt.locale(), "f", 0) }
+
+    function load(fresh) {
+        for (var i = 0; i < games.length; ++i) (function(g) {
+            Arcade.top(g, page.shownMonth, 10, fresh, function(rows) {
+                var b = Object.assign({}, page.boards); b[page.shownMonth + "_" + g] = rows; page.boards = b
+            })
+            if (page.shownMonth !== Arcade.month)
+                Arcade.top(g, Arcade.month, 10, fresh, function(rows) {
+                    var b = Object.assign({}, page.boards); b[Arcade.month + "_" + g] = rows; page.boards = b
+                })
+            Arcade.mine(g, function(m) { var x = Object.assign({}, page.mines); x[g] = m; page.mines = x })
+        })(games[i])
+        Arcade.winners(Arcade.lastMonth, function(w) { page.lastWinners = w })
+    }
+    Component.onCompleted: { load(false); cards.itemAt(0).forceActiveFocus() }
+    // Back from a game: the new scores.
+    onVisibleChanged: if (visible) load(false)
+    Connections { target: Arcade; function onChanged() { page.load(false) } }
+
+    // Someone's game, watched again.
+    function watch(row) {
+        Arcade.replay(shownMonth, game, row.uid, function(r) {
+            if (!r.ok) { Theme.nav.toast(I18n.s.arcadeNoReplay); return }
+            r.name = row.name
+            Theme.nav.playGame(page.game, r)
+        })
+    }
+    // Admin: check the game plays back to its score, then give the prize.
+    function giveVerified(row) {
+        Theme.nav.toast(I18n.s.arcadeChecking)
+        Arcade.replay(shownMonth, game, row.uid, function(r) {
+            if (!r.ok) { Theme.nav.toast(I18n.s.arcadeNoReplay); return }
+            var end = Games.simulate(page.game, Number(r.seed), r.inputs, Number(r.ticks))
+            if (end.score !== Number(row.score)) {
+                Theme.nav.toast(I18n.s.arcadeCheckFailed.replace("%1", page.fmt(end.score)).replace("%2", page.fmt(row.score)))
+                return
+            }
+            Arcade.award(page.shownMonth, page.game, row.uid, row.name, Number(row.score), function(res) {
+                Theme.nav.toast(res.ok ? I18n.s.arcadeAwarded.replace("%1", row.name)
+                                       : res.error === "done" ? I18n.s.arcadeAlreadyAwarded : I18n.s.arcadeAwardFailed)
+                if (res.ok) Arcade.winners(Arcade.lastMonth, function(w) { page.lastWinners = w })
+            })
+        })
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#1a1035" }
+            GradientStop { position: 0.45; color: Theme.bg }
+        }
+    }
+
+    // ------------------------------------------------------------ header
+    Item {
+        id: header
+        x: Theme.px(60); y: Theme.px(44)
+        width: parent.width - Theme.px(120)
+        height: Theme.px(150)
+
+        JimmyDog {
+            id: headDog
+            size: Theme.px(96)
+            y: Theme.px(10)
+            running: true
+        }
+        Column {
+            anchors { left: headDog.right; leftMargin: Theme.px(24); top: parent.top }
+            spacing: Theme.px(6)
+            Text { text: I18n.s.arcadeTitle; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
+            Text {
+                text: I18n.s.arcadeSubtitle
+                color: Theme.dim; font.pixelSize: Theme.fontNormal
+            }
+        }
+        // The prize of the month and the time left.
+        Column {
+            anchors { right: parent.right; top: parent.top }
+            spacing: Theme.px(4)
+            Text {
+                anchors.right: parent.right
+                text: I18n.s.arcadePrizeOf.replace("%1", page.monthName(Arcade.month))
+                color: "#fbbf24"; font.pixelSize: Theme.fontSmall; font.bold: true
+                font.letterSpacing: Theme.px(1)
+            }
+            Row {
+                anchors.right: parent.right
+                spacing: Theme.px(14)
+                Text {
+                    anchors.baseline: daysText.baseline
+                    text: I18n.s.arcadePrize
+                    color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
+                }
+                Text {
+                    id: daysText
+                    text: Arcade.daysLeft === 1 ? I18n.s.arcadeLastDay : I18n.s.arcadeDaysLeft.replace("%1", Arcade.daysLeft)
+                    color: Theme.accent2; font.pixelSize: Theme.fontLarge; font.bold: true
+                }
+            }
+            Row {
+                anchors.right: parent.right
+                spacing: Theme.px(6)
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Arcade.online ? I18n.s.arcadePlayingAs : I18n.s.arcadeGuest
+                    color: Theme.dim; font.pixelSize: Theme.fontSmall
+                }
+                TvButton {
+                    id: nameBtn
+                    visible: Arcade.online
+                    implicitHeight: Theme.px(48)
+                    text: Arcade.playerName + "  ✎"
+                    onClicked: nameLayer.open()
+                    Keys.onDownPressed: cards.itemAt(page.current).forceActiveFocus()
+                    Keys.onLeftPressed: (event) => { event.accepted = false }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ the games
+    Row {
+        id: cardRow
+        anchors { left: parent.left; leftMargin: Theme.px(60); top: header.bottom; topMargin: Theme.px(26) }
+        spacing: Theme.px(30)
+        Repeater {
+            id: cards
+            model: page.games
+            FocusScope {
+                id: card
+                required property string modelData
+                required property int index
+                readonly property var topRows: page.boards[Arcade.month + "_" + modelData] || []
+                readonly property var mine: page.mines[modelData] || null
+                width: (page.width - Theme.px(120) - Theme.px(30) * 3) / 4
+                height: Theme.px(300)
+                onActiveFocusChanged: if (activeFocus) page.current = index
+
+                Rectangle {
+                    id: art
+                    width: parent.width; height: Theme.px(190)
+                    radius: Theme.px(18)
+                    clip: true
+                    scale: card.activeFocus ? 1.05 : 1
+                    Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: card.modelData === "voa" ? "#4c1d95" : card.modelData === "corre" ? "#0369a1"
+                                                             : card.modelData === "chuva" ? "#831843" : "#e0f2fe" }
+                        GradientStop { position: 1.0; color: card.modelData === "voa" ? "#f97316" : card.modelData === "corre" ? "#22c55e"
+                                                             : card.modelData === "chuva" ? "#2e1065" : "#94a3b8" }
+                    }
+                    // A little of each game.
+                    Item {
+                        anchors.fill: parent
+                        Rectangle {   // voa: a trunk with a gap
+                            visible: card.modelData === "voa"
+                            x: parent.width * 0.68; width: parent.width * 0.13; height: parent.height * 0.32; color: "#7c4a21"
+                        }
+                        Rectangle {
+                            visible: card.modelData === "voa"
+                            x: parent.width * 0.68; y: parent.height * 0.68; width: parent.width * 0.13; height: parent.height * 0.32; color: "#7c4a21"
+                        }
+                        Rectangle {   // corre: a red hydrant
+                            visible: card.modelData === "corre"
+                            x: parent.width * 0.72; y: parent.height * 0.58; width: parent.width * 0.07; height: parent.height * 0.3; radius: Theme.px(4); color: "#dc2626"
+                        }
+                        Rectangle {
+                            visible: card.modelData === "corre"
+                            y: parent.height * 0.86; width: parent.width; height: parent.height * 0.14; color: "#a16207"
+                        }
+                        Slipper { visible: card.modelData === "chuva"; size: Theme.px(56); x: parent.width * 0.72; y: Theme.px(22); rotation: 30 }
+                        Bone { visible: card.modelData === "chuva" || card.modelData === "corre"; gold: card.modelData === "chuva"; size: Theme.px(52); x: parent.width * 0.5; y: Theme.px(30); rotation: -20 }
+                        Repeater {    // neve: trees
+                            model: card.modelData === "neve" ? 3 : 0
+                            Rectangle {
+                                required property int index
+                                x: parent.width * (0.55 + index * 0.14); y: parent.height * (0.18 + (index % 2) * 0.4)
+                                width: Theme.px(46); height: width; radius: width / 2; color: "#166534"; border.color: "#052e16"; border.width: Theme.px(3)
+                            }
+                        }
+                        JimmyDog {
+                            size: Theme.px(86)
+                            x: parent.width * 0.12; y: parent.height * (card.modelData === "voa" ? 0.3 : 0.42)
+                            running: card.activeFocus
+                            tilt: card.modelData === "voa" ? -1 : 0
+                        }
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: parent.radius
+                        color: "transparent"
+                        border.width: Theme.px(4); border.color: Theme.focus
+                        opacity: card.activeFocus ? 1 : 0
+                    }
+                }
+                Column {
+                    anchors { top: art.bottom; topMargin: Theme.px(14); left: parent.left; right: parent.right }
+                    spacing: Theme.px(4)
+                    Text {
+                        text: I18n.s["game_" + card.modelData]
+                        color: card.activeFocus ? "white" : Theme.text
+                        font.pixelSize: Theme.fontLarge * 0.9; font.bold: true
+                    }
+                    Text {
+                        width: parent.width
+                        elide: Text.ElideRight
+                        text: card.topRows.length ? "<font color='#fbbf24'>1.º</font> " + card.topRows[0].name + "  ·  " + page.fmt(card.topRows[0].score)
+                                              : I18n.s.arcadeNobodyYet
+                        textFormat: Text.StyledText
+                        color: Theme.text; font.pixelSize: Theme.fontSmall
+                    }
+                    Text {
+                        width: parent.width
+                        elide: Text.ElideRight
+                        text: !card.mine || !card.mine.score ? I18n.s.arcadeNotPlayed
+                              : I18n.s.arcadeYou.replace("%1", page.fmt(card.mine.score))
+                                + (card.mine.rank ? "  ·  " + card.mine.rank + ".º" : "")
+                        color: Theme.dim; font.pixelSize: Theme.fontSmall
+                    }
+                }
+
+                Keys.onLeftPressed: (event) => { if (index > 0) cards.itemAt(index - 1).forceActiveFocus(); else event.accepted = false }
+                Keys.onRightPressed: if (index < cards.count - 1) cards.itemAt(index + 1).forceActiveFocus()
+                Keys.onUpPressed: if (nameBtn.visible) nameBtn.forceActiveFocus()
+                Keys.onDownPressed: monthBtn.forceActiveFocus()
+                Keys.onReturnPressed: Theme.nav.playGame(modelData)
+                Keys.onEnterPressed: Theme.nav.playGame(modelData)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ ranking
+    Item {
+        id: boardArea
+        anchors { left: parent.left; leftMargin: Theme.px(60); top: cardRow.bottom; topMargin: Theme.px(26); bottom: parent.bottom }
+        width: (parent.width - Theme.px(120)) * 0.6
+
+        Row {
+            id: boardHead
+            spacing: Theme.px(20)
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: I18n.s.arcadeRanking.replace("%1", page.monthName(page.shownMonth)) + "  ·  " + I18n.s["game_" + page.game]
+                color: page.tintOf(page.game); font.pixelSize: Theme.fontNormal; font.bold: true
+            }
+            TvButton {
+                id: monthBtn
+                implicitHeight: Theme.px(50)
+                text: page.pastMonth ? "‹  " + page.monthName(Arcade.month) : "‹  " + page.monthName(Arcade.lastMonth)
+                onClicked: { page.shownMonth = page.pastMonth ? Arcade.month : Arcade.lastMonth; page.load(false) }
+                Keys.onUpPressed: cards.itemAt(page.current).forceActiveFocus()
+                Keys.onDownPressed: if (board.count) { board.currentIndex = 0; board.forceActiveFocus() }
+                Keys.onLeftPressed: (event) => { event.accepted = false }
+            }
+        }
+        // Who won that month (past months).
+        Text {
+            id: winnerLine
+            anchors { top: boardHead.bottom; topMargin: Theme.px(2) }
+            visible: page.pastMonth
+            text: page.winnerOfShown ? "🏆  " + I18n.s.arcadeWinnerWas.replace("%1", page.winnerOfShown.name).replace("%2", page.fmt(page.winnerOfShown.score))
+                                     : I18n.s.arcadeNoWinnerYet
+            color: "#fbbf24"; font.pixelSize: Theme.fontSmall; font.bold: true
+        }
+
+        ListView {
+            id: board
+            anchors { top: page.pastMonth ? winnerLine.bottom : boardHead.bottom; topMargin: Theme.px(10); left: parent.left; right: parent.right; bottom: parent.bottom }
+            model: page.rows
+            clip: true
+            keyNavigationEnabled: true
+            highlightRangeMode: ListView.ApplyRange
+            preferredHighlightBegin: 0; preferredHighlightEnd: height * 0.8
+            highlightMoveDuration: Theme.normal
+            Keys.onUpPressed: { if (currentIndex > 0) currentIndex--; else monthBtn.forceActiveFocus() }
+            delegate: FocusScope {
+                id: line
+                required property var modelData
+                required property int index
+                readonly property bool lit: ListView.isCurrentItem && board.activeFocus
+                // Admin, a past month, nobody given the prize yet: the prize.
+                readonly property bool canAward: Arcade.isAdmin && page.pastMonth && !page.winnerOfShown
+                property int act: 0
+                focus: ListView.isCurrentItem
+                width: board.width
+                height: Theme.px(62)
+                Rectangle {
+                    anchors.fill: parent
+                    opacity: line.lit ? 1 : 0
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.08) }
+                        GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0) }
+                    }
+                }
+                // 1, 2, 3 in gold, silver and bronze.
+                Rectangle {
+                    id: medal
+                    x: Theme.px(10)
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.px(42); height: width; radius: width / 2
+                    color: line.index === 0 ? "#fbbf24" : line.index === 1 ? "#cbd5e1" : line.index === 2 ? "#d97706" : "transparent"
+                    Text {
+                        anchors.centerIn: parent
+                        text: line.index + 1
+                        color: line.index < 3 ? "#111" : Theme.dim
+                        font.pixelSize: Theme.fontSmall; font.bold: true
+                    }
+                }
+                Text {
+                    anchors { left: medal.right; leftMargin: Theme.px(18); verticalCenter: parent.verticalCenter }
+                    width: parent.width * 0.42
+                    elide: Text.ElideRight
+                    text: line.modelData.name + (line.modelData.me ? "  ·  " + I18n.s.arcadeMe : "")
+                    color: line.modelData.me ? Theme.accent2 : line.lit ? "white" : Theme.text
+                    font.pixelSize: Theme.fontNormal; font.bold: line.index < 3 || line.modelData.me
+                }
+                Text {
+                    anchors { right: scoreText.left; rightMargin: Theme.px(26); verticalCenter: parent.verticalCenter }
+                    text: (line.modelData.won ? "★ " : "") + I18n.s.arcadeLevelShort.replace("%1", line.modelData.level)
+                    color: line.modelData.won ? "#fbbf24" : Theme.dim; font.pixelSize: Theme.fontSmall
+                }
+                Text {
+                    id: scoreText
+                    anchors { right: acts.left; rightMargin: Theme.px(26); verticalCenter: parent.verticalCenter }
+                    text: page.fmt(line.modelData.score)
+                    color: line.index === 0 ? "#fbbf24" : Theme.text
+                    font.pixelSize: Theme.fontNormal; font.bold: true
+                }
+                // ▶ watch the game · (admin) give the prize
+                Row {
+                    id: acts
+                    anchors { right: parent.right; rightMargin: Theme.px(10); verticalCenter: parent.verticalCenter }
+                    spacing: Theme.px(24)
+                    opacity: line.lit ? 1 : 0.0
+                    Repeater {
+                        model: line.canAward ? ["▶ " + I18n.s.arcadeWatch, "🏆 " + I18n.s.arcadeGive] : ["▶ " + I18n.s.arcadeWatch]
+                        Item {
+                            required property string modelData
+                            required property int index
+                            readonly property bool on: line.lit && line.act === index
+                            width: t.implicitWidth; height: t.implicitHeight + Theme.px(10)
+                            Text { id: t; text: modelData; color: parent.on ? "white" : "#b4b4c4"; font.pixelSize: Theme.fontSmall; font.bold: parent.on }
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                height: Theme.px(3); radius: height / 2
+                                width: parent.on ? t.width : 0; color: Theme.accent
+                                Behavior on width { NumberAnimation { duration: Theme.fast * 2 } }
+                            }
+                        }
+                    }
+                }
+                Keys.onRightPressed: if (canAward && act < 1) act++
+                Keys.onLeftPressed: (event) => { if (act > 0) act--; else event.accepted = false }
+                Keys.onReturnPressed: act === 1 ? page.giveVerified(modelData) : page.watch(modelData)
+                Keys.onEnterPressed: act === 1 ? page.giveVerified(modelData) : page.watch(modelData)
+            }
+        }
+        Text {
+            visible: board.count === 0
+            anchors { top: boardHead.bottom; topMargin: Theme.px(40); left: parent.left; leftMargin: Theme.px(10) }
+            width: parent.width * 0.9
+            wrapMode: Text.WordWrap
+            text: !Accounts.loginAvailable ? I18n.s.arcadeNoCloud
+                  : page.pastMonth ? I18n.s.arcadeEmptyPast : I18n.s.arcadeEmpty
+            color: Theme.dim; font.pixelSize: Theme.fontNormal
+        }
+    }
+
+    // ------------------------------------------------------------ side
+    Column {
+        anchors { left: boardArea.right; leftMargin: Theme.px(50); right: parent.right; rightMargin: Theme.px(60); top: boardArea.top }
+        spacing: Theme.px(12)
+        Text {
+            text: I18n.s.arcadeWinnersOf.replace("%1", page.monthName(Arcade.lastMonth))
+            color: Theme.dim; font.pixelSize: Theme.fontSmall; font.bold: true
+        }
+        Repeater {
+            model: page.games
+            Row {
+                required property string modelData
+                readonly property var w: page.lastWinners.filter(function(x) { return x.game === modelData })[0] || null
+                spacing: Theme.px(12)
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: Theme.px(10); height: width; radius: width / 2; color: page.tintOf(parent.modelData) }
+                Text {
+                    text: I18n.s["game_" + parent.modelData] + ":  " + (parent.w ? "🏆 " + parent.w.name + "  ·  " + page.fmt(parent.w.score) : "—")
+                    color: parent.w ? Theme.text : Theme.dim; font.pixelSize: Theme.fontSmall
+                }
+            }
+        }
+        Item { width: 1; height: Theme.px(12) }
+        Text {
+            visible: Arcade.freeMonths > 0
+            text: "🎁  " + I18n.s.arcadeFreeMonths.replace("%1", Arcade.freeMonths)
+            color: "#4ade80"; font.pixelSize: Theme.fontNormal; font.bold: true
+        }
+        Text {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: I18n.s.arcadeHowPrize
+            color: Theme.dim; font.pixelSize: Theme.px(18)
+            lineHeight: 1.15
+        }
+        Text {
+            visible: Arcade.isAdmin
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: "◆  " + I18n.s.arcadeAdminHint
+            color: "#fbbf24"; font.pixelSize: Theme.px(18)
+        }
+    }
+
+    // ------------------------------------------------------------ the name
+    FocusScope {
+        id: nameLayer
+        anchors.fill: parent
+        visible: false
+        z: 20
+        function open() { visible = true; nameField.value = Arcade.playerName; diceBtn.forceActiveFocus() }
+        function close() { visible = false; nameBtn.forceActiveFocus() }
+        Rectangle { anchors.fill: parent; color: "#e6000000" }
+        Column {
+            anchors.centerIn: parent
+            width: Theme.px(900)
+            spacing: Theme.px(18)
+            Text { text: I18n.s.arcadeNameTitle; color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true }
+            Text { width: parent.width; wrapMode: Text.WordWrap; text: I18n.s.arcadeNameHint; color: Theme.dim; font.pixelSize: Theme.fontSmall }
+            TextRow {
+                id: nameField
+                width: parent.width
+                label: I18n.s.arcadeNameLabel
+                onSaved: (t) => { if (!Arcade.setPlayerName(t)) Theme.nav.toast(I18n.s.arcadeNameBad) }
+                Keys.onDownPressed: diceBtn.forceActiveFocus()
+            }
+            Row {
+                spacing: Theme.px(24)
+                TvButton {
+                    id: diceBtn
+                    text: "🎲  " + I18n.s.arcadeNameRandom
+                    onClicked: { var n = Arcade.randomName(); Arcade.setPlayerName(n); nameField.value = n }
+                    KeyNavigation.right: doneBtn
+                    Keys.onUpPressed: nameField.forceActiveFocus()
+                }
+                TvButton {
+                    id: doneBtn
+                    primary: true
+                    text: I18n.s.arcadeNameDone
+                    onClicked: nameLayer.close()
+                    KeyNavigation.left: diceBtn
+                    Keys.onUpPressed: nameField.forceActiveFocus()
+                }
+            }
+        }
+        Keys.onEscapePressed: close()
+        Keys.onBackPressed: close()
+    }
+}

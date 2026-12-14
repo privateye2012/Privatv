@@ -23,6 +23,7 @@
 #include "iptv.h"
 #include "library.h"
 #include "alerts.h"
+#include "arcade.h"
 #include "mpvobject.h"
 #include "netfactory.h"
 #include "paths.h"
@@ -141,6 +142,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Iptv", iptv);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Library", library);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Alerts", new Alerts(addons, library, settings, &app));
+    auto *arcade = new Arcade(settings, accounts, nam, &app);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Arcade", arcade);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Accounts", accounts);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Remote", remote);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Tmdb", tmdb);
@@ -165,6 +168,7 @@ int main(int argc, char *argv[])
     tmdb->setEngine(&engine);
     ai->setEngine(&engine);
     accounts->setEngine(&engine);
+    arcade->setEngine(&engine);
     remote->setAccounts(accounts);
     engine.rootContext()->setContextProperty(QStringLiteral("startWindowed"), cli.isSet(windowed));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,

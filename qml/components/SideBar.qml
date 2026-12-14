@@ -18,6 +18,7 @@ FocusScope {
         { key: "movies", icon: "▶" },
         { key: "series", icon: "▤" },
         { key: "tv", icon: "◉" },
+        { key: "arcade", icon: "◆" },
         { key: "search", icon: "⌕" },
         { key: "addons", icon: "✚" },
         { key: "settings", icon: "⚙" }

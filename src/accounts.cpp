@@ -230,6 +230,22 @@ QString Accounts::docUrl() const
     return base + QStringLiteral("/projects/") + m_project + QStringLiteral("/databases/(default)/documents/users/") + m_uid;
 }
 
+QString Accounts::firestoreRoot() const
+{
+    const QString base = m_emulator.isEmpty() ? QStringLiteral("https://firestore.googleapis.com/v1")
+                                              : QStringLiteral("http://%1:8085/v1").arg(m_emulator);
+    return base + QStringLiteral("/projects/") + m_project + QStringLiteral("/databases/(default)/documents");
+}
+
+void Accounts::authorize(std::function<void(const QString &)> done)
+{
+    if (m_uid.isEmpty() || !loginAvailable()) {
+        done(QString());
+        return;
+    }
+    withToken([this, done](bool ok) { done(ok ? m_idToken : QString()); });
+}
+
 static int statusOf(QNetworkReply *r)
 {
     return r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();   // 0: no connection

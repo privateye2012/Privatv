@@ -256,6 +256,38 @@ Em **O meu perfil** há um cartão com o **nível** a que chegaste e o teu **rec
 
 O Jimmy anda sem parar de casa em casa e vira exatamente onde carregas: se carregares na seta um instante depois de passar uma saída, ele volta a ela e vira; virar para trás é imediato. Quando come um **osso**, o Jimmy fica **maior** e os gatos ficam azuis e fogem. Os gatos têm orelhas, bigodes, olhos de gato e cauda a abanar. Durante o jogo, o nome do filme e o estado ficam numa barra fina em baixo; quando o filme está pronto, aparece por cima do tabuleiro (fora do jogo), a piscar, «▶ O filme está pronto! Carrega OK para ver».
 
+## Arcada do Jimmy: jogos com ranking e um mês grátis por mês
+
+No menu, **◆ Jogos**: quatro jogos com o Jimmy, só com as setas e o OK. Cada um tem 10 níveis, cada vez mais rápidos, e 3 vidas. Se acabares os 10 níveis, cada vida que sobra vale 500 pontos.
+
+- **Voa, Jimmy!**: OK (ou ↑) bate as asas para passar entre os troncos. A partir do nível 4 as aberturas mexem-se.
+- **Corre, Jimmy!**: OK salta, e outra vez no ar dá um salto duplo; ↓ baixa-te por causa dos pássaros. Os ossos dourados lá no alto valem o triplo.
+- **Chuva de Ossos**: ← → para apanhar os ossos e fugir dos chinelos. 10 seguidos dão bónus.
+- **Jimmy na Neve**: ← → guiam o trenó entre árvores, pedras e bonecos de neve. Passar entre as bandeiras dá bónus.
+
+**Ranking do mês.** Cada jogo tem um ranking por mês, onde fica o melhor resultado de cada pessoa. Na Arcada vês o 1.º de cada jogo, a tua posição, os 10 primeiros e os vencedores do mês passado. No fim do mês, o **1.º de cada jogo ganha 1 mês grátis**. Em caso de empate, ganha quem lá chegou primeiro. O nome no ranking é inventado (por exemplo «Cão Veloz 27») e pode ser mudado; o e-mail nunca aparece. Para entrar no ranking é preciso ter conta. Sem conta, os jogos funcionam e o recorde fica só na box.
+
+**Rever qualquer jogada.** Cada jogo é guardado como «semente + teclas carregadas em cada instante». Dá para ver a jogada de qualquer pessoa exatamente como foi jogada: OK num nome do ranking, e OK durante a jogada acelera (1×, 2×, 4×). No fim, a app confirma se a jogada chega mesmo aos pontos que diz ter.
+
+**Contra batota.** As regras do Firestore (`config/firestore.rules`) só aceitam:
+- o mês atual (pela hora do servidor) e um dos quatro jogos;
+- uma pontuação melhor do que a que a pessoa já tinha;
+- números possíveis para o tempo jogado;
+- a pontuação e a jogada gravadas juntas e iguais.
+
+O que as regras não conseguem ver é se a jogada é verdadeira. Por isso, antes de dar o prémio, a app volta a jogar a jogada e verifica que chega exatamente a esses pontos. Se não chegar, recusa o prémio.
+
+**Dar os prémios (admin).**
+1. Publica as regras: Firebase → Firestore → Regras, cola `config/firestore.rules` e publica.
+2. Torna-te admin: Firebase → Authentication, copia o teu *User UID*. Depois, em Firestore → Dados, cria a coleção `admins` com um documento cujo ID é esse UID (basta um campo qualquer, por exemplo `nota: "dono"`).
+3. No início de cada mês, na Arcada:
+   - escolhe o jogo, desce até «‹ Novembro» e carrega OK para ver o mês passado;
+   - no 1.º lugar, carrega → e depois OK em **Dar prémio**.
+
+A app verifica a jogada, grava o vencedor (só uma vez por jogo e por mês) e soma 1 mês grátis à conta da pessoa (`members/<uid>.freeMonths`). Quem ganhou vê «Meses grátis ganhos» na Arcada. Ainda não há pagamentos na app: esses meses grátis ficam registados para quando houver assinatura.
+
+Tudo isto cabe no plano gratuito do Firebase (Spark).
+
 ## Sons nos menus
 
 A navegação pelos menus (setas, OK e voltar) tem sons curtos e discretos. Nunca há som durante um filme ou canal. Para os desligar: Definições › Geral › Sons nos menus.

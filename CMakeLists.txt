@@ -29,6 +29,7 @@ qt_add_executable(privatv
     src/iptv.h src/iptv.cpp
     src/library.h src/library.cpp
     src/alerts.h src/alerts.cpp
+    src/arcade.h src/arcade.cpp
     src/accounts.h src/accounts.cpp
     src/remoteserver.h src/remoteserver.cpp
     src/torrentengine.h src/torrentengine.cpp
@@ -70,6 +71,14 @@ qt_add_qml_module(privatv
         qml/components/PlayAction.qml
         qml/components/Sources.js
         qml/components/OfferDialog.qml
+        qml/games/Games.js
+        qml/games/GameView.qml
+        qml/games/Bone.qml
+        qml/games/Slipper.qml
+        qml/games/VoaScene.qml
+        qml/games/CorreScene.qml
+        qml/games/ChuvaScene.qml
+        qml/games/NeveScene.qml
         qml/pages/HomePage.qml
         qml/pages/DetailPage.qml
         qml/pages/StreamsPage.qml
@@ -79,6 +88,8 @@ qt_add_qml_module(privatv
         qml/pages/AddonsPage.qml
         qml/pages/ProfilePage.qml
         qml/pages/SettingsPage.qml
+        qml/pages/ArcadePage.qml
+        qml/pages/GamePage.qml
         qml/pages/DevicesPage.qml
     RESOURCES
         i18n/pt-PT.json

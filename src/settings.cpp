@@ -155,6 +155,8 @@ QVariantMap Settings::defaults()
         {"alertPopup", true},           // the card in the corner when one arrives
         {"alertBell", true},            // the bell on Início
         {"alertPhone", true},           // on the phone remote
+        {"arcadeName", QString()},      // the name in the arcade ranking ("" = one made up)
+        {"arcadeBests", QString()},     // JSON: best of each game this month
         {"tvFavorites", QStringList{}},   // live TV: favourite channels (names)
         {"tvLast", QString()},            // live TV: last channel watched
         {"voice", "off"},               // clearer voices: off, clear, night        // use subtitle fixes shared by others
