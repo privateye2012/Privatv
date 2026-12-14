@@ -36,7 +36,7 @@ echo "== OpenSSL ($ABI)"
 git clone -q --depth 1 https://github.com/KDAB/android_openssl "$WORK/openssl"
 mkdir -p "$OUT/openssl/$ABI"
 rm -rf "$OUT/openssl/include"
-cp -r "$WORK/openssl/ssl_3/$ABI/include" "$OUT/openssl/include"     # per processor (configuration.h differs)
+cp -rL "$WORK/openssl/ssl_3/$ABI/include" "$OUT/openssl/include"     # per processor (configuration.h differs)
 cp "$WORK/openssl/ssl_3/$ABI/libssl_3.so" "$WORK/openssl/ssl_3/$ABI/libcrypto_3.so" "$OUT/openssl/$ABI/"
 
 echo "== Boost headers"

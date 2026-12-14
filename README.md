@@ -58,6 +58,33 @@ sudo systemctl restart privatv  # reiniciar a app
 sudo systemctl stop privatv     # parar (volta o terminal ao ecrã)
 ```
 
+## Android e Android TV
+
+A mesma app, do mesmo código, também corre em **boxes Android TV, telemóveis e tablets**. Sempre que há alterações neste repositório, o GitHub compila a app para Android sozinho (`.github/workflows/android.yml`) e publica-a em **Releases** (`android-<número>`):
+
+- `jimmy-armeabi-v7a.apk`: a maioria das boxes Android TV (mesmo com processador de 64 bits);
+- `jimmy-arm64-v8a.apk`: telemóveis e boxes recentes. Na dúvida, experimenta primeiro a `armeabi-v7a`.
+
+**Instalar:** na box Android, abre o link da Release (ou usa a app «Downloader»), descarrega o APK e instala (é preciso permitir «fontes desconhecidas»). Na TV aparece na fila de apps com o banner do JIMMY.
+
+**Atualizações:** a app vê sozinha se há uma Release mais nova (como na box Linux) e, em Definições → Sobre → Procurar atualizações, descarrega-a e abre o instalador do Android. Tudo o que muda no Linux chega assim ao Android.
+
+**Diferenças no Android:** o Wi-Fi, o Bluetooth e a saída de som são os do Android (não aparecem nas Definições); o vídeo usa o descodificador do aparelho (MediaCodec); os sons dos menus, os trailers do YouTube e o acerto automático das legendas pela voz ainda não funcionam (precisam de programas que só existem no Linux).
+
+**Chave de assinatura (uma vez só).** O Android só atualiza uma app assinada sempre com a mesma chave. Sem ela, o GitHub assina com uma chave temporária e publica a Release só como **teste** (dá para instalar, mas não atualiza por cima). Para criar a chave, na box Linux:
+
+```bash
+sudo apt install -y openjdk-17-jre-headless
+keytool -genkeypair -keystore ~/jimmy.keystore -alias jimmy -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=JIMMY"
+base64 -w0 ~/jimmy.keystore > ~/jimmy.keystore.b64
+```
+
+Depois, no GitHub: repositório → **Settings → Secrets and variables → Actions → New repository secret**:
+- `ANDROID_KEYSTORE_BASE64`: o conteúdo de `~/jimmy.keystore.b64`;
+- `ANDROID_KEYSTORE_PASSWORD`: a palavra-passe que escolheste no `keytool`.
+
+Guarda o `~/jimmy.keystore` num sítio seguro e **não o ponhas no repositório**: quem o tiver pode assinar versões como se fossem do JIMMY.
+
 ## Primeira configuração (pelo telemóvel)
 
 1. Na TV vai a **Definições** (ou abre o menu lateral) e vê o endereço e o PIN do **Comando no telemóvel**.

@@ -14,9 +14,10 @@ namespace Platform {
 
 static const char *kHelper = "pt/jimmy/tv/JimmyAndroid";
 
-static jobject context()
+// Kept as a QJniObject while it is used (it holds the reference).
+static QJniObject context()
 {
-    return QNativeInterface::QAndroidApplication::context().object();
+    return QNativeInterface::QAndroidApplication::context();
 }
 
 void init()
@@ -26,14 +27,17 @@ void init()
 
 void keepScreenOn(bool on)
 {
-    QJniObject::callStaticMethod<void>(kHelper, "keepScreenOn", "(Landroid/content/Context;Z)V", context(),
+    const QJniObject ctx = context();
+    QJniObject::callStaticMethod<void>(kHelper, "keepScreenOn", "(Landroid/content/Context;Z)V", ctx.object(),
                                        jboolean(on));
 }
 
 bool installApk(const QString &path)
 {
+    const QJniObject ctx = context();
+    const QJniObject jpath = QJniObject::fromString(path);
     return QJniObject::callStaticMethod<jboolean>(kHelper, "installApk", "(Landroid/content/Context;Ljava/lang/String;)Z",
-                                                  context(), QJniObject::fromString(path).object<jstring>());
+                                                  ctx.object(), jpath.object<jstring>());
 }
 
 QString abi()
