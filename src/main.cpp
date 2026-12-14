@@ -34,6 +34,7 @@
 #include "subsync.h"
 #include "navsound.h"
 #include "playback.h"
+#include "platform.h"
 #include "addonshare.h"
 #include "dlna.h"
 #include "systemcontrol.h"
@@ -75,8 +76,15 @@ int main(int argc, char *argv[])
 
     // libmpv needs C number formatting (decimal point, not comma).
     std::setlocale(LC_NUMERIC, "C");
+    Platform::init();
 
-    if (qEnvironmentVariableIntValue("PRIVATV_MOUSE") != 1) {
+#ifdef Q_OS_ANDROID
+    // Phones and tablets are used by touch: taps stay.
+    const bool hideMouse = false;
+#else
+    const bool hideMouse = qEnvironmentVariableIntValue("PRIVATV_MOUSE") != 1;
+#endif
+    if (hideMouse) {
         QGuiApplication::setOverrideCursor(QCursor(Qt::BlankCursor));
         app.installEventFilter(new NoMouse(&app));
     }
@@ -184,6 +192,7 @@ int main(int argc, char *argv[])
     // used (freed JavaScript objects, the window's spare graphics caches,
     // and the heap's empty pages), so the box has the most room for video.
     QObject::connect(Playback::instance(), &Playback::activeChanged, &app, [&engine] {
+        Platform::keepScreenOn(Playback::isActive());
         if (!Playback::isActive())
             return;
         QTimer::singleShot(8000, &engine, [&engine] {

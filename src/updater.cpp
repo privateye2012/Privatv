@@ -1,7 +1,16 @@
 #include "updater.h"
+#include "paths.h"
+#include "platform.h"
 #include "playback.h"
 #include "settings.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QSaveFile>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -41,6 +50,11 @@ Updater::Updater(Settings *settings, QObject *parent)
 
     m_pollTimer.setInterval(1500);
     connect(&m_pollTimer, &QTimer::timeout, this, &Updater::poll);
+#ifdef Q_OS_ANDROID
+    m_nam = new QNetworkAccessManager(this);
+    m_local = QString::number(PRIVATV_BUILD);
+    return;
+#endif
 
     if (!m_src.isEmpty())
         run({QStringLiteral("git"), QStringLiteral("-c"), QStringLiteral("safe.directory=*"), QStringLiteral("-C"),
@@ -82,6 +96,9 @@ QString Updater::findSource()
 
 bool Updater::canUpdate() const
 {
+#ifdef Q_OS_ANDROID
+    return true;
+#endif
     return !m_src.isEmpty() && geteuid() == 0
            && !QStandardPaths::findExecutable(QStringLiteral("systemd-run")).isEmpty();
 }
@@ -123,6 +140,9 @@ void Updater::check(bool manual)
     if (m_state == QLatin1String("checking") || m_state == QLatin1String("updating"))
         return;
     m_manual = manual;
+#ifdef Q_OS_ANDROID
+    return checkAndroid();
+#endif
     if (m_src.isEmpty()) {
         m_detail = QStringLiteral("no-source");
         setState(QStringLiteral("error"));
@@ -176,6 +196,9 @@ void Updater::update()
 {
     if (!canUpdate() || m_state == QLatin1String("updating"))
         return;
+#ifdef Q_OS_ANDROID
+    return updateAndroid();
+#endif
     QFile::remove(QString::fromLatin1(kStateFile));
     m_step = QString();
     m_progress = -1;
@@ -223,4 +246,82 @@ void Updater::poll()
     }
     // "done": the app is about to be restarted with the new version.
     emit changed();
+}
+
+// ------------------------------------------------------------ Android
+
+void Updater::checkAndroid()
+{
+    setState(QStringLiteral("checking"));
+    QNetworkRequest req(QUrl(QStringLiteral("https://api.github.com/repos/" PRIVATV_REPO "/releases/latest")));
+    req.setRawHeader("Accept", "application/vnd.github+json");
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("JIMMY"));
+    req.setTransferTimeout(20000);
+    QNetworkReply *r = m_nam->get(req);
+    connect(r, &QNetworkReply::finished, this, [this, r] {
+        r->deleteLater();
+        const QJsonObject rel = QJsonDocument::fromJson(r->readAll()).object();
+        if (r->error() != QNetworkReply::NoError || rel.isEmpty()) {
+            m_detail = QStringLiteral("network");
+            return setState(QStringLiteral("error"));
+        }
+        // "android-<build>": newer than this one?
+        const QString tag = rel["tag_name"].toString();
+        const int build = tag.startsWith(QLatin1String("android-")) ? tag.mid(8).toInt() : 0;
+        const QString want = QStringLiteral("jimmy-") + Platform::abi() + QStringLiteral(".apk");
+        m_apkUrl.clear();
+        for (const QJsonValue &a : rel["assets"].toArray())
+            if (a["name"].toString() == want)
+                m_apkUrl = a["browser_download_url"].toString();
+        if (build <= PRIVATV_BUILD || m_apkUrl.isEmpty())
+            return setState(QStringLiteral("latest"));
+        m_remote = tag;
+        setState(QStringLiteral("available"));
+        if (!m_manual && m_remote != m_settings->value("updateLater").toString())
+            emit offer();
+    });
+}
+
+void Updater::updateAndroid()
+{
+    if (m_apkUrl.isEmpty())
+        return;
+    m_step = QString();
+    m_detail = QString();
+    m_progress = 0;
+    setState(QStringLiteral("updating"));
+    const QString path = Paths::cacheDir() + QStringLiteral("/jimmy-update.apk");
+    auto *file = new QSaveFile(path, this);
+    if (!file->open(QIODevice::WriteOnly)) {
+        file->deleteLater();
+        m_detail = QStringLiteral("Sem espaço para descarregar a atualização.");
+        return setState(QStringLiteral("failed"));
+    }
+    QNetworkRequest req{QUrl(m_apkUrl)};
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("JIMMY"));
+    QNetworkReply *r = m_nam->get(req);
+    connect(r, &QNetworkReply::readyRead, this, [r, file] { file->write(r->readAll()); });
+    connect(r, &QNetworkReply::downloadProgress, this, [this](qint64 got, qint64 total) {
+        const int p = total > 0 ? int(got * 100 / total) : -1;
+        if (p != m_progress) {
+            m_progress = p;
+            emit changed();
+        }
+    });
+    connect(r, &QNetworkReply::finished, this, [this, r, file, path] {
+        r->deleteLater();
+        file->write(r->readAll());
+        const bool ok = r->error() == QNetworkReply::NoError && file->commit();
+        file->deleteLater();
+        if (!ok) {
+            m_detail = r->errorString();
+            return setState(QStringLiteral("failed"));
+        }
+        // Android asks to confirm; once installed, the app starts again new.
+        if (!Platform::installApk(path)) {
+            m_detail = QStringLiteral("O Android não abriu o instalador.");
+            return setState(QStringLiteral("failed"));
+        }
+        setState(QStringLiteral("available"));
+    });
 }

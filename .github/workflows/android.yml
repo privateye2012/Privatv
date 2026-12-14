@@ -1,0 +1,165 @@
+# JIMMY for Android (phones, tablets, Android TV): the same code as the
+# Linux box, built as an APK for each processor type on every push, and
+# published as the newest GitHub release (tag android-<n>). The app checks
+# that release and updates itself (Settings → About → Check for updates).
+name: Android
+
+on:
+  push:
+    branches: [claude/zealous-meitner-0g8ohq, main]
+    paths-ignore: ['**.md', 'deploy/**', 'config/firestore.rules']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: 6.5.3
+  NDK_VERSION: 25.1.8937393
+  BUILD_TOOLS: 34.0.0
+
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            qtarch: android_arm64_v8a
+          - abi: armeabi-v7a        # most Android TV boxes run 32-bit apps
+            qtarch: android_armv7
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK and NDK
+        run: |
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install \
+            "ndk;$NDK_VERSION" "platforms;android-34" "build-tools;$BUILD_TOOLS" > /dev/null
+          echo "NDK=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          sudo apt-get install -y ninja-build > /dev/null
+
+      - name: Qt for Android
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: android
+          arch: ${{ matrix.qtarch }}
+          autodesktop: true
+          dir: ${{ runner.temp }}
+          cache: true
+
+      - name: Libraries cache
+        id: deps-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/deps
+          key: deps-${{ matrix.abi }}-${{ hashFiles('android/deps.sh') }}
+
+      - name: Libraries (mpv, OpenSSL, libtorrent)
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          bash android/deps.sh ${{ matrix.abi }} "$NDK" "$RUNNER_TEMP/deps" 2>&1 | tee "$RUNNER_TEMP/deps.log"
+
+      - name: Build the APK
+        run: |
+          set -o pipefail
+          QT="$RUNNER_TEMP/Qt/$QT_VERSION"
+          "$QT/${{ matrix.qtarch }}/bin/qt-cmake" -S . -B build-android -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DQT_HOST_PATH="$QT/gcc_64" \
+            -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$NDK" \
+            -DPRIVATV_DEPS="$RUNNER_TEMP/deps" -DPRIVATV_BUILD=${{ github.run_number }} \
+            -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH \
+            -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=BOTH 2>&1 | tee "$RUNNER_TEMP/build.log"
+          cmake --build build-android --target apk 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+
+      - name: Sign
+        id: sign
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          # Android only updates an app signed with the same key as before:
+          # the key lives in the repository's secrets (see README, Android).
+          # Without it, a throwaway key: the APK installs, but cannot update
+          # one signed with another key.
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ks"; PASS="$KS_PASS"
+            echo "signed=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=no" >> "$GITHUB_OUTPUT"
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: signed with a throwaway key"
+            PASS=throwaway-$RANDOM$RANDOM
+            keytool -genkeypair -keystore "$RUNNER_TEMP/ks" -alias jimmy -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$PASS" -dname "CN=JIMMY test" > /dev/null
+          fi
+          APK=$(find build-android -name '*release*.apk' | head -1)
+          [ -n "$APK" ] || APK=$(find build-android -name '*.apk' | head -1)
+          echo "built: $APK"
+          BT="$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS"
+          "$BT/zipalign" -p -f 4 "$APK" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/ks" --ks-pass "pass:$PASS" --key-pass "pass:$PASS" \
+            --out "jimmy-${{ matrix.abi }}.apk" "$RUNNER_TEMP/aligned.apk"
+          rm -f "$RUNNER_TEMP/ks"
+          "$BT/apksigner" verify "jimmy-${{ matrix.abi }}.apk"
+          ls -la "jimmy-${{ matrix.abi }}.apk"
+
+      # The end of the log as an annotation: readable without opening the job.
+      - name: Show the error
+        if: failure()
+        run: |
+          for f in deps build; do
+            L="$RUNNER_TEMP/$f.log"
+            [ -f "$L" ] || continue
+            MSG=$(grep -iE "error|fatal|cannot|not found|undefined" "$L" | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            [ -n "$MSG" ] && echo "::error title=$f (${{ matrix.abi }}) matches::$MSG"
+            TAIL=$(tail -40 "$L" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=$f (${{ matrix.abi }}) end of log::$TAIL"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jimmy-${{ matrix.abi }}
+          path: jimmy-${{ matrix.abi }}.apk
+          retention-days: 7
+
+  release:
+    needs: apk
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: apks
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          N=${{ github.run_number }}
+          NOTES="JIMMY para Android e Android TV (build $N, ${GITHUB_SHA::7}). arm64-v8a: telemóveis e boxes recentes; armeabi-v7a: a maioria das boxes Android TV."
+          if [ "${{ needs.apk.outputs.signed }}" = "yes" ]; then
+            gh release create "android-$N" apks/*.apk --target "$GITHUB_SHA" --latest \
+              --title "JIMMY Android $N" --notes "$NOTES"
+          else
+            # Throwaway key: for testing only, the apps never update to it.
+            gh release create "android-$N" apks/*.apk --target "$GITHUB_SHA" --prerelease \
+              --title "JIMMY Android $N (teste)" --notes "$NOTES Assinado com uma chave temporária: só para testar (não atualiza por cima)."
+          fi
+          # Keep the last 5 builds.
+          gh release list --limit 100 --json tagName -q '.[].tagName' | grep '^android-' | sort -t- -k2 -n -r \
+            | tail -n +6 | while read -r t; do gh release delete "$t" --yes --cleanup-tag; done

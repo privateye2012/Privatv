@@ -5,10 +5,14 @@
 #include <functional>
 
 class Settings;
+class QNetworkAccessManager;
 
 // Looks on GitHub (the git remote the box was installed from) for a newer
 // version and installs it from inside the app: deploy/update.sh runs as its
 // own systemd unit, so it survives the app being restarted at the end.
+// On Android: the newest release of the repo (tag android-<build>, built by
+// .github/workflows/android.yml) has an APK for each processor; it is
+// downloaded and handed to Android's installer.
 //
 // state: ""          not checked yet
 //        checking    asking GitHub
@@ -59,4 +63,8 @@ private:
     int m_progress = -1;
     bool m_manual = false;
     QTimer m_checkTimer, m_pollTimer;
+    QNetworkAccessManager *m_nam = nullptr;
+    QString m_apkUrl;
+    void checkAndroid();
+    void updateAndroid();
 };

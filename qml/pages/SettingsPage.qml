@@ -8,6 +8,7 @@ import PrivaTV.Core
 FocusScope {
     id: page
 
+    readonly property bool android: Qt.platform.os === "android"
     function esc(t) { return String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
     function onOff() { return [{ value: true, label: I18n.s.on }, { value: false, label: I18n.s.off }] }
     function langList() {
@@ -231,8 +232,10 @@ FocusScope {
             }
 
             // ---------------------------------------------- Network
-            Header { text: I18n.s.network }
+            // Android has its own network and Bluetooth settings.
+            Header { text: I18n.s.network; visible: !page.android }
             NavRow {
+                visible: !page.android
                 icon: "📶"
                 label: I18n.s.wifi
                 value: !System.wifiAvailable ? I18n.s.unavailable
@@ -242,6 +245,7 @@ FocusScope {
                 onOpen: Theme.nav.openDevices("wifi")
             }
             NavRow {
+                visible: !page.android
                 icon: "ᛒ"
                 label: I18n.s.bluetooth
                 value: !System.btAvailable ? I18n.s.unavailable
@@ -427,6 +431,7 @@ FocusScope {
             }
             OptionRow {
                 objectName: "row"; width: col.width
+                visible: !page.android
                 label: I18n.s.audioDevice
                 options: Settings.audioDevices().map(function(d) { return { value: d.value, label: d.value === "auto" ? I18n.s.audioAuto : d.label } })
                 value: Settings.values.audioDevice

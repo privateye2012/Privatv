@@ -1,0 +1,72 @@
+#!/bin/bash
+# The libraries JIMMY needs on Android, for one processor type (ABI):
+#   mpv + ffmpeg   ready-made, from the libmpv AAR on Maven Central
+#   OpenSSL 3      ready-made, from KDAB's android_openssl (also what Qt uses)
+#   libtorrent     built here with the NDK (static), on Boost's headers
+#
+#   android/deps.sh <abi> <ndk-dir> <out-dir>
+# Used by .github/workflows/android.yml; the CMake build takes PRIVATV_DEPS=<out-dir>.
+set -euo pipefail
+
+ABI=$1
+NDK=$2
+OUT=$(mkdir -p "$3" && cd "$3" && pwd)
+WORK=$(mktemp -d)
+MPV_AAR=1.1.0          # dev.jdtech.mpv:libmpv (mpv 0.42)
+MPV_TAG=v0.42.0        # headers of the same mpv
+BOOST=1.84.0
+LIBTORRENT=2.0.10      # the same as on the Linux box
+API=24
+
+echo "== mpv ($ABI)"
+mkdir -p "$OUT/mpv/lib/$ABI" "$OUT/mpv/include/mpv"
+curl -fsSL -o "$WORK/mpv.aar" "https://repo1.maven.org/maven2/dev/jdtech/mpv/libmpv/$MPV_AAR/libmpv-$MPV_AAR.aar"
+unzip -q -o "$WORK/mpv.aar" "jni/$ABI/*" -d "$WORK/aar"
+for so in "$WORK/aar/jni/$ABI"/*.so; do
+    case "$(basename "$so")" in
+        libc++_shared.so|libplayer.so) ;;      # Qt brings its own C++ library; libplayer is Java glue
+        *) cp "$so" "$OUT/mpv/lib/$ABI/" ;;
+    esac
+done
+for h in client.h render.h render_gl.h stream_cb.h; do
+    curl -fsSL -o "$OUT/mpv/include/mpv/$h" "https://raw.githubusercontent.com/mpv-player/mpv/$MPV_TAG/include/mpv/$h"
+done
+
+echo "== OpenSSL ($ABI)"
+git clone -q --depth 1 https://github.com/KDAB/android_openssl "$WORK/openssl"
+mkdir -p "$OUT/openssl/$ABI"
+rm -rf "$OUT/openssl/include"
+cp -r "$WORK/openssl/ssl_3/$ABI/include" "$OUT/openssl/include"     # per processor (configuration.h differs)
+cp "$WORK/openssl/ssl_3/$ABI/libssl_3.so" "$WORK/openssl/ssl_3/$ABI/libcrypto_3.so" "$OUT/openssl/$ABI/"
+
+echo "== Boost headers"
+if [ ! -f "$OUT/boost/boost/version.hpp" ]; then
+    B=boost_${BOOST//./_}
+    curl -fsSL -o "$WORK/boost.tar.gz" "https://archives.boost.io/release/$BOOST/source/$B.tar.gz"
+    mkdir -p "$OUT/boost"
+    tar xzf "$WORK/boost.tar.gz" -C "$WORK" "$B/boost"
+    mv "$WORK/$B/boost" "$OUT/boost/boost"
+fi
+
+echo "== libtorrent $LIBTORRENT ($ABI)"
+curl -fsSL -o "$WORK/lt.tar.gz" \
+    "https://github.com/arvidn/libtorrent/releases/download/v$LIBTORRENT/libtorrent-rasterbar-$LIBTORRENT.tar.gz"
+tar xzf "$WORK/lt.tar.gz" -C "$WORK"
+rm -rf "$OUT/libtorrent"
+cmake -S "$WORK/libtorrent-rasterbar-$LIBTORRENT" -B "$WORK/lt-build" -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI="$ABI" -DANDROID_PLATFORM="android-$API" -DANDROID_STL=c++_shared \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DBUILD_SHARED_LIBS=OFF -Dbuild_tests=OFF -Dbuild_examples=OFF -Dbuild_tools=OFF \
+    -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH \
+    -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=BOTH \
+    -DBOOST_ROOT="$OUT/boost" -DBoost_INCLUDE_DIR="$OUT/boost" -DBoost_NO_SYSTEM_PATHS=ON \
+    -DOPENSSL_ROOT_DIR="$OUT/openssl" -DOPENSSL_INCLUDE_DIR="$OUT/openssl/include" \
+    -DOPENSSL_SSL_LIBRARY="$OUT/openssl/$ABI/libssl_3.so" \
+    -DOPENSSL_CRYPTO_LIBRARY="$OUT/openssl/$ABI/libcrypto_3.so" \
+    -DCMAKE_INSTALL_PREFIX="$OUT/libtorrent"
+cmake --build "$WORK/lt-build" -j"$(nproc)"
+cmake --install "$WORK/lt-build"
+
+rm -rf "$WORK"
+echo "== ready in $OUT"

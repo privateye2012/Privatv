@@ -155,6 +155,10 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
     // PRIVATV_MPV_AO=null: play without sound (machines with no audio device).
     if (qEnvironmentVariableIsSet("PRIVATV_MPV_AO"))
         mpv_set_option_string(h, "ao", qgetenv("PRIVATV_MPV_AO").constData());
+#ifdef Q_OS_ANDROID
+    // Android's own audio output (AudioTrack also sends AC3/DTS to a soundbar).
+    mpv_set_option_string(h, "ao", "audiotrack,opensles");
+#endif
 
     if (mpv_initialize(h) < 0)
         qFatal("PrivaTV: mpv_initialize failed");
@@ -290,6 +294,12 @@ void MpvObject::applySettings(const QVariantMap &s)
         // The copy mode: the direct one ("drm") hands the frames to the
         // Mali GPU as they are, and on the H6 that shows a red picture.
         hwdec = QStringLiteral("drm-copy,auto-safe");
+#ifdef Q_OS_ANDROID
+    // Android's hardware decoder (MediaCodec), copied into the picture mpv
+    // draws inside the app; "no" stays software.
+    if (hwdec != QLatin1String("no"))
+        hwdec = QStringLiteral("mediacodec-copy");
+#endif
     set("hwdec", hwdec);
     set("alang", s.value("audioLang").toString());
     QString slang = s.value("subLang").toString();
@@ -322,7 +332,9 @@ void MpvObject::applySettings(const QVariantMap &s)
         set("cache-secs", m_cacheSecs);
         set("demuxer-readahead-secs", m_cacheSecs);
     }
+#ifndef Q_OS_ANDROID
     set("audio-device", s.value("audioDevice", "auto").toString());
+#endif
     setVoice(s.value("voice", "off").toString());
 
     if (s.value("lowPower", true).toBool()) {
