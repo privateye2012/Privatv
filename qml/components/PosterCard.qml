@@ -114,6 +114,13 @@ Item {
         }
 
         // Watching: pill top-left and the progress line at the bottom.
+        // An alert: which episode is out, or the quality now there.
+        Badge {
+            shown: !!card.item.alertLabel
+            anchors { left: parent.left; top: parent.top; margins: Theme.px(8) }
+            label: card.item.alertLabel || ""
+            labelSize: Theme.px(18)
+        }
         // "Novos episódios": which one is out.
         Badge {
             shown: !!card.item.newEpisode && !card.st.watching
@@ -122,7 +129,7 @@ Item {
             labelSize: Theme.px(18)
         }
         Badge {
-            shown: card.st.watching && !card.landscape
+            shown: card.st.watching && !card.landscape && !card.item.alertLabel
             anchors { left: parent.left; top: parent.top; margins: Theme.px(8) }
             label: "<font color='" + Theme.accent2 + "'>▶</font> " + I18n.s.watchingBadge
             labelSize: Theme.px(18)

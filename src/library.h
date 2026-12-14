@@ -58,6 +58,10 @@ public:
     Q_INVOKABLE bool toggleFavorite(const QVariantMap &item);
     int revision() const { return m_revision; }
     QVariantMap stats() const;
+    // The alerts' own data (inbox, quality watch list, last episodes seen),
+    // kept here so it follows the profile and the account.
+    QVariantMap alertsData() const { return m_alerts; }
+    void setAlertsData(const QVariantMap &d) { m_alerts = d; save(); }
     QVariantList watchedList() const;
 private:
     QHash<QString, QVariantMap> m_pendingSource;   // played, progress not saved yet
@@ -79,6 +83,7 @@ public:
 signals:
     void changed();
     void statsChanged();
+    void alertsReplaced();   // new data from the account
 
 private:
     void save() const;
@@ -93,6 +98,7 @@ private:
     QVariantList m_later;
     QVariantMap m_intros;    // videoId -> {start, end}
     QVariantMap m_stats;     // {total, days: {date: seconds}}
+    QVariantMap m_alerts;
     QHash<QString, double> m_lastPos;   // videoId -> position at the last save
     void countTime(const QString &videoId, double position);
     QVariantList m_picks;

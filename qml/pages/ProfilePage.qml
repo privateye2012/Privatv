@@ -15,13 +15,29 @@ FocusScope {
         { key: "watching", icon: "▶", label: I18n.s.watchingBadge, count: Library.continueWatching.length },
         { key: "favorites", icon: "♥", label: I18n.s.favorites, count: Library.favorites.length },
         { key: "later", icon: "◷", label: I18n.s.later, count: Library.later.length },
-        { key: "watched", icon: "✓", label: I18n.s.watchedPlural, count: Library.watched.length }
+        { key: "watched", icon: "✓", label: I18n.s.watchedPlural, count: Library.watched.length },
+        { key: "alerts", icon: "⚑", label: I18n.s.alerts, count: Alerts.inbox.length + Alerts.watching.length }
     ]
+    // Alerts as posters, with what happened written on them.
+    readonly property var alertItems: Alerts.inbox.map(function(a) {
+        var m = Object.assign({}, a)
+        m.alertLabel = a.kind === "quality" ? "<font color='#4ade80'>●</font> " + a.quality
+                                            : "<font color='#fbbf24'>●</font> T" + a.season + " E" + a.episode
+        return m
+    })
+    readonly property var waitingItems: Alerts.watching.map(function(w) {
+        var m = Object.assign({}, w)
+        m.alertLabel = "⚑ " + w.quality
+        return m
+    })
+    // Seen once the tab is open for a moment.
+    Timer { interval: 2500; running: page.tab === "alerts" && Alerts.unread > 0; onTriggered: Alerts.markAllRead() }
     readonly property var items: tab === "watching" ? Library.continueWatching
                                : tab === "favorites" ? Library.favorites
-                               : tab === "later" ? Library.later : Library.watched
+                               : tab === "later" ? Library.later
+                               : tab === "alerts" ? alertItems.concat(waitingItems) : Library.watched
     readonly property color tabColor: tab === "watching" ? Theme.accent2 : tab === "favorites" ? "#ff4d6d"
-                                    : tab === "later" ? "#fbbf24" : "#4ade80"
+                                    : tab === "later" ? "#fbbf24" : tab === "alerts" ? "#38bdf8" : "#4ade80"
 
     readonly property bool signedIn: Accounts.current.signedIn === true
     readonly property string who: signedIn ? Accounts.current.email : I18n.s.profileGuest
@@ -304,7 +320,7 @@ FocusScope {
             id: tabRow
             anchors { left: header.left; top: statsBand.bottom; topMargin: Theme.px(30) }
             spacing: Theme.px(20)
-            readonly property real tileW: (header.width - spacing * 3) / 4
+            readonly property real tileW: (header.width - spacing * (page.tabs.length - 1)) / page.tabs.length
 
             Repeater {
                 id: tabRep
@@ -314,7 +330,7 @@ FocusScope {
                     width: tabRow.tileW; height: Theme.px(120)
                     readonly property bool selected: page.tab === modelData.key
                     readonly property color tint: modelData.key === "watching" ? Theme.accent2
-                                                : modelData.key === "favorites" ? "#ff4d6d" : modelData.key === "later" ? "#fbbf24" : "#4ade80"
+                                                : modelData.key === "favorites" ? "#ff4d6d" : modelData.key === "later" ? "#fbbf24" : modelData.key === "alerts" ? "#38bdf8" : "#4ade80"
                     scale: activeFocus ? 1.05 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
 
@@ -366,6 +382,12 @@ FocusScope {
     // The tab's titles in rows by kind: films, series, the rest. "A ver"
     // uses wide cards with the picture and how far you got.
     readonly property var sections: {
+        if (tab === "alerts") {
+            var a = []
+            if (alertItems.length) a.push({ kind: "preset", items: alertItems, title: I18n.s.alertsInbox + "  ·  " + alertItems.length })
+            if (waitingItems.length) a.push({ kind: "preset", items: waitingItems, title: I18n.s.alertsWaiting + "  ·  " + waitingItems.length })
+            return a
+        }
         var by = { movie: [], series: [], other: [] }
         for (var i = 0; i < items.length; ++i) {
             var t = items[i].type
@@ -413,7 +435,7 @@ FocusScope {
         spacing: Theme.px(14)
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: page.tab === "watching" ? "▶" : page.tab === "favorites" ? "♥" : page.tab === "later" ? "◷" : "✓"
+            text: page.tab === "watching" ? "▶" : page.tab === "favorites" ? "♥" : page.tab === "later" ? "◷" : page.tab === "alerts" ? "⚑" : "✓"
             color: page.tabColor
             opacity: 0.6
             font.pixelSize: Theme.px(90); font.bold: true
@@ -422,7 +444,8 @@ FocusScope {
             anchors.horizontalCenter: parent.horizontalCenter
             text: page.tab === "watching" ? I18n.s.profileEmptyWatching
                   : page.tab === "favorites" ? I18n.s.profileEmptyFavorites
-                  : page.tab === "later" ? I18n.s.profileEmptyLater : I18n.s.profileEmptyWatched
+                  : page.tab === "later" ? I18n.s.profileEmptyLater
+                  : page.tab === "alerts" ? I18n.s.profileEmptyAlerts : I18n.s.profileEmptyWatched
             color: Theme.dim
             font.pixelSize: Theme.fontNormal
         }

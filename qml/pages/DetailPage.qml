@@ -323,7 +323,7 @@ FocusScope {
         opacity: page.loaded ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.slow } }
 
-        readonly property var items: [trailerAct, favAct, laterAct, seenAct, dropAct].filter(function(i) { return i.visible })
+        readonly property var items: [trailerAct, favAct, laterAct, alertAct, seenAct, dropAct].filter(function(i) { return i.visible })
         function enter() { if (items.length) items[0].forceActiveFocus() }
         function move(from, step) {
             var i = items.indexOf(from) + step
@@ -370,6 +370,24 @@ FocusScope {
                 hint: later ? I18n.s.laterRemove : I18n.s.laterAdd
                 onActivated: if (Library.toggleLater(page.meta)) Theme.nav.toast(I18n.s.laterDone)
             }
+            // "Avisar quando houver 1080p": each OK goes to the next choice.
+            CornerAction {
+                id: alertAct
+                readonly property string want: (Alerts.watching, Alerts.qualityFor(page.preview.id))
+                readonly property var order: ["", "1080p", "4K", "720p"]
+                readonly property string nextQ: order[(order.indexOf(want) + 1) % order.length]
+                visible: page.meta.type === "movie" || page.preview.type === "movie"
+                symbol: "⚑"
+                on: want !== ""
+                onColor: "#4ade80"
+                caption: want ? want : I18n.s.alertShort
+                hint: nextQ ? I18n.s.alertSet.replace("%1", nextQ) : I18n.s.alertOff
+                onActivated: {
+                    var q = nextQ
+                    Alerts.setQualityAlert(page.meta, q)
+                    Theme.nav.toast(q ? I18n.s.alertSetDone.replace("%1", q) : I18n.s.alertRemoved)
+                }
+            }
             CornerAction {
                 id: seenAct
                 readonly property bool seen: (Library.revision, Library.isWatched(page.preview.id))
@@ -407,6 +425,12 @@ FocusScope {
             opacity: corner.focused ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.fast } }
         }
+    }
+
+    Connections {
+        target: Alerts
+        // It was there already: no need to wait.
+        function onQualityNow(id, q) { if (id === page.preview.id) Theme.nav.toast(I18n.s.alertAlready.replace("%1", q)) }
     }
 
     component CornerAction: Item {

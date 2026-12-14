@@ -150,6 +150,12 @@ A página do perfil mostra também:
 - **Ver mais tarde**: na página de um título, ◷ junta-o à lista (fica também no perfil). Quando o começas a ver, passa para «Continuar a ver».
 - **Porque viste X**: a seguir à primeira fila, títulos do mesmo género do último que viste, sem os que já viste. Funciona sem chave TMDB.
 
+## Avisos: episódios novos e filmes com a qualidade que queres
+
+- **Episódio novo**: a box verifica sozinha, um pouco depois de ligar e depois de 6 em 6 horas, as séries que segues (favoritas, a ver ou com episódios vistos). Quando sai um episódio, aparece um aviso no canto da TV (nunca por cima de um filme: espera que acabe) e também no comando do telemóvel, se estiver aberto.
+- **Avisar quando houver qualidade**: na página de um filme, **⚑ Avisar**. Cada OK passa para a escolha seguinte: 1080p, 4K, 720p e desligado. Se já houver essa qualidade, diz logo. Senão, a box volta a procurar nas tuas extensões de 6 em 6 horas e avisa quando aparecer. Gravações de cinema (CAM, TS) não contam. Ao fim de 6 meses, o pedido é esquecido.
+- Em **O meu perfil → Avisos** ficam as novidades (com «● T2 E8» ou «● 1080p» na capa) e os filmes à espera de qualidade. Os avisos seguem a conta, como a biblioteca.
+
 ## Saltar intro
 
 Num episódio, durante a intro aparece **⏭ Saltar intro**: OK salta para o fim dela, Voltar deixa-a correr. Em Definições → Reprodutor, «Saltar intros sozinho» salta sem perguntar.

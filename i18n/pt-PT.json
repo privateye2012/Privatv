@@ -498,5 +498,18 @@
  "gameNewBest": "Novo recorde: %1!",
  "gamePoints": "PONTOS",
  "gameRecord": "RECORDE",
- "gameRules": "Apanha todos os ossos e foge dos gatos. Os ossos dourados dos cantos assustam os gatos: aí é o Jimmy que os apanha. Cada nível tem um labirinto novo."
+ "gameRules": "Apanha todos os ossos e foge dos gatos. Os ossos dourados dos cantos assustam os gatos: aí é o Jimmy que os apanha. Cada nível tem um labirinto novo.",
+ "alerts": "Avisos",
+ "alertsInbox": "Novidades",
+ "alertsWaiting": "À espera de qualidade",
+ "alertShort": "Avisar",
+ "alertSet": "Avisar quando houver %1",
+ "alertOff": "Deixar de avisar",
+ "alertSetDone": "Vou avisar quando houver %1",
+ "alertRemoved": "Aviso tirado",
+ "alertAlready": "Já existe em %1: podes ver agora",
+ "alertEpisodeTitle": "Episódio novo",
+ "alertQualityTitle": "Já há %1",
+ "alertWhere": "Abre o filme para ver",
+ "profileEmptyAlerts": "Sem avisos. Avisamos quando sair um episódio de uma série que segues; num filme, ⚑ avisa quando houver a qualidade que queres."
 }

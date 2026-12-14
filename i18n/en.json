@@ -498,5 +498,18 @@
  "gameNewBest": "New record: %1!",
  "gamePoints": "POINTS",
  "gameRecord": "RECORD",
- "gameRules": "Catch all the bones and run from the cats. The golden bones in the corners scare the cats: then Jimmy can catch them. Every level has a new maze."
+ "gameRules": "Catch all the bones and run from the cats. The golden bones in the corners scare the cats: then Jimmy can catch them. Every level has a new maze.",
+ "alerts": "Alerts",
+ "alertsInbox": "New",
+ "alertsWaiting": "Waiting for quality",
+ "alertShort": "Alert",
+ "alertSet": "Alert me when there's %1",
+ "alertOff": "Stop alerting",
+ "alertSetDone": "I'll let you know when there's %1",
+ "alertRemoved": "Alert removed",
+ "alertAlready": "Already in %1: you can watch it now",
+ "alertEpisodeTitle": "New episode",
+ "alertQualityTitle": "Now in %1",
+ "alertWhere": "Open the film to watch",
+ "profileEmptyAlerts": "No alerts. You'll be told when a series you follow has a new episode; on a film, ⚑ alerts you when the quality you want is there."
 }

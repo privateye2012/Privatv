@@ -28,6 +28,7 @@ qt_add_executable(privatv
     src/addonmanager.h src/addonmanager.cpp
     src/iptv.h src/iptv.cpp
     src/library.h src/library.cpp
+    src/alerts.h src/alerts.cpp
     src/accounts.h src/accounts.cpp
     src/remoteserver.h src/remoteserver.cpp
     src/torrentengine.h src/torrentengine.cpp
@@ -60,6 +61,7 @@ qt_add_qml_module(privatv
         qml/components/OptionRow.qml
         qml/components/TextRow.qml
         qml/components/Toast.qml
+        qml/components/AlertCard.qml
         qml/components/UpdateDialog.qml
         qml/components/AccountDialog.qml
         qml/components/ShareDialog.qml

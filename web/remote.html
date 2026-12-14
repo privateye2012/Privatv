@@ -806,6 +806,11 @@ async function pollNow() {
     if (nowTarget.kind === "box") {
       const s = await api("/api/box/status");
       nowState = s && s.title !== undefined ? s : null;
+      // A new alert on the box (new episode, quality now there): once.
+      if (s && s.alert && s.alert.at > Number(localStorage.getItem("jimmyAlertAt") || 0)) {
+        if (Date.now() - s.alert.at < 86400000) toast("🔔 " + s.alert.text, 6000);
+        localStorage.setItem("jimmyAlertAt", String(s.alert.at));
+      }
     } else {
       const s = await api("/api/cast/status?target=" + encodeURIComponent(nowTarget.id));
       if (nowState) Object.assign(nowState, { position: s.position || 0, duration: s.duration || 0, paused: s.state === "PAUSED_PLAYBACK" || s.state === "paused", loading: !s.duration });

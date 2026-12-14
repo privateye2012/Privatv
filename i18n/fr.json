@@ -498,5 +498,18 @@
  "gameNewBest": "Nouveau record : %1 !",
  "gamePoints": "POINTS",
  "gameRecord": "RECORD",
- "gameRules": "Attrapez tous les os et fuyez les chats. Les os dorés des coins effraient les chats : Jimmy peut alors les attraper. Chaque niveau a un nouveau labyrinthe."
+ "gameRules": "Attrapez tous les os et fuyez les chats. Les os dorés des coins effraient les chats : Jimmy peut alors les attraper. Chaque niveau a un nouveau labyrinthe.",
+ "alerts": "Alertes",
+ "alertsInbox": "Nouveautés",
+ "alertsWaiting": "En attente de qualité",
+ "alertShort": "Alerter",
+ "alertSet": "M'alerter quand il y a %1",
+ "alertOff": "Ne plus alerter",
+ "alertSetDone": "Je vous préviens quand il y a %1",
+ "alertRemoved": "Alerte retirée",
+ "alertAlready": "Déjà en %1 : vous pouvez le regarder",
+ "alertEpisodeTitle": "Nouvel épisode",
+ "alertQualityTitle": "Maintenant en %1",
+ "alertWhere": "Ouvrez le film pour le regarder",
+ "profileEmptyAlerts": "Aucune alerte. Vous serez prévenu quand une série suivie a un nouvel épisode ; sur un film, ⚑ prévient quand la qualité voulue est là."
 }

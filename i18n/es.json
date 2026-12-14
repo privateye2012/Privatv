@@ -498,5 +498,18 @@
  "gameNewBest": "¡Nuevo récord: %1!",
  "gamePoints": "PUNTOS",
  "gameRecord": "RÉCORD",
- "gameRules": "Atrapa todos los huesos y huye de los gatos. Los huesos dorados de las esquinas asustan a los gatos: entonces Jimmy puede atraparlos. Cada nivel tiene un laberinto nuevo."
+ "gameRules": "Atrapa todos los huesos y huye de los gatos. Los huesos dorados de las esquinas asustan a los gatos: entonces Jimmy puede atraparlos. Cada nivel tiene un laberinto nuevo.",
+ "alerts": "Avisos",
+ "alertsInbox": "Novedades",
+ "alertsWaiting": "Esperando calidad",
+ "alertShort": "Avisar",
+ "alertSet": "Avisar cuando haya %1",
+ "alertOff": "Dejar de avisar",
+ "alertSetDone": "Te aviso cuando haya %1",
+ "alertRemoved": "Aviso quitado",
+ "alertAlready": "Ya está en %1: puedes verla ahora",
+ "alertEpisodeTitle": "Episodio nuevo",
+ "alertQualityTitle": "Ya hay %1",
+ "alertWhere": "Abre la película para verla",
+ "profileEmptyAlerts": "Sin avisos. Te avisamos cuando una serie que sigues tenga un episodio nuevo; en una película, ⚑ avisa cuando haya la calidad que quieres."
 }

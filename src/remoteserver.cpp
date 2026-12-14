@@ -554,7 +554,21 @@ bool RemoteServer::handleCast(QTcpSocket *s, const Request &r, const QJsonObject
         return true;
     }
     if (r.path == "/api/box/status") {
-        replyJson(s, QJsonObject::fromVariantMap(Playback::info()));
+        QJsonObject st = QJsonObject::fromVariantMap(Playback::info());
+        // The newest alert (a new episode, a film in the quality wanted):
+        // the phone shows it once.
+        if (m_library) {
+            const QVariantList inbox = m_library->alertsData().value("inbox").toList();
+            if (!inbox.isEmpty()) {
+                const QVariantMap a = inbox.first().toMap();
+                const QString text = a.value("kind") == QLatin1String("quality")
+                    ? QStringLiteral("Já há %1: %2").arg(a.value("quality").toString(), a.value("name").toString())
+                    : QStringLiteral("Episódio novo: %1 · T%2 E%3").arg(a.value("name").toString(), a.value("season").toString(),
+                                                                        a.value("episode").toString());
+                st["alert"] = QJsonObject{{"at", a.value("at").toDouble()}, {"text", text}};
+            }
+        }
+        replyJson(s, st);
         return true;
     }
     if (r.path == "/api/box/control") {

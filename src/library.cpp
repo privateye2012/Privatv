@@ -33,6 +33,7 @@ void Library::reload()
     m_later.clear();
     m_intros.clear();
     m_stats.clear();
+    m_alerts.clear();
     QFile f(libraryFile());
     if (f.open(QIODevice::ReadOnly)) {
         const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
@@ -41,6 +42,7 @@ void Library::reload()
         m_later = o["later"].toArray().toVariantList();
         m_intros = o["intros"].toObject().toVariantMap();
         m_stats = o["stats"].toObject().toVariantMap();
+        m_alerts = o["alerts"].toObject().toVariantMap();
         m_watched = o["watched"].toObject().toVariantMap();
         m_subs = o["subs"].toObject().toVariantMap();
         m_picks = o["picks"].toArray().toVariantList();
@@ -49,12 +51,13 @@ void Library::reload()
         m_watched.clear();
         m_subs.clear();
     }
+    emit alertsReplaced();
     touch();
 }
 
 QVariantMap Library::data() const
 {
-    return {{"continue", m_continue}, {"favorites", m_favorites}, {"later", m_later}, {"intros", m_intros}, {"stats", m_stats}, {"watched", m_watched}, {"subs", m_subs}, {"picks", m_picks}};
+    return {{"continue", m_continue}, {"favorites", m_favorites}, {"later", m_later}, {"intros", m_intros}, {"stats", m_stats}, {"alerts", m_alerts}, {"watched", m_watched}, {"subs", m_subs}, {"picks", m_picks}};
 }
 
 void Library::setData(const QVariantMap &data)
@@ -71,6 +74,10 @@ void Library::setData(const QVariantMap &data)
         m_later = data.value("later").toList();
     if (data.contains("intros"))
         m_intros = data.value("intros").toMap();
+    if (data.contains("alerts")) {
+        m_alerts = data.value("alerts").toMap();
+        emit alertsReplaced();
+    }
     if (data.contains("stats")) {
         // Several boxes count on their own: keep the larger of each.
         const QVariantMap other = data.value("stats").toMap();
@@ -97,6 +104,7 @@ void Library::save() const
                                 {"later", QJsonArray::fromVariantList(m_later)},
                                 {"intros", QJsonObject::fromVariantMap(m_intros)},
                                 {"stats", QJsonObject::fromVariantMap(m_stats)},
+                                {"alerts", QJsonObject::fromVariantMap(m_alerts)},
                                           {"favorites", QJsonArray::fromVariantList(m_favorites)}})
                     .toJson(QJsonDocument::Compact));
 }

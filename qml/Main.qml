@@ -147,6 +147,11 @@ ApplicationWindow {
     }
 
     Toast { id: toastBox }
+    AlertCard { id: alertCard; held: win.playing }
+    Connections {
+        target: Alerts
+        function onNewAlert(a) { alertCard.add(a) }
+    }
 
     // ------------------------------------------------------------ account
 
