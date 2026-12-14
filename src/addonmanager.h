@@ -113,7 +113,5 @@ private:
     qint64 m_newEpisodesAt = 0;
     QTimer m_rowSave;
     void saveRowCache();
-    QJsonArray m_collection;      // cached official collection
-    qint64 m_collectionAt = 0;    // when it was fetched (ms)
     QVariantList markInstalled(const QJsonArray &collection) const;
 };

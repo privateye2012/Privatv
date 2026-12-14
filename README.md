@@ -228,7 +228,7 @@ A **legenda que escolheste e o acerto** (atraso e velocidade) ficam guardados pa
 
 ## Extensões pelo telemóvel
 
-No telemóvel, o separador **Extensões** mostra as que tens (remover, mudar a ordem, configurar) e o **catálogo oficial do Stremio** com pesquisa e categorias (Filmes, Séries, Anime, Legendas, TV e canais): um toque e fica instalada na box. Na TV, a página Extensões tem o mesmo catálogo em **Descobrir**, também com pesquisa e categorias. Qualquer outra extensão do Stremio instala-se colando o endereço (`…/manifest.json` ou `stremio://…`) no telemóvel ou na TV.
+No telemóvel, o separador **Extensões** mostra as que tens (remover, mudar a ordem, configurar) e as **extensões oficiais** (Cinemeta, OpenSubtitles, WatchHub e YouTube): um toque e fica instalada na box. Na TV, a página Extensões tem as mesmas em **Descobrir**. A lista está dentro da app e não vem de nenhum catálogo de fora, por isso a app nunca sugere extensões de terceiros. Qualquer outra extensão do Stremio instala-se colando o endereço (`…/manifest.json` ou `stremio://…`) no telemóvel ou na TV.
 
 ## Partilhar com um amigo
 
@@ -360,4 +360,4 @@ descarrega só a parte que estás a ver e apaga tudo uns minutos depois de parar
 
 ## Aviso legal
 
-O JIMMY é um leitor: não aloja, não vende nem fornece filmes, séries ou canais, e não recebe dinheiro por nenhum conteúdo. Vem só com extensões oficiais (Cinemeta, OpenSubtitles, WatchHub e YouTube) e não traz, não sugere nem desbloqueia extensões de terceiros. O que cada pessoa instala e vê é da sua responsabilidade: usa só fontes a que tenhas direito. O mesmo texto está na app, em Definições → Sobre → Aviso legal.
+O JIMMY é um leitor: não aloja, não vende nem fornece filmes, séries ou canais, e não recebe dinheiro por nenhum conteúdo. Vem só com extensões oficiais (Cinemeta, OpenSubtitles, WatchHub e YouTube) e não traz, não sugere nem desbloqueia extensões de terceiros: em Extensões → Descobrir aparecem só essas quatro, numa lista que está dentro da app (não vem de nenhum catálogo de fora). Outra extensão só se instala colando o endereço dela. O que cada pessoa instala e vê é da sua responsabilidade: usa só fontes a que tenhas direito. O mesmo texto está na app, em Definições → Sobre → Aviso legal.

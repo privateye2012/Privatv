@@ -214,7 +214,7 @@
  "addonsPhone": "Más fácil desde el móvil: abre %1 → Extensões (PIN %2) e instala con un toque o pega la dirección.",
  "addonsInstalled": "Instaladas",
  "addonsDiscover": "Descubrir",
- "addonsDiscoverHint": "Catálogo oficial de Stremio",
+ "addonsDiscoverHint": "Solo extensiones oficiales. Otras: pega la dirección del manifest.json.",
  "addonsInstalledOne": "Instalada ✓",
  "addonsSetupPhone": "Configurar en el móvil",
  "watchingBadge": "Viendo",

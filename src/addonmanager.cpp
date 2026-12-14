@@ -158,10 +158,10 @@ void AddonManager::getJson(const QString &url, std::function<void(QJsonObject, Q
 
 // ---------------------------------------------------------------- browse
 
-// Official add-ons only: the list Stremio itself ships. Anything else can still
-// be installed by pasting its address.
-static const char *kCollection = "https://api.strem.io/addonscollection.json";
-
+// What "Descobrir" offers: only official add-ons, chosen here and kept in
+// the app (no list fetched from elsewhere, so nothing can turn up that the
+// app would then be suggesting). Anything else can still be installed by
+// pasting its address.
 static QJsonArray builtinCollection()
 {
     auto e = [](const char *url, const char *id, const char *name, const char *desc, QJsonArray types,
@@ -235,29 +235,7 @@ void AddonManager::browse(const QJSValue &callback)
 
 void AddonManager::browse(std::function<void(QVariantList)> done)
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (!m_collection.isEmpty() && now - m_collectionAt < 6 * 3600 * 1000) {
-        done(markInstalled(m_collection));
-        return;
-    }
-    const QString env = qEnvironmentVariable("PRIVATV_ADDON_COLLECTION");
-    QNetworkRequest req{QUrl(env.isEmpty() ? QString::fromLatin1(kCollection) : env)};
-    req.setTransferTimeout(15000);
-    QNetworkReply *reply = m_nam->get(req);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, done, now] {
-        reply->deleteLater();
-        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-        QJsonArray list = doc.isArray() ? doc.array() : doc.object()["addons"].toArray();
-        if (reply->error() == QNetworkReply::NoError && !list.isEmpty()) {
-            m_collection = list;
-            m_collectionAt = now;
-        } else if (m_collection.isEmpty()) {
-            list = builtinCollection();
-        } else {
-            list = m_collection;
-        }
-        done(markInstalled(list));
-    });
+    done(markInstalled(builtinCollection()));
 }
 
 void AddonManager::call(QJSValue cb, const QVariantList &args)
