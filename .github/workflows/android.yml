@@ -78,6 +78,8 @@ jobs:
         run: |
           set -o pipefail
           QT="$RUNNER_TEMP/Qt/$QT_VERSION"
+          chmod +x "$QT"/*/bin/* "$QT"/*/libexec/* 2>/dev/null || true
+          ls "$QT"
           "$QT/${{ matrix.qtarch }}/bin/qt-cmake" -S . -B build-android -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DQT_HOST_PATH="$QT/gcc_64" \
