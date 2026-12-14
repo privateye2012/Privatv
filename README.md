@@ -71,19 +71,15 @@ A mesma app, do mesmo código, também corre em **boxes Android TV, telemóveis 
 
 **Diferenças no Android:** o Wi-Fi, o Bluetooth e a saída de som são os do Android (não aparecem nas Definições); o vídeo usa o descodificador do aparelho (MediaCodec); os sons dos menus, os trailers do YouTube e o acerto automático das legendas pela voz ainda não funcionam (precisam de programas que só existem no Linux).
 
-**Chave de assinatura (uma vez só).** O Android só atualiza uma app assinada sempre com a mesma chave. Sem ela, o GitHub assina com uma chave temporária e publica a Release só como **teste** (dá para instalar, mas não atualiza por cima). Para criar a chave, na box Linux:
+**Chave de assinatura (uma vez só).** O Android só atualiza uma app assinada sempre com a mesma chave. Sem ela, o GitHub assina com uma chave temporária e publica a Release só como **teste**: dá para instalar, mas a app não a encontra em «Procurar atualizações» nem a instala por cima. Para criar a chave, na box Linux:
 
 ```bash
-sudo apt install -y openjdk-17-jre-headless
-keytool -genkeypair -keystore ~/jimmy.keystore -alias jimmy -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=JIMMY"
-base64 -w0 ~/jimmy.keystore > ~/jimmy.keystore.b64
+cd ~/Privatv && ./android/make-key.sh
 ```
 
-Depois, no GitHub: repositório → **Settings → Secrets and variables → Actions → New repository secret**:
-- `ANDROID_KEYSTORE_BASE64`: o conteúdo de `~/jimmy.keystore.b64`;
-- `ANDROID_KEYSTORE_PASSWORD`: a palavra-passe que escolheste no `keytool`.
+O script cria a chave em `~/.jimmy-android` e guarda-a nos segredos do repositório (`ANDROID_KEYSTORE_BASE64` e `ANDROID_KEYSTORE_PASSWORD`) com o teu token do GitHub (usa o que está no endereço do repositório, ou pede-o). Nada aparece no ecrã. A seguir manda o GitHub compilar uma versão assinada. A partir daí, a app no Android atualiza-se sozinha. A versão de teste que já estiver instalada tem de ser desinstalada uma vez, porque foi assinada com outra chave.
 
-Guarda o `~/jimmy.keystore` num sítio seguro e **não o ponhas no repositório**: quem o tiver pode assinar versões como se fossem do JIMMY.
+Guarda uma cópia de `~/.jimmy-android` num sítio seguro e **não a ponhas no repositório**: sem ela a app deixa de poder ser atualizada, e quem a tiver pode assinar versões como se fossem do JIMMY.
 
 ## Primeira configuração (pelo telemóvel)
 
