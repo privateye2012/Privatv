@@ -79,16 +79,16 @@ FocusScope {
 
     Text {
         id: heading
-        x: Theme.px(60); y: Theme.px(50)
+        x: Theme.px(Theme.phone ? 30 : 60); y: Theme.px(Theme.phone ? 34 : 50)
         text: I18n.s.addons
         color: Theme.text
-        font.pixelSize: Theme.fontTitle
+        font.pixelSize: Theme.phone ? Theme.fontLarge * 1.3 : Theme.fontTitle
         font.bold: true
     }
     // Top right, small: share these add-ons with a friend (QR code).
     Item {
         id: shareLink
-        anchors { right: parent.right; rightMargin: Theme.px(60); verticalCenter: heading.verticalCenter }
+        anchors { right: parent.right; rightMargin: Theme.px(Theme.phone ? 30 : 60); verticalCenter: heading.verticalCenter }
         width: shareText.implicitWidth; height: shareText.implicitHeight + Theme.px(8)
         readonly property bool lit: activeFocus || shareMouse.containsMouse
         Text {
@@ -114,7 +114,7 @@ FocusScope {
     Text {
         id: hint
         anchors { left: heading.left; top: heading.bottom; topMargin: Theme.px(10) }
-        width: parent.width - Theme.px(120)
+        width: parent.width - Theme.px(Theme.phone ? 60 : 120)
         text: I18n.s.addonsHint
         color: Theme.dim
         font.pixelSize: Theme.fontSmall
@@ -124,7 +124,8 @@ FocusScope {
     // The phone is the easy way to type an address.
     Rectangle {
         id: phoneTip
-        visible: Remote.running && Remote.addresses.length > 0
+        // (On the phone itself: no need.)
+        visible: !Theme.phone && Remote.running && Remote.addresses.length > 0
         anchors { left: heading.left; top: hint.bottom; topMargin: Theme.px(18) }
         width: Math.min(page.width - Theme.px(120), tipText.implicitWidth + Theme.px(48))
         height: visible ? tipText.implicitHeight + Theme.px(28) : 0
@@ -264,7 +265,7 @@ FocusScope {
 
     ListView {
         id: list
-        anchors { top: filters.visible ? filters.bottom : tabs.bottom; topMargin: Theme.px(24); left: parent.left; leftMargin: Theme.px(60); right: parent.right; rightMargin: Theme.px(60); bottom: parent.bottom }
+        anchors { top: filters.visible ? filters.bottom : tabs.bottom; topMargin: Theme.px(24); left: parent.left; leftMargin: Theme.px(Theme.phone ? 30 : 60); right: parent.right; rightMargin: Theme.px(Theme.phone ? 30 : 60); bottom: parent.bottom }
         model: page.discover ? page.shown : Addons.addons
         clip: true
         spacing: Theme.px(12)
@@ -338,7 +339,7 @@ FocusScope {
                 }
                 TvButton {
                     id: upBtn
-                    visible: !page.discover
+                    visible: !page.discover && !Theme.phone
                     text: "▲"
                     focus: !page.discover
                     onClicked: Addons.move(modelData.transportUrl, -1)
@@ -346,7 +347,7 @@ FocusScope {
                 }
                 TvButton {
                     id: downBtn
-                    visible: !page.discover
+                    visible: !page.discover && !Theme.phone
                     text: "▼"
                     onClicked: Addons.move(modelData.transportUrl, 1)
                     KeyNavigation.left: upBtn

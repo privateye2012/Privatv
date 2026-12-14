@@ -612,10 +612,12 @@ FocusScope {
                 text: I18n.s.legalTitle
                 onClicked: notice.show({ title: I18n.s.legalTitle, body: I18n.s.legalText.replace(/\n/g, "<br>") })
             }
+            ActionRow { text: I18n.s.diagTitle; onClicked: diag.show() }
             ActionRow { text: I18n.s.resetDefaults; onClicked: Settings.resetToDefaults() }
             ActionRow { text: I18n.s.quit; onClicked: Qt.quit() }
         }
     }
 
     NoticeDialog { id: notice }
+    DiagDialog { id: diag }
 }

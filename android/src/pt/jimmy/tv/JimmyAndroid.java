@@ -3,20 +3,24 @@ package pt.jimmy.tv;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import android.view.WindowManager;
 import java.io.File;
 
 // Small things the app (C++) asks of Android.
 public class JimmyAndroid {
-    // While a film plays the screen must not go dark.
-    public static void keepScreenOn(Context c, final boolean on) {
+    // While a film plays the screen must not go dark, and a phone shows it
+    // sideways (the menus follow how it is held; a TV is always sideways).
+    public static void playing(Context c, final boolean on) {
         if (!(c instanceof Activity)) return;
         final Activity a = (Activity) c;
         a.runOnUiThread(new Runnable() {
             public void run() {
                 if (on) a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                a.setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                             : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             }
         });
     }

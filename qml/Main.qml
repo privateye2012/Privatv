@@ -17,10 +17,13 @@ ApplicationWindow {
     // The whole screen: a film, or a game of the arcade.
     readonly property bool fullScreen: playing || (stack.currentItem !== null && stack.currentItem.fullScreen === true)
 
+    // A phone held upright gets its own layout; turned sideways (or a TV)
+    // the TV one. Upright, the screen is laid out 650 units wide.
+    Binding { target: Theme; property: "phone"; value: win.height > win.width }
     Binding {
         target: Theme
         property: "u"
-        value: Math.min(win.width / 1920, win.height / 1080) * (Settings.values.uiScale || 1)
+        value: (Theme.phone ? win.width / 650 : Math.min(win.width / 1920, win.height / 1080)) * (Settings.values.uiScale || 1)
     }
     Component.onCompleted: Theme.nav = win
     // Menu sounds stay quiet while a film or channel is on.
@@ -58,6 +61,10 @@ ApplicationWindow {
     function openItem(item) {
         stack.push(detailPage, { preview: item })
     }
+    // Phone: "Ver tudo" on a row.
+    function openCatalog(descriptor, title) {
+        stack.push(catalogPage, { descriptor: descriptor, title: title })
+    }
     function openStreams(meta, videoId, videoTitle) {
         stack.push(streamsPage, { meta: meta, videoId: videoId, videoTitle: videoTitle })
     }
@@ -93,6 +100,9 @@ ApplicationWindow {
             sidebar.forceActiveFocus()
         } else if (stack.depth > 1) {
             stack.pop()
+        } else if (Theme.phone) {
+            if (section !== "home") selectSection("home", true)
+            else Qt.quit()
         } else {
             focusSidebar()
         }
@@ -109,7 +119,8 @@ ApplicationWindow {
         StackView {
             id: stack
             anchors.fill: parent
-            anchors.leftMargin: win.fullScreen ? 0 : Theme.px(100)
+            anchors.leftMargin: win.fullScreen || Theme.phone ? 0 : Theme.px(100)
+            anchors.bottomMargin: Theme.phone && !win.fullScreen ? tabs.height : 0
             focus: true
             initialItem: homePage
 
@@ -129,11 +140,20 @@ ApplicationWindow {
         SideBar {
             id: sidebar
             anchors { top: parent.top; bottom: parent.bottom; left: parent.left }
-            visible: !win.fullScreen
+            visible: !win.fullScreen && !Theme.phone
             current: win.section
             z: 10
             onSelected: (s) => win.selectSection(s, true)
             Keys.onRightPressed: win.focusContent()
+        }
+
+        PhoneTabs {
+            id: tabs
+            visible: Theme.phone && !win.fullScreen
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            current: win.section
+            z: 10
+            onSelected: (s) => win.selectSection(s, true)
         }
 
         Keys.onEscapePressed: win.goBack()
@@ -243,6 +263,7 @@ ApplicationWindow {
     Component { id: gamePage; GamePage {} }
     Component { id: devicesPage; DevicesPage {} }
     Component { id: detailPage; DetailPage {} }
+    Component { id: catalogPage; CatalogPage {} }
     Component { id: streamsPage; StreamsPage {} }
     Component { id: playerPage; PlayerPage {} }
 }

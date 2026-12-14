@@ -50,7 +50,7 @@ FocusScope {
             MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(10); onClicked: { opt.forceActiveFocus(); opt.step(-1) } }
         }
         Text {
-            width: Theme.px(300)
+            width: Theme.px(Theme.phone ? 190 : 300)
             horizontalAlignment: Text.AlignHCenter
             anchors.verticalCenter: parent.verticalCenter
             text: opt.index >= 0 ? opt.options[opt.index].label : String(opt.value)

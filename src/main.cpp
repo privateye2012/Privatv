@@ -40,6 +40,7 @@
 #include "systemcontrol.h"
 #include "updater.h"
 #include "aiassistant.h"
+#include "diagnostics.h"
 
 namespace {
 // A TV app: the box's remote, a keyboard or the phone. No mouse pointer, and
@@ -68,6 +69,7 @@ int main(int argc, char *argv[])
 {
     // mpv draws through OpenGL inside the Qt Quick scene.
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    Diagnostics::install();
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("PrivaTV")); // keeps the data folders of existing installs
@@ -168,6 +170,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "NavSound", navSound);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Playback", Playback::instance());
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Share", share);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Diag", new Diagnostics(&app));
     qmlRegisterType<MpvObject>("PrivaTV.Core", 1, 0, "MpvObject");
 
     QQmlApplicationEngine engine;
@@ -192,7 +195,7 @@ int main(int argc, char *argv[])
     // used (freed JavaScript objects, the window's spare graphics caches,
     // and the heap's empty pages), so the box has the most room for video.
     QObject::connect(Playback::instance(), &Playback::activeChanged, &app, [&engine] {
-        Platform::keepScreenOn(Playback::isActive());
+        Platform::playing(Playback::isActive());
         if (!Playback::isActive())
             return;
         QTimer::singleShot(8000, &engine, [&engine] {

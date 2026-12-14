@@ -8,6 +8,8 @@ QtObject {
     property real u: 1
     // Main window, used by pages to navigate (open details, play, go back).
     property var nav: null
+    // A phone held upright: its own layout (tabs at the bottom, touch).
+    property bool phone: false
 
     readonly property color bg: "#0c0d13"
     readonly property color bgTop: "#1a1430"

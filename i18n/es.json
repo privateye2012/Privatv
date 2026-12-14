@@ -644,5 +644,14 @@
  "arcadeRecord": "Récord: %1",
  "arcadeNeverPlayed": "Aún no has jugado",
  "arcadeLocalHint": "Los récords se guardan en esta caja. ¡Elige un juego e intenta superarlos!",
- "arcadeLimited": "El ranking está en pausa hasta mañana (se llegó al límite diario gratuito). Los juegos siguen funcionando."
+ "arcadeLimited": "El ranking está en pausa hasta mañana (se llegó al límite diario gratuito). Los juegos siguen funcionando.",
+ "diagTitle": "Diagnóstico",
+ "diagHint": "Si algo no funciona en este aparato, haz una captura de esta pantalla y envíala: muestra lo que ve la app.",
+ "diagLog": "Últimos mensajes de la app",
+ "library": "Biblioteca",
+ "searchAnything": "Buscar películas y series…",
+ "seeAll": "VER TODO",
+ "director": "Dirección",
+ "cast": "Reparto",
+ "writer": "Guion"
 }

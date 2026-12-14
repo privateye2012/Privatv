@@ -13,7 +13,18 @@ FocusScope {
     property bool done: false
     property var sources: []
     readonly property int count: sources.length
-    height: Theme.px(262)
+    // Phone: the sources one under the other, and a filter by add-on on top.
+    readonly property bool vertical: Theme.phone
+    property string addonFilter: ""
+    readonly property var addonNames: {
+        var seen = {}, out = []
+        for (var i = 0; i < sources.length; ++i)
+            if (!seen[sources[i].addonName]) { seen[sources[i].addonName] = true; out.push(sources[i].addonName) }
+        return out
+    }
+    readonly property var shown: addonFilter === "" ? sources : sources.filter(function(s) { return s.addonName === row.addonFilter })
+    height: vertical ? heading.height + (filters.visible ? filters.height : 0) + lv.contentHeight + lv.topMargin + Theme.px(10)
+                     : Theme.px(262)
 
     // Quality, size and seeders of a source, and its score (Sources.js).
     function describe(s) { return Sources.describe(s, meta.type === "series") }
@@ -52,7 +63,7 @@ FocusScope {
             // 4K; unknown and low quality last. Inside each: seeders and size.
             Sources.sort(list)
             // Keep the one under focus where it is while more arrive.
-            var cur = list.length && lv.currentIndex >= 0 && row.sources[lv.currentIndex] ? row.sources[lv.currentIndex].url : ""
+            var cur = list.length && lv.currentIndex >= 0 && row.shown[lv.currentIndex] ? row.shown[lv.currentIndex].url : ""
             row.sources = list
             var landed = false
             if (!row.lastApplied && row.last.url)
@@ -72,13 +83,13 @@ FocusScope {
         id: warmTimer
         interval: 1200
         onTriggered: {
-            var s = row.sources[Math.max(0, lv.currentIndex)]
+            var s = row.shown[Math.max(0, lv.currentIndex)]
             if (s && s.kind === "torrent" && row.visible) Torrents.warm(s.url)
         }
     }
 
     function play(i) {
-        var s = sources[i]
+        var s = shown[i]
         if (!s) return
         if (meta && meta.id)
             Library.rememberSource(meta.id, { videoId: videoId, url: s.url, name: s.name, title: s.title, addonName: s.addonName })
@@ -110,16 +121,53 @@ FocusScope {
         font.pixelSize: Theme.fontSmall
     }
 
+    // Phone: "Todas" and each add-on, as words (the chosen one underlined).
+    Flickable {
+        id: filters
+        visible: row.vertical && row.addonNames.length > 1
+        anchors { top: heading.bottom; topMargin: Theme.px(18); left: parent.left; right: parent.right }
+        height: visible ? Theme.px(56) : 0
+        contentWidth: filterRow.width
+        flickableDirection: Flickable.HorizontalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        Row {
+            id: filterRow
+            spacing: Theme.px(34)
+            Repeater {
+                model: [""].concat(row.addonNames)
+                Item {
+                    required property string modelData
+                    readonly property bool on: row.addonFilter === modelData
+                    width: ft.implicitWidth; height: filters.height
+                    Text {
+                        id: ft
+                        text: modelData === "" ? I18n.s.allGenres : modelData
+                        color: parent.on ? Theme.text : Theme.dim
+                        font.pixelSize: Theme.fontNormal; font.bold: parent.on
+                    }
+                    Rectangle {
+                        anchors { top: ft.bottom; topMargin: Theme.px(6); horizontalCenter: ft.horizontalCenter }
+                        width: parent.on ? ft.implicitWidth : 0; height: Theme.px(4); radius: height / 2
+                        color: Theme.accent
+                    }
+                    MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(10); onClicked: { row.addonFilter = modelData; lv.currentIndex = 0 } }
+                }
+            }
+        }
+    }
+
     ListView {
         id: lv
-        anchors { top: heading.bottom; left: parent.left; right: parent.right; bottom: parent.bottom }
+        anchors { top: filters.visible ? filters.bottom : heading.bottom; left: parent.left; right: parent.right; bottom: parent.bottom }
         // Cards that scroll off to the left must not slide under the menu;
         // the margins leave room for the chosen card to grow.
         topMargin: Theme.px(16)
         leftMargin: Theme.px(12)
         anchors.leftMargin: -Theme.px(12)
-        orientation: ListView.Horizontal
-        model: row.sources
+        orientation: row.vertical ? ListView.Vertical : ListView.Horizontal
+        interactive: !row.vertical      // phone: the page scrolls, not the list
+        model: row.shown
         focus: true
         spacing: Theme.px(18)
         clip: true
@@ -133,8 +181,8 @@ FocusScope {
 
         delegate: Item {
             id: card
-            width: Theme.px(380)
-            height: lv.height - lv.topMargin - Theme.px(4)
+            width: row.vertical ? lv.width - lv.leftMargin : Theme.px(380)
+            height: row.vertical ? Theme.px(236) : lv.height - lv.topMargin - Theme.px(4)
             readonly property bool sel: ListView.isCurrentItem && lv.activeFocus
             readonly property var q: modelData.q
             scale: sel ? 1.05 : 1
@@ -164,7 +212,7 @@ FocusScope {
                     Text {
                         anchors.baseline: parent.children[0].baseline
                         visible: !card.q.cam && (card.q.res === "720p" || card.q.res === "1080p" || card.q.res === "4K")
-                                 && (index === 0 || row.sources[index - 1].q.res !== card.q.res)
+                                 && (index === 0 || row.shown[index - 1].q.res !== card.q.res)
                         text: "★ " + I18n.s.sourceBest
                         color: card.sel ? Theme.accent : Theme.accent2
                         font.pixelSize: Theme.px(17); font.bold: true

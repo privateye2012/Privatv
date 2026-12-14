@@ -74,10 +74,29 @@ FocusScope {
         id: header
         x: Theme.px(8)
         text: row.title
-        color: row.activeFocus ? Theme.text : Theme.dim
+        color: row.activeFocus || Theme.phone ? Theme.text : Theme.dim
         font.pixelSize: Theme.fontLarge
         font.bold: true
         Behavior on color { ColorAnimation { duration: Theme.fast } }
+    }
+
+    // Phone: the whole catalog, as a grid.
+    Item {
+        visible: Theme.phone && row.descriptor.kind === "catalog" && row.items.length >= 10
+        anchors { right: parent.right; rightMargin: Theme.px(24); verticalCenter: header.verticalCenter }
+        width: allText.implicitWidth + Theme.px(30); height: allText.implicitHeight
+        Text {
+            id: allText
+            text: I18n.s.seeAll
+            color: Theme.dim
+            font.pixelSize: Theme.fontSmall; font.bold: true
+        }
+        LineIcon {
+            anchors { left: allText.right; leftMargin: Theme.px(6); verticalCenter: allText.verticalCenter }
+            width: Theme.px(22); height: width
+            name: "chevron"; color: Theme.dim
+        }
+        MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(16); onClicked: Theme.nav.openCatalog(row.descriptor, row.title) }
     }
 
     Text {
@@ -91,16 +110,16 @@ FocusScope {
     ListView {
         id: list
         anchors { top: header.bottom; topMargin: Theme.px(16); left: parent.left; right: parent.right }
-        height: (row.landscape ? Theme.px(340) * 9 / 16 : Theme.px(190) * 1.5) + Theme.px(60)
+        height: (row.landscape ? Theme.px(340) * 9 / 16 : Theme.px(190) * 1.5) + Theme.px(Theme.phone ? 16 : 60)
         orientation: ListView.Horizontal
-        spacing: Theme.px(22)
+        spacing: Theme.px(Theme.phone ? 18 : 22)
         focus: true
         clip: false
         model: row.items
         cacheBuffer: Theme.px(800)
         boundsBehavior: Flickable.StopAtBounds
         leftMargin: Theme.px(8)
-        rightMargin: Theme.px(80)
+        rightMargin: Theme.px(Theme.phone ? 24 : 80)
         // Keep the selected poster in view, scrolling smoothly.
         highlightRangeMode: ListView.ApplyRange
         preferredHighlightBegin: Theme.px(8)

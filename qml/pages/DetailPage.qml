@@ -198,6 +198,8 @@ FocusScope {
     Image {
         id: backdrop
         anchors.fill: parent
+        visible: !Theme.phone
+
         anchors.leftMargin: -Theme.px(100)
         source: meta.background || preview.background || ""
         fillMode: Image.PreserveAspectCrop
@@ -208,6 +210,7 @@ FocusScope {
     }
     Rectangle {
         anchors.fill: backdrop
+        visible: !Theme.phone
         gradient: Gradient {
             orientation: Gradient.Horizontal
             GradientStop { position: 0.0; color: "#fa0c0d13" }
@@ -216,6 +219,7 @@ FocusScope {
         }
     }
     Rectangle {
+        visible: !Theme.phone
         anchors { left: backdrop.left; right: backdrop.right; bottom: parent.bottom }
         height: parent.height * 0.35
         gradient: Gradient {
@@ -228,6 +232,7 @@ FocusScope {
 
     Column {
         id: info
+        visible: !Theme.phone
         anchors { left: parent.left; leftMargin: Theme.px(70); top: parent.top; topMargin: Theme.px(90) }
         width: page.isSeries ? parent.width * 0.46 : parent.width * 0.55
         spacing: Theme.px(22)
@@ -355,6 +360,7 @@ FocusScope {
 
     Item {
         id: corner
+        visible: !Theme.phone
         anchors { right: parent.right; rightMargin: Theme.px(60); top: parent.top; topMargin: Theme.px(44) }
         width: actions.width
         height: actions.height + hint.height + Theme.px(6)
@@ -375,6 +381,8 @@ FocusScope {
 
         Row {
             id: actions
+            // Phone: the same symbols, under the title in the scrolling page.
+            parent: phoneLoader.item ? phoneLoader.item.slot : corner
             anchors.right: parent.right
             spacing: Theme.px(34)
 
@@ -529,7 +537,7 @@ FocusScope {
     // ------------------------------------------------------------ sources (movies)
 
     Text {
-        visible: !page.isSeries && !!page.resumeEntry && page.showSources
+        visible: !Theme.phone && !page.isSeries && !!page.resumeEntry && page.showSources
         anchors { left: sourceRow.left; bottom: sourceRow.top; bottomMargin: Theme.px(10) }
         text: page.resumeEntry ? "▶ " + I18n.s.resumeAt + " " + page.clock(page.resumeEntry.position) : ""
         color: Theme.accent2
@@ -538,7 +546,7 @@ FocusScope {
     property bool showSources: false
     SourceRow {
         id: sourceRow
-        visible: !page.isSeries && page.showSources
+        visible: !Theme.phone && !page.isSeries && page.showSources
         opacity: visible ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.normal } }
         enabled: visible
@@ -563,7 +571,7 @@ FocusScope {
 
     Item {
         id: episodesPanel
-        visible: page.isSeries
+        visible: page.isSeries && !Theme.phone
         anchors { left: parent.left; leftMargin: Theme.px(70); right: parent.right; bottom: parent.bottom; bottomMargin: Theme.px(30) }
         height: seasonTabs.height + Theme.px(22) + episodeList.height
         opacity: page.loaded ? 1 : 0
@@ -743,6 +751,288 @@ FocusScope {
             }
             Keys.onReturnPressed: activate()
             Keys.onEnterPressed: activate()
+        }
+    }
+
+    // ------------------------------------------------------------ phone
+    // A phone held upright: one page that scrolls. The picture with the
+    // logo, the symbols (trailer, favourite...), "Ver", the synopsis and
+    // who made it, then the sources (films) or seasons and episodes.
+    Loader {
+        id: phoneLoader
+        anchors.fill: parent
+        active: Theme.phone
+        sourceComponent: phoneLayout
+    }
+    Component {
+        id: phoneLayout
+        Flickable {
+            id: pf
+            readonly property alias slot: actionsSlot
+            contentHeight: pcol.height + Theme.px(60)
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+
+            Column {
+                id: pcol
+                width: pf.width
+                spacing: Theme.px(26)
+
+                Item {
+                    id: top
+                    width: parent.width
+                    height: width * 0.62
+                    Image {
+                        anchors.fill: parent
+                        source: page.meta.background || page.preview.background || page.meta.poster || ""
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        sourceSize.width: 1000
+                        opacity: status === Image.Ready ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: "#900c0d13" }
+                            GradientStop { position: 0.3; color: "#100c0d13" }
+                            GradientStop { position: 0.7; color: "#600c0d13" }
+                            GradientStop { position: 1.0; color: Theme.bg }
+                        }
+                    }
+                    LineIcon {
+                        x: Theme.px(28); y: Theme.px(30)
+                        width: Theme.px(46); height: width
+                        name: "back"; color: "white"
+                        MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(24); onClicked: Theme.nav.goBack() }
+                    }
+                    Image {
+                        id: plogo
+                        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.px(16) }
+                        width: parent.width * 0.7; height: Theme.px(130)
+                        source: page.meta.logo || ""
+                        visible: status === Image.Ready
+                        asynchronous: true
+                        fillMode: Image.PreserveAspectFit
+                        sourceSize.height: 260
+                    }
+                    Text {
+                        visible: !plogo.visible
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.px(30) }
+                        horizontalAlignment: Text.AlignHCenter
+                        text: page.meta.name || page.preview.name || ""
+                        color: Theme.text
+                        font.pixelSize: Theme.fontTitle * 0.9; font.bold: true
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        style: Text.Raised; styleColor: "#80000000"
+                    }
+                }
+
+                // 2024 · 167 min · ★ 8.4 · Ação, Drama
+                Text {
+                    x: Theme.px(30); width: parent.width - Theme.px(60)
+                    horizontalAlignment: Text.AlignHCenter
+                    text: {
+                        var m = page.meta, parts = []
+                        if (m.releaseInfo || m.year) parts.push(m.releaseInfo || m.year)
+                        if (m.runtime) parts.push(page.isSeries ? I18n.s.perEpisode.replace("%1", m.runtime) : m.runtime)
+                        if (m.imdbRating) parts.push("★ " + m.imdbRating)
+                        if (m.genres && m.genres.length) parts.push(m.genres.slice(0, 3).join(", "))
+                        return parts.join("  ·  ")
+                    }
+                    color: Theme.accent2
+                    font.pixelSize: Theme.fontSmall * 1.1
+                    wrapMode: Text.WordWrap
+                }
+
+                // Trailer, favourite, later, alert, watched: the page's symbols.
+                Item {
+                    id: actionsSlot
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: actions.width
+                    height: actions.height + Theme.px(8)
+                }
+
+                PlayAction {
+                    x: Theme.px(30)
+                    width: parent.width - Theme.px(60)
+                    title: page.mainTitle()
+                    detail: page.mainDetail()
+                    progress: page.mainProgress()
+                    onClicked: page.playMain()
+                }
+
+                Text {
+                    id: synopsis
+                    property bool open: false
+                    x: Theme.px(30); width: parent.width - Theme.px(60)
+                    text: page.localDescription || page.meta.description || (page.loaded ? I18n.s.noDescription : I18n.s.loading)
+                    color: "#dcdce6"
+                    font.pixelSize: Theme.fontNormal
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: open ? 40 : 5
+                    elide: Text.ElideRight
+                    lineHeight: 1.25
+                    MouseArea { anchors.fill: parent; onClicked: synopsis.open = !synopsis.open }
+                }
+
+                // Who made it: plain lines, no boxes.
+                Repeater {
+                    model: [
+                        { label: I18n.s.director, names: page.meta.director || [] },
+                        { label: I18n.s.cast, names: page.meta.cast || [] },
+                        { label: I18n.s.writer, names: page.meta.writer || [] }
+                    ].filter(function(x) { return x.names && x.names.length })
+                    Column {
+                        required property var modelData
+                        x: Theme.px(30); width: pcol.width - Theme.px(60)
+                        spacing: Theme.px(6)
+                        Text {
+                            text: modelData.label.toUpperCase()
+                            color: Theme.dim
+                            font.pixelSize: Theme.fontSmall; font.bold: true; font.letterSpacing: Theme.px(1)
+                        }
+                        Text {
+                            width: parent.width
+                            text: [].concat(modelData.names).slice(0, 8).join("  ·  ")
+                            color: Theme.text
+                            font.pixelSize: Theme.fontNormal
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+
+                Rectangle { x: Theme.px(30); width: parent.width - Theme.px(60); height: 1; color: "#22ffffff" }
+
+                // Films: every source, one under the other.
+                SourceRow {
+                    visible: !page.isSeries
+                    x: Theme.px(30); width: parent.width - Theme.px(60)
+                    meta: page.meta
+                    videoId: page.isSeries ? "" : page.preview.id
+                    videoTitle: page.meta.name || page.preview.name || ""
+                }
+
+                // Series: the seasons as words, then the episodes in a list.
+                Flickable {
+                    id: pseasons
+                    visible: page.isSeries && page.seasons.length > 0
+                    x: Theme.px(30); width: parent.width - Theme.px(60)
+                    height: Theme.px(64)
+                    contentWidth: seasonRow.width
+                    flickableDirection: Flickable.HorizontalFlick
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+                    Row {
+                        id: seasonRow
+                        spacing: Theme.px(38)
+                        Repeater {
+                            model: page.seasons
+                            Item {
+                                required property var modelData
+                                required property int index
+                                readonly property bool on: index === page.seasonIndex
+                                width: st.implicitWidth; height: pseasons.height
+                                Text {
+                                    id: st
+                                    text: modelData === 0 ? I18n.s.specials : I18n.s.season + " " + modelData
+                                    color: parent.on ? Theme.text : Theme.dim
+                                    font.pixelSize: Theme.fontNormal; font.bold: parent.on
+                                }
+                                Rectangle {
+                                    anchors { top: st.bottom; topMargin: Theme.px(8); horizontalCenter: st.horizontalCenter }
+                                    width: parent.on ? st.implicitWidth : 0; height: Theme.px(4); radius: height / 2
+                                    color: Theme.accent
+                                    Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+                                }
+                                MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(10); onClicked: page.selectSeason(index) }
+                            }
+                        }
+                    }
+                }
+                Repeater {
+                    model: page.isSeries ? page.episodes : []
+                    Item {
+                        id: pep
+                        required property var modelData
+                        readonly property var info: page.epInfo(modelData)
+                        readonly property bool seen: (Library.revision, Library.isWatched(page.preview.id, modelData.id))
+                        x: Theme.px(30); width: pcol.width - Theme.px(60)
+                        height: Math.max(pthumb.height, ptext.implicitHeight)
+                        Rectangle {
+                            id: pthumb
+                            width: Theme.px(230); height: width * 9 / 16
+                            radius: Theme.px(10)
+                            color: Theme.panel2
+                            clip: true
+                            Image {
+                                anchors.fill: parent
+                                source: pep.modelData.thumbnail || pep.info.still || ""
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                sourceSize.width: 400
+                                opacity: status === Image.Ready ? (pep.seen ? 0.45 : 1) : 0
+                            }
+                            Text {
+                                anchors { left: parent.left; bottom: parent.bottom; margins: Theme.px(10) }
+                                text: pep.modelData.episode || pep.modelData.number || ""
+                                color: "white"
+                                font.pixelSize: Theme.px(34); font.bold: true
+                                style: Text.Outline; styleColor: "#a0000000"
+                            }
+                            Rectangle {   // how far you got
+                                readonly property real p: page.resumeEntry && page.resumeEntry.videoId === pep.modelData.id
+                                                          ? page.resumeEntry.position / page.resumeEntry.duration : 0
+                                visible: p > 0
+                                anchors { left: parent.left; bottom: parent.bottom }
+                                width: parent.width * p; height: Theme.px(6)
+                                color: Theme.accent
+                            }
+                        }
+                        Column {
+                            id: ptext
+                            anchors { left: pthumb.right; leftMargin: Theme.px(20); right: ptick.left; rightMargin: Theme.px(10) }
+                            spacing: Theme.px(4)
+                            Text {
+                                width: parent.width
+                                text: page.epTitle(pep.modelData, pep.info).replace(/^\d+\. /, "")
+                                color: Theme.text
+                                font.pixelSize: Theme.fontNormal; font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                width: parent.width
+                                text: [page.epMinutes(pep.modelData),
+                                       pep.modelData.released ? new Date(pep.modelData.released).toLocaleDateString(Qt.locale(), Locale.ShortFormat) : ""]
+                                      .filter(function(x) { return x }).join("  ·  ")
+                                color: Theme.accent2
+                                font.pixelSize: Theme.fontSmall
+                            }
+                            Text {
+                                width: parent.width
+                                text: pep.info.overview || pep.modelData.overview || pep.modelData.description || ""
+                                color: Theme.dim
+                                font.pixelSize: Theme.fontSmall
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                            }
+                        }
+                        MouseArea { anchors.fill: parent; onClicked: page.playEpisode(pep.modelData) }
+                        // ✓ watched: this episode only.
+                        Text {
+                            id: ptick
+                            anchors { right: parent.right; verticalCenter: pthumb.verticalCenter }
+                            text: "✓"
+                            color: pep.seen ? "#4ade80" : "#60ffffff"
+                            font.pixelSize: Theme.px(40); font.bold: true
+                            MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(20); onClicked: page.toggleEpisodeSeen(pep.modelData) }
+                        }
+                    }
+                }
+            }
         }
     }
 }

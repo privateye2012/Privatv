@@ -30,14 +30,15 @@ Item {
     readonly property real shownProgress: card.progress >= 0 ? card.progress : (st.watching ? st.progress : -1)
 
     width: Theme.px(landscape ? 340 : 190)
-    height: frame.height + Theme.px(52)
+    // Phone: the picture only (touch: no frame, no growing).
+    height: frame.height + Theme.px(Theme.phone ? 8 : 52)
     z: activeFocus ? 2 : 1
 
     Item {
         id: frame
         width: parent.width
         height: card.landscape ? width * 9 / 16 : width * 1.5
-        scale: card.activeFocus ? 1.06 : 1.0
+        scale: card.activeFocus && !Theme.phone ? 1.06 : 1.0
         transformOrigin: Item.Bottom
         Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
 
@@ -96,8 +97,9 @@ Item {
             cache: true
             // Decode at display size only: saves a lot of memory and time.
             // ...and a bit below it (the box moves much more smoothly).
-            sourceSize.width: Math.round(width * 0.8)
-            sourceSize.height: Math.round(height * 0.8)
+            // (A phone's screen is sharp: its own pixel size.)
+            sourceSize.width: Math.round(width * (Theme.phone ? Math.min(2, Screen.devicePixelRatio) : 0.8))
+            sourceSize.height: Math.round(height * (Theme.phone ? Math.min(2, Screen.devicePixelRatio) : 0.8))
             opacity: status === Image.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
         }
@@ -170,12 +172,13 @@ Item {
             radius: Theme.px(12)
             border.width: Theme.px(4)
             border.color: Theme.focus
-            opacity: card.activeFocus ? 1 : (mouse.containsMouse ? 0.5 : 0)
+            opacity: Theme.phone ? 0 : card.activeFocus ? 1 : (mouse.containsMouse ? 0.5 : 0)
             Behavior on opacity { NumberAnimation { duration: Theme.fast } }
         }
     }
 
     Text {
+        visible: !Theme.phone
         anchors { top: frame.bottom; topMargin: Theme.px(12); left: parent.left; right: parent.right }
         text: card.item.name || ""
         color: card.lit ? Theme.text : Theme.dim

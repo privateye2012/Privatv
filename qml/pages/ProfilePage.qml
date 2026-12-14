@@ -65,13 +65,13 @@ FocusScope {
         id: topArea
         width: parent.width
         height: tabRow.y + tabRow.height
-        y: grid.activeFocus || alertList.activeFocus ? -(tabRow.y - Theme.px(24)) : 0
+        y: !Theme.phone && (grid.activeFocus || alertList.activeFocus) ? -(tabRow.y - Theme.px(24)) : 0
         Behavior on y { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
 
         Item {
             id: header
-            x: Theme.px(60); y: Theme.px(50)
-            width: parent.width - Theme.px(120)
+            x: Theme.px(Theme.phone ? 30 : 60); y: Theme.px(Theme.phone ? 34 : 50)
+            width: parent.width - Theme.px(Theme.phone ? 60 : 120)
             height: Theme.px(150)
 
             // Avatar: the first letter of the account, or JIMMY for a guest.
@@ -100,7 +100,7 @@ FocusScope {
                 }
             }
             Column {
-                anchors { left: avatar.right; leftMargin: Theme.px(36); verticalCenter: avatar.verticalCenter; right: accountBtn.left; rightMargin: Theme.px(24) }
+                anchors { left: avatar.right; leftMargin: Theme.px(36); verticalCenter: avatar.verticalCenter; right: accountBtn.visible ? accountBtn.left : parent.right; rightMargin: Theme.px(24) }
                 spacing: Theme.px(8)
                 Text {
                     text: I18n.s.profile
@@ -157,6 +157,8 @@ FocusScope {
         // ------------------------------------------------ stats and the game
         Row {
             id: statsBand
+            // Phone: the counters only (the screen is narrow).
+            visible: !Theme.phone
             anchors { left: header.left; top: header.bottom; topMargin: Theme.px(36) }
             width: header.width
             spacing: Theme.px(20)
@@ -311,8 +313,8 @@ FocusScope {
 
         Row {
             id: tabRow
-            anchors { left: header.left; top: statsBand.bottom; topMargin: Theme.px(30) }
-            spacing: Theme.px(20)
+            anchors { left: header.left; top: Theme.phone ? header.bottom : statsBand.bottom; topMargin: Theme.px(30) }
+            spacing: Theme.px(Theme.phone ? 12 : 20)
             readonly property real tileW: (header.width - spacing * (page.tabs.length - 1)) / page.tabs.length
 
             Repeater {
@@ -320,14 +322,16 @@ FocusScope {
                 model: page.tabs
                 delegate: FocusScope {
                     id: tile
-                    width: tabRow.tileW; height: Theme.px(120)
+                    width: tabRow.tileW; height: Theme.px(Theme.phone ? 104 : 120)
                     readonly property bool selected: page.tab === modelData.key
                     readonly property color tint: modelData.key === "watching" ? Theme.accent2
                                                 : modelData.key === "favorites" ? "#ff4d6d" : modelData.key === "later" ? "#fbbf24" : modelData.key === "alerts" ? "#38bdf8" : "#4ade80"
-                    scale: activeFocus ? 1.05 : 1
+                    scale: activeFocus && !Theme.phone ? 1.05 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
 
+                    // Phone: the count and the word, the chosen one underlined.
                     Rectangle {
+                        visible: !Theme.phone
                         anchors.fill: parent
                         radius: Theme.px(20)
                         color: tile.selected ? Qt.rgba(tile.tint.r, tile.tint.g, tile.tint.b, 0.16) : Theme.panel
@@ -335,24 +339,35 @@ FocusScope {
                         border.width: Theme.px(3)
                         Behavior on color { ColorAnimation { duration: Theme.fast } }
                     }
-                    Text {
-                        x: Theme.px(28); y: Theme.px(18)
-                        text: modelData.count
-                        color: tile.selected || tile.activeFocus ? Theme.text : Theme.dim
-                        font.pixelSize: Theme.px(52); font.bold: true
+                    Rectangle {
+                        visible: Theme.phone
+                        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+                        width: tile.selected ? parent.width * 0.6 : 0; height: Theme.px(4); radius: height / 2
+                        color: tile.tint
+                        Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
                     }
                     Text {
+                        x: Theme.phone ? (parent.width - width) / 2 : Theme.px(28); y: Theme.px(Theme.phone ? 4 : 18)
+                        text: modelData.count
+                        color: tile.selected || tile.activeFocus ? Theme.text : Theme.dim
+                        font.pixelSize: Theme.px(Theme.phone ? 40 : 52); font.bold: true
+                    }
+                    Text {
+                        visible: !Theme.phone
                         anchors { right: parent.right; rightMargin: Theme.px(26); top: parent.top; topMargin: Theme.px(22) }
                         text: modelData.icon
                         color: tile.tint
                         font.pixelSize: Theme.px(40); font.bold: true
                     }
                     Text {
-                        x: Theme.px(28)
+                        x: Theme.phone ? (parent.width - width) / 2 : Theme.px(28)
+                        width: Theme.phone ? Math.min(implicitWidth, parent.width) : implicitWidth
+                        elide: Text.ElideRight
+                        font.pixelSize: Theme.phone ? Theme.fontSmall : Theme.fontNormal
                         anchors { bottom: parent.bottom; bottomMargin: Theme.px(18) }
                         text: modelData.label
                         color: tile.selected ? tile.tint : Theme.dim
-                        font.pixelSize: Theme.fontNormal; font.bold: tile.selected
+                        font.bold: tile.selected
                     }
 
                     onActiveFocusChanged: if (activeFocus) page.tab = modelData.key
@@ -391,7 +406,7 @@ FocusScope {
 
     ListView {
         id: grid
-        anchors { top: topArea.bottom; topMargin: Theme.px(30); left: parent.left; leftMargin: Theme.px(52); right: parent.right; bottom: parent.bottom }
+        anchors { top: topArea.bottom; topMargin: Theme.px(30); left: parent.left; leftMargin: Theme.px(Theme.phone ? 24 : 52); right: parent.right; bottom: parent.bottom }
         model: page.sections
         clip: true
         spacing: Theme.px(8)

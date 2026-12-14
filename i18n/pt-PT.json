@@ -644,5 +644,14 @@
  "arcadeRecord": "Recorde: %1",
  "arcadeNeverPlayed": "Ainda não jogaste",
  "arcadeLocalHint": "Os recordes ficam guardados nesta box. Escolhe um jogo e tenta batê-los!",
- "arcadeLimited": "O ranking está em pausa até amanhã (chegou ao limite diário gratuito). Os jogos continuam a funcionar."
+ "arcadeLimited": "O ranking está em pausa até amanhã (chegou ao limite diário gratuito). Os jogos continuam a funcionar.",
+ "diagTitle": "Diagnóstico",
+ "diagHint": "Se algo não funciona neste aparelho, tira uma captura deste ecrã e envia-a: mostra o que a app vê.",
+ "diagLog": "Últimas mensagens da app",
+ "library": "Biblioteca",
+ "searchAnything": "Pesquisar filmes e séries…",
+ "seeAll": "VER TUDO",
+ "director": "Realização",
+ "cast": "Elenco",
+ "writer": "Argumento"
 }

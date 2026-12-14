@@ -644,5 +644,14 @@
  "arcadeRecord": "Record: %1",
  "arcadeNeverPlayed": "Not played yet",
  "arcadeLocalHint": "Records are kept on this box. Pick a game and try to beat them!",
- "arcadeLimited": "The ranking is paused until tomorrow (the free daily limit was reached). The games still work."
+ "arcadeLimited": "The ranking is paused until tomorrow (the free daily limit was reached). The games still work.",
+ "diagTitle": "Diagnostics",
+ "diagHint": "If something doesn't work on this device, take a screenshot of this screen and send it: it shows what the app sees.",
+ "diagLog": "Latest app messages",
+ "library": "Library",
+ "searchAnything": "Search movies and series…",
+ "seeAll": "SEE ALL",
+ "director": "Director",
+ "cast": "Cast",
+ "writer": "Writers"
 }

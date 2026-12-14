@@ -39,7 +39,7 @@ FocusScope {
                 id: mark
                 anchors.fill: parent
                 radius: width / 2
-                color: act.activeFocus ? Theme.accent : Qt.rgba(1, 1, 1, act.lit ? 0.22 : 0.14)
+                color: act.activeFocus || Theme.phone ? Theme.accent : Qt.rgba(1, 1, 1, act.lit ? 0.22 : 0.14)
                 scale: act.activeFocus ? 1.06 : 1
                 Behavior on color { ColorAnimation { duration: Theme.fast } }
                 Behavior on scale { NumberAnimation { duration: Theme.fast } }
@@ -83,7 +83,7 @@ FocusScope {
             Text {
                 visible: act.detail !== ""
                 text: act.detail
-                color: act.lit ? Theme.text : Theme.dim
+                color: act.lit || Theme.phone ? Theme.text : Theme.dim
                 font.pixelSize: Theme.fontSmall
                 Behavior on color { ColorAnimation { duration: Theme.fast } }
             }

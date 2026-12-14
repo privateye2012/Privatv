@@ -69,6 +69,7 @@ qt_add_executable(privatv
     src/platform.h
     third_party/qrcodegen/qrcodegen.hpp third_party/qrcodegen/qrcodegen.cpp
     src/netfactory.h
+    src/diagnostics.h src/diagnostics.cpp
 )
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -92,6 +93,9 @@ qt_add_qml_module(privatv
         qml/components/AccountDialog.qml
         qml/components/ShareDialog.qml
         qml/components/NoticeDialog.qml
+        qml/components/DiagDialog.qml
+        qml/components/PhoneTabs.qml
+        qml/components/LineIcon.qml
         qml/components/LoadingGame.qml
         qml/components/JimmyDog.qml
         qml/components/PlayAction.qml
@@ -107,6 +111,7 @@ qt_add_qml_module(privatv
         qml/games/NeveScene.qml
         qml/pages/HomePage.qml
         qml/pages/DetailPage.qml
+        qml/pages/CatalogPage.qml
         qml/pages/StreamsPage.qml
         qml/pages/PlayerPage.qml
         qml/pages/TvPage.qml

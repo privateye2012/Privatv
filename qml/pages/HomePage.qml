@@ -144,6 +144,7 @@ FocusScope {
         anchors { top: parent.top; left: parent.left; right: parent.right }
         height: parent.height * 0.48
         clip: true
+        visible: !Theme.phone
 
         Image {
             id: backA
@@ -238,9 +239,78 @@ FocusScope {
 
     // ------------------------------------------------------------ rows
 
+    // ------------------------------------------------------------ phone header
+    // Upright phone: the logo and a search line on top, then the kinds of
+    // title as words (the one open underlined), then the rows.
+    Item {
+        id: phoneHead
+        visible: Theme.phone
+        anchors { top: parent.top; left: parent.left; right: parent.right }
+        height: visible ? searchLine.height + kinds.height + Theme.px(56) : 0
+
+        Image {
+            id: phoneLogo
+            x: Theme.px(24); y: Theme.px(24)
+            width: Theme.px(64); height: width
+            anchors.verticalCenter: searchLine.verticalCenter
+            source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+            sourceSize.width: 128; sourceSize.height: 128
+            mipmap: true
+        }
+        Rectangle {
+            id: searchLine
+            anchors { left: phoneLogo.right; leftMargin: Theme.px(18); right: parent.right; rightMargin: Theme.px(24); top: parent.top; topMargin: Theme.px(24) }
+            height: Theme.px(76)
+            radius: height / 2
+            color: Theme.panel
+            border.color: "#26ffffff"; border.width: 1
+            Text {
+                anchors { left: parent.left; leftMargin: Theme.px(30); verticalCenter: parent.verticalCenter; right: glass.left; rightMargin: Theme.px(12) }
+                text: I18n.s.searchAnything
+                color: Theme.dim
+                font.pixelSize: Theme.fontNormal
+                elide: Text.ElideRight
+            }
+            LineIcon {
+                id: glass
+                anchors { right: parent.right; rightMargin: Theme.px(26); verticalCenter: parent.verticalCenter }
+                width: Theme.px(36); height: width
+                name: "search"; color: Theme.text
+            }
+            MouseArea { anchors.fill: parent; onClicked: Theme.nav.selectSection("search", true) }
+        }
+        Row {
+            id: kinds
+            anchors { left: parent.left; leftMargin: Theme.px(24); top: searchLine.bottom; topMargin: Theme.px(26) }
+            spacing: Theme.px(34)
+            Repeater {
+                model: [{ key: "home", label: I18n.s.allGenres }, { key: "movies", label: I18n.s.movies },
+                        { key: "series", label: I18n.s.series }, { key: "tv", label: I18n.s.tv }, { key: "arcade", label: I18n.s.arcade }]
+                Item {
+                    required property var modelData
+                    readonly property bool on: Theme.nav && Theme.nav.section === modelData.key
+                    width: kindText.implicitWidth; height: kindText.implicitHeight + Theme.px(12)
+                    Text {
+                        id: kindText
+                        text: modelData.label
+                        color: parent.on ? Theme.text : Theme.dim
+                        font.pixelSize: Theme.fontNormal; font.bold: parent.on
+                    }
+                    Rectangle {
+                        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+                        width: parent.on ? parent.width : 0; height: Theme.px(4); radius: height / 2
+                        color: Theme.accent
+                    }
+                    MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(14); onClicked: if (!parent.on) Theme.nav.selectSection(modelData.key, true) }
+                }
+            }
+        }
+    }
+
     ListView {
         id: rowsView
-        anchors { top: heroArea.bottom; topMargin: -Theme.px(70); left: parent.left; leftMargin: Theme.px(60); right: parent.right; bottom: parent.bottom }
+        anchors { top: Theme.phone ? phoneHead.bottom : heroArea.bottom; topMargin: Theme.phone ? 0 : -Theme.px(70)
+                  left: parent.left; leftMargin: Theme.phone ? Theme.px(24) : Theme.px(60); right: parent.right; bottom: parent.bottom }
         model: page.rows
         focus: true
         clip: true
@@ -298,7 +368,7 @@ FocusScope {
         id: bell
         readonly property var inbox: Alerts.inbox
         readonly property var last: inbox.length ? inbox[0] : null
-        visible: page.filterType === "" && inbox.length > 0 && Settings.values.alertBell !== false
+        visible: !Theme.phone && page.filterType === "" && inbox.length > 0 && Settings.values.alertBell !== false
         anchors { right: parent.right; rightMargin: Theme.px(56); top: parent.top; topMargin: Theme.px(36) }
         width: bellRow.width
         height: bellRow.height + Theme.px(14)

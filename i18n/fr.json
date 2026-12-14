@@ -644,5 +644,14 @@
  "arcadeRecord": "Record : %1",
  "arcadeNeverPlayed": "Pas encore joué",
  "arcadeLocalHint": "Les records sont gardés sur cette box. Choisis un jeu et essaie de les battre !",
- "arcadeLimited": "Le classement est en pause jusqu'à demain (la limite quotidienne gratuite est atteinte). Les jeux marchent toujours."
+ "arcadeLimited": "Le classement est en pause jusqu'à demain (la limite quotidienne gratuite est atteinte). Les jeux marchent toujours.",
+ "diagTitle": "Diagnostic",
+ "diagHint": "Si quelque chose ne marche pas sur cet appareil, fais une capture de cet écran et envoie-la : elle montre ce que voit l'app.",
+ "diagLog": "Derniers messages de l'app",
+ "library": "Bibliothèque",
+ "searchAnything": "Rechercher films et séries…",
+ "seeAll": "TOUT VOIR",
+ "director": "Réalisation",
+ "cast": "Distribution",
+ "writer": "Scénario"
 }

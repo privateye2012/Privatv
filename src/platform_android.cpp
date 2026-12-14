@@ -25,10 +25,10 @@ void init()
     av_jni_set_java_vm(QJniEnvironment::javaVM(), nullptr);
 }
 
-void keepScreenOn(bool on)
+void playing(bool on)
 {
     const QJniObject ctx = context();
-    QJniObject::callStaticMethod<void>(kHelper, "keepScreenOn", "(Landroid/content/Context;Z)V", ctx.object(),
+    QJniObject::callStaticMethod<void>(kHelper, "playing", "(Landroid/content/Context;Z)V", ctx.object(),
                                        jboolean(on));
 }
 

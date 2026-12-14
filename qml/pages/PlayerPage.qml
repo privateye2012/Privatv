@@ -665,8 +665,13 @@ FocusScope {
         hoverEnabled: true
         cursorShape: page.controlsVisible ? Qt.ArrowCursor : Qt.BlankCursor
         onPositionChanged: page.showControls()
-        onClicked: { page.toVideo(); mpv.togglePause(); page.showControls() }
-        onDoubleClicked: Theme.nav.visibility = Theme.nav.visibility === 5 ? 2 : 5
+        // Touch (Android): the first tap shows the controls, the next pauses.
+        onClicked: {
+            var touch = Qt.platform.os === "android"
+            if (touch && !page.controlsVisible) { page.showControls(); return }
+            page.toVideo(); mpv.togglePause(); page.showControls()
+        }
+        onDoubleClicked: if (Qt.platform.os !== "android") Theme.nav.visibility = Theme.nav.visibility === 5 ? 2 : 5
         onWheel: (wheel) => page.changeVolume(wheel.angleDelta.y > 0 ? 5 : -5)
     }
 
