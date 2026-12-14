@@ -2,28 +2,69 @@ import QtQuick
 import PrivaTV.Core
 import PrivaTV
 
-// A little maze game while a film opens: Jimmy eats the biscuits and runs
+// A little maze game while a film opens: Jimmy chases the bones and runs
 // from the cats; a bone makes the cats run from him for a few seconds.
 // The player page shows it while loading and closes it when the film is
 // ready. Driven with the arrows (turn(dx, dy)).
 Item {
     id: game
 
-    readonly property var maze: [
-        "#####################",
-        "#o........#........o#",
-        "#.##.####.#.####.##.#",
-        "#...................#",
-        "#.##.#.#######.#.##.#",
-        "#....#....#....#....#",
-        "####.####.#.####.####",
-        "#.......#...#.......#",
-        "#.##.#..#.#.#..#.##.#",
-        "#....#.........#....#",
-        "#.##.###.###.###.##.#",
-        "#o.................o#",
-        "#####################"
-    ]
+    // A new maze every level (and every game): symmetric, with no dead
+    // ends, the cats' house in the middle and Jimmy just below it.
+    property var maze: makeMaze()
+    function makeMaze() {
+        var W = 21, H = 13, g = [], r, c
+        for (r = 0; r < H; ++r) { g.push([]); for (c = 0; c < W; ++c) g[r].push("#") }
+        var cellC = [1, 3, 5, 7, 9], cellR = [1, 3, 5, 7, 9, 11]
+        for (r = 0; r < cellR.length; ++r) for (c = 0; c < cellC.length; ++c) g[cellR[r]][cellC[c]] = "."
+        function inHalf(cc, rr) { return cc >= 1 && cc <= 9 && rr >= 1 && rr <= 11 }
+        var dirs = [[2, 0], [-2, 0], [0, 2], [0, -2]]
+        function shuffled(a) {
+            a = a.slice()
+            for (var i = a.length - 1; i > 0; --i) { var k = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[k]; a[k] = t }
+            return a
+        }
+        // A random tree through the left half...
+        var seen = {}, stack = [[9, 7]]
+        seen["9,7"] = true
+        while (stack.length) {
+            var cur = stack[stack.length - 1], moved = false, ds = shuffled(dirs)
+            for (var d = 0; d < 4; ++d) {
+                var nc = cur[0] + ds[d][0], nr = cur[1] + ds[d][1]
+                if (!inHalf(nc, nr) || seen[nc + "," + nr]) continue
+                g[cur[1] + ds[d][1] / 2][cur[0] + ds[d][0] / 2] = "."
+                seen[nc + "," + nr] = true
+                stack.push([nc, nr]); moved = true
+                break
+            }
+            if (!moved) stack.pop()
+        }
+        // ...the middle column: the house (row 7), Jimmy's start (row 9)
+        // and one more way across...
+        g[7][10] = "."; g[9][10] = "."
+        g[[1, 3, 5, 11][Math.floor(Math.random() * 4)]][10] = "."
+        // ...a few shortcuts, and every dead end opened up.
+        function walls(cc, rr) {
+            var out = []
+            for (var k = 0; k < 4; ++k) {
+                var wc = cc + dirs[k][0] / 2, wr = rr + dirs[k][1] / 2
+                var tc = cc + dirs[k][0], tr = rr + dirs[k][1]
+                if (inHalf(tc, tr) || (wc === 10 && tr >= 1 && tr <= 11)) out.push([wc, wr])
+            }
+            return out
+        }
+        for (r = 0; r < cellR.length; ++r) for (c = 0; c < cellC.length; ++c) {
+            var ws = walls(cellC[c], cellR[r])
+            var open = ws.filter(function(w) { return g[w[1]][w[0]] === "." }).length
+            var closed = shuffled(ws.filter(function(w) { return g[w[1]][w[0]] === "#" }))
+            if (open < 2 && closed.length) { g[closed[0][1]][closed[0][0]] = "."; closed.shift() }
+            if (closed.length && Math.random() < 0.18) g[closed[0][1]][closed[0][0]] = "."
+        }
+        // The right half mirrors the left; a bone in each corner.
+        for (r = 0; r < H; ++r) for (c = 0; c < 10; ++c) g[r][W - 1 - c] = g[r][c]
+        g[1][1] = g[1][19] = g[11][1] = g[11][19] = "o"
+        return g.map(function(row) { return row.join("") })
+    }
     readonly property int cols: maze[0].length
     readonly property int rows: maze.length
     readonly property real tile: Math.floor(Math.min(width / cols, height / rows))
@@ -92,6 +133,7 @@ Item {
         newLevel()
     }
     function newLevel() {
+        maze = makeMaze()
         pellets.clear()
         var n = 0
         for (var r = 0; r < rows; ++r)
@@ -226,31 +268,32 @@ Item {
             }
         }
 
-        // Biscuits and bones.
+        // Bones.
         Repeater {
             model: pellets
             delegate: Item {
                 x: model.c * game.tile; y: model.r * game.tile
                 width: game.tile; height: game.tile
                 visible: !model.eaten
-                Rectangle {
-                    visible: !model.big
-                    anchors.centerIn: parent
-                    width: game.tile * 0.24; height: width; radius: width * 0.3
-                    rotation: 45
-                    color: "#e9b872"
-                }
+                // A little bone for Jimmy to chase; the big golden ones
+                // (in the corners) make the cats run.
                 Item {
-                    visible: model.big
                     anchors.centerIn: parent
-                    width: game.tile * 0.8; height: game.tile * 0.36
-                    rotation: -30
-                    Rectangle { anchors.centerIn: parent; width: parent.width * 0.7; height: parent.height * 0.42; color: "#f5ecd9" }
+                    width: game.tile * (model.big ? 0.85 : 0.5); height: width * 0.42
+                    rotation: model.big ? -30 : ((model.c + model.r) % 2 ? 25 : -25)
+                    readonly property color boneColor: model.big ? "#fcd34d" : "#f5ecd9"
+                    Rectangle {
+                        visible: model.big
+                        anchors.centerIn: parent
+                        width: parent.width * 1.25; height: parent.height * 2.2; radius: height / 2
+                        color: "#40fcd34d"
+                    }
+                    Rectangle { anchors.centerIn: parent; width: parent.width * 0.7; height: parent.height * 0.42; color: parent.boneColor }
                     Repeater {
                         model: 4
                         Rectangle {
                             width: parent.height * 0.58; height: width; radius: width / 2
-                            color: "#f5ecd9"
+                            color: parent.boneColor
                             x: index % 2 ? parent.width - width : 0
                             y: index < 2 ? 0 : parent.height - height
                         }

@@ -317,9 +317,11 @@ void MpvObject::applySettings(const QVariantMap &s)
     set("sub-back-color", "#A0000000");
     // Sound straight to a soundbar or receiver (Dolby, DTS) over HDMI.
     set("audio-spdif", s.value("passthrough", false).toBool() ? "ac3,eac3,dts,dts-hd,truehd" : "");
-    const QString secs = QString::number(s.value("cacheSecs", 30).toInt());
-    set("cache-secs", secs);
-    set("demuxer-readahead-secs", secs);
+    m_cacheSecs = QString::number(s.value("cacheSecs", 30).toInt());
+    if (!m_live) {
+        set("cache-secs", m_cacheSecs);
+        set("demuxer-readahead-secs", m_cacheSecs);
+    }
     set("audio-device", s.value("audioDevice", "auto").toString());
     setVoice(s.value("voice", "off").toString());
 
@@ -397,6 +399,21 @@ void MpvObject::play(const QString &url, double startSeconds)
     }
     command({"loadfile", url, "replace"});
     mpv_set_property_string(m_mpv.get(), "pause", "no");
+}
+
+void MpvObject::setLive(bool live)
+{
+    m_live = live;
+    mpv_handle *h = m_mpv.get();
+    mpv_set_property_string(h, "demuxer-lavf-o", live ? "live_start_index=-1,http_persistent=0" : "");
+    mpv_set_property_string(h, "cache-pause-wait", live ? "1" : "2");
+    if (live) {
+        mpv_set_property_string(h, "cache-secs", "6");
+        mpv_set_property_string(h, "demuxer-readahead-secs", "6");
+    } else {
+        mpv_set_property_string(h, "cache-secs", m_cacheSecs.toUtf8().constData());
+        mpv_set_property_string(h, "demuxer-readahead-secs", m_cacheSecs.toUtf8().constData());
+    }
 }
 
 void MpvObject::stop()

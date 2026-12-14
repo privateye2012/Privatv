@@ -232,7 +232,7 @@ O amigo **continua com o que já tinha**: só se juntam extensões e favoritos n
 
 ## O jogo do Jimmy enquanto o filme abre
 
-Se o filme demorar a abrir, aparece um pequeno jogo de labirinto: com as setas guias o Jimmy a comer os biscoitos e a fugir dos gatos. Os gatos só saem de casa quando começas a jogar e dão uns segundos de avanço. Os ossos nos cantos assustam os gatos durante uns segundos, e aí é o Jimmy que os pode apanhar.
+Se o filme demorar a abrir, aparece um pequeno jogo de labirinto: com as setas guias o Jimmy atrás dos ossos e a fugir dos gatos. O labirinto é sempre diferente: muda em cada nível e em cada jogo. Os gatos só saem de casa quando começas a jogar e dão uns segundos de avanço. Os ossos dourados nos cantos assustam os gatos durante uns segundos, e aí é o Jimmy que os pode apanhar.
 
 Quando o filme estiver pronto, aparece «O filme está pronto! Carrega OK para ver». O filme fica em pausa e vai carregando mais enquanto continuas a jogar. Carregas em OK quando quiseres. Se ninguém estiver a jogar, o filme entra sozinho. Nos canais de TV o jogo não aparece, porque as setas servem para mudar de canal.
 

@@ -44,6 +44,9 @@ public:
     Q_INVOKABLE void applySettings(const QVariantMap &s);
     // Clearer voices: "off", "clear" or "night" (also quiets loud scenes).
     Q_INVOKABLE void setVoice(const QString &mode);
+    // Live TV: start at the newest part of the stream (not a few segments
+    // behind) and keep only a short buffer, so it stays live.
+    Q_INVOKABLE void setLive(bool live);
     Q_INVOKABLE void play(const QString &url, double startSeconds = 0);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void togglePause();
@@ -81,6 +84,8 @@ private:
     bool m_paused = false;
     bool m_buffering = false;
     bool m_pausedForCache = false;
+    bool m_live = false;
+    QString m_cacheSecs = QStringLiteral("30");
     int m_bufferingPercent = 0;
     double m_cachedUntil = 0;
     bool m_idle = true;

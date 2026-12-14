@@ -227,6 +227,8 @@ FocusScope {
         subsTouched = false
         SubSync.cancel()
         mpv.setProp("http-header-fields", (hdrs || []).join(","))
+        mpv.setLive(isLive)
+        liveBehind = 0
         var startAt = (!isLive && !isTrailer) ? (resumeAt > 0 ? resumeAt : Library.progress(videoId)) : 0
         resumeAt = -1
         mpv.play(u, startAt)
@@ -278,6 +280,34 @@ FocusScope {
         if (gameOn) return          // the game has the screen and the arrows
         controlsVisible = true
         hideTimer.restart()
+    }
+
+    // Live TV stays live: every stop to load, or a pause, would leave it
+    // further behind the broadcast for good. When it has fallen a few
+    // seconds behind, the channel is opened again at the live point.
+    property real liveBehind: 0
+    property real liveMark: 0
+    function liveCatchUp() {
+        if (!isLive || !channel) return
+        load(channel.url, channel.headers)
+    }
+    Timer {
+        interval: 1000; repeat: true
+        running: page.isLive && page.started
+        onTriggered: {
+            if (mpv.buffering || mpv.paused) page.liveBehind += 1
+            // Long stalls (over 8 s in all) or a pause: back to live once playing.
+            // (at most once a minute, so a weak connection doesn't keep reopening it)
+            if (page.liveBehind >= 8 && !mpv.paused && !mpv.buffering && Date.now() - page.liveMark > 60000) {
+                page.liveMark = Date.now()
+                page.liveCatchUp()
+            }
+        }
+    }
+    Connections {
+        target: mpv
+        // Unpausing live TV goes back to what is on now, like a TV.
+        function onPausedChanged() { if (page.isLive && page.started && !mpv.paused && page.liveBehind >= 2) page.liveCatchUp() }
     }
 
     function switchChannel(delta) {
