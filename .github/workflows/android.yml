@@ -81,7 +81,7 @@ jobs:
           chmod +x "$QT"/*/bin/* "$QT"/*/libexec/* 2>/dev/null || true
           ls "$QT"
           "$QT/${{ matrix.qtarch }}/bin/qt-cmake" -S . -B build-android -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_BUILD_TYPE=Release -DANDROID_PLATFORM=android-24 \
             -DQT_HOST_PATH="$QT/gcc_64" \
             -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$NDK" \
             -DPRIVATV_DEPS="$RUNNER_TEMP/deps" -DPRIVATV_BUILD=${{ github.run_number }} \
@@ -127,9 +127,9 @@ jobs:
           for f in deps build; do
             L="$RUNNER_TEMP/$f.log"
             [ -f "$L" ] || continue
-            MSG=$(grep -iE "error|fatal|cannot|not found|undefined" "$L" | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            MSG=$(grep -iE "error:|fatal|cannot|not found|undefined|ld.lld" "$L" | awk 'length($0) < 400' | tail -30 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             [ -n "$MSG" ] && echo "::error title=$f (${{ matrix.abi }}) matches::$MSG"
-            TAIL=$(tail -40 "$L" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            TAIL=$(tail -40 "$L" | awk '{ if (length($0) > 400) $0 = substr($0, 1, 200) " …"; print }' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=$f (${{ matrix.abi }}) end of log::$TAIL"
           done
 
