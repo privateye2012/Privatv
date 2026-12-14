@@ -19,12 +19,15 @@ LIBTORRENT=2.0.10      # the same as on the Linux box
 API=24
 
 echo "== mpv ($ABI)"
-mkdir -p "$OUT/mpv/lib/$ABI" "$OUT/mpv/include/mpv"
+mkdir -p "$OUT/mpv/lib/$ABI" "$OUT/mpv/include/mpv" "$OUT/mpv/stl/$ABI"
 curl -fsSL -o "$WORK/mpv.aar" "https://repo1.maven.org/maven2/dev/jdtech/mpv/libmpv/$MPV_AAR/libmpv-$MPV_AAR.aar"
 unzip -q -o "$WORK/mpv.aar" "jni/$ABI/*" -d "$WORK/aar"
 for so in "$WORK/aar/jni/$ABI"/*.so; do
     case "$(basename "$so")" in
-        libc++_shared.so|libplayer.so) ;;      # Qt brings its own C++ library; libplayer is Java glue
+        # mpv was built with a newer NDK than Qt: its C++ library replaces the
+        # NDK's in the APK (the workflow swaps it in), or libmpv cannot load.
+        libc++_shared.so) cp "$so" "$OUT/mpv/stl/$ABI/" ;;
+        libplayer.so) ;;                       # Java glue for the AAR's own player
         *) cp "$so" "$OUT/mpv/lib/$ABI/" ;;
     esac
 done
