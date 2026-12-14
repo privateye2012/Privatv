@@ -905,30 +905,45 @@ FocusScope {
         }
     }
 
-    // "Saltar intro": OK skips to its end.
-    Rectangle {
+    // "Saltar intro": OK skips to its end. Plain text with a line under
+    // it (no box), on a soft shade so it reads over the picture.
+    Item {
         id: introCard
-        anchors { right: parent.right; rightMargin: Theme.px(60); bottom: parent.bottom
+        anchors { right: parent.right; bottom: parent.bottom
                   bottomMargin: page.controlsVisible ? Theme.px(250) : Theme.px(190) }
         Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
-        width: introRow.implicitWidth + Theme.px(56)
-        height: Theme.px(84)
-        radius: height / 2
-        color: "#e6101119"
-        border.color: Theme.focus
-        border.width: Theme.px(3)
+        width: introRow.implicitWidth + Theme.px(200)
+        height: Theme.px(110)
         opacity: page.introShown ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "#00000000" }
+                GradientStop { position: 1.0; color: "#b0000000" }
+            }
+        }
         Row {
             id: introRow
-            anchors.centerIn: parent
-            spacing: Theme.px(16)
-            Text { text: "⏭  " + I18n.s.introSkip; color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true }
+            anchors { right: parent.right; rightMargin: Theme.px(60); verticalCenter: parent.verticalCenter }
+            spacing: Theme.px(18)
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: I18n.s.introSkipKeys
                 color: Theme.dim; font.pixelSize: Theme.px(17)
+            }
+            Text {
+                id: introLabel
+                text: "⏭  " + I18n.s.introSkip
+                color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+                style: Text.Raised; styleColor: "#80000000"
+                Rectangle {
+                    anchors { left: parent.left; right: parent.right; top: parent.bottom; topMargin: Theme.px(4) }
+                    height: Theme.px(3); radius: height / 2
+                    color: Theme.text
+                }
             }
         }
     }

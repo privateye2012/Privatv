@@ -1,8 +1,9 @@
 import QtQuick
 import PrivaTV
 
-// Short message at the bottom of the screen.
-Rectangle {
+// Short message at the bottom of the screen: plain text over a soft shade
+// that fades into the picture, with a thin line under it (no box).
+Item {
     id: toast
     function show(message) {
         label.text = message
@@ -10,24 +11,39 @@ Rectangle {
         hideTimer.restart()
     }
 
-    anchors.horizontalCenter: parent.horizontalCenter
-    y: parent.height - height - Theme.px(60) + (1 - opacity) * Theme.px(30)
-    width: label.implicitWidth + Theme.px(60)
-    height: Theme.px(70)
-    radius: height / 2
-    color: Theme.panel2
-    border.color: Theme.accent
-    border.width: Theme.px(2)
+    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+    height: Theme.px(190)
     opacity: 0
     visible: opacity > 0
     z: 1000
     Behavior on opacity { NumberAnimation { duration: Theme.normal } }
 
+    // Darker at the bottom, gone at the top: the text reads on anything.
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#00000000" }
+            GradientStop { position: 1.0; color: "#c0000000" }
+        }
+    }
     Text {
         id: label
-        anchors.centerIn: parent
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: line.top; bottomMargin: Theme.px(12) }
+        y: (1 - toast.opacity) * Theme.px(20)
+        width: Math.min(implicitWidth, parent.width - Theme.px(160))
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
         color: Theme.text
         font.pixelSize: Theme.fontNormal
+        font.bold: true
+        style: Text.Raised
+        styleColor: "#80000000"
+    }
+    Rectangle {
+        id: line
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.px(56) }
+        width: Math.min(label.paintedWidth, Theme.px(120)); height: Theme.px(3); radius: height / 2
+        color: Theme.accent2
     }
     Timer { id: hideTimer; interval: 2600; onTriggered: toast.opacity = 0 }
 }
