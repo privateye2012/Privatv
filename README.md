@@ -138,6 +138,12 @@ Cada capa mostra o que já fizeste com ela, só com o símbolo, sem botões: **�
 
 Por baixo das letras JIMMY, em pequeno, está **O meu perfil**: ao passar por lá, o Jimmy começa a correr no logótipo. Abre uma página que junta tudo: quem está a usar a box (conta ou convidado), três contadores (**▶ A ver**, **♥ Favoritos**, **✓ Vistos**) que servem de separadores, e por baixo a grelha de capas de cada um. É só escolher e carregar em OK para abrir.
 
+A página do perfil mostra também:
+- **Tempo a ver**: o total, o desta semana e quantos dias seguidos viste alguma coisa. Conta só o tempo em que o filme está mesmo a dar, e sincroniza com a conta.
+- **Últimos 7 dias**: um gráfico de barras com o tempo de cada dia.
+- **Jogo do Jimmy**: o nível, o recorde, os jogos jogados e os ossos apanhados; OK para jogar. O jogo abre com um cartão que explica as regras e mostra em cima o nível, as vidas, os pontos, o recorde e uma barra com os ossos que faltam.
+- Ao descer para as capas, a parte de cima desliza para fora e fica mais espaço.
+
 ## Para ti: novos episódios, ver mais tarde e recomendações
 
 - **Novos episódios**: no Início, as séries que segues (favoritas, a ver ou com episódios vistos) que tiveram um episódio novo nos últimos 30 dias, com a etiqueta «Novo · T2 E8». Desaparecem quando o vês.

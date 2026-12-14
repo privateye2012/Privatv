@@ -177,6 +177,8 @@ QVariantMap Settings::defaults()
         // Jimmy's game (while films load, and in the profile)
         {"gameBest", 0},
         {"gameLevel", 1},
+        {"gamePlays", 0},     // games started
+        {"gameBones", 0},     // bones caught, all games
         // Phone remote
         {"remoteEnabled", true},
         {"remotePort", 8080},

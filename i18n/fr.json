@@ -484,5 +484,19 @@
  "tvFavAdded": "Chaîne ajoutée aux favoris",
  "tvFavRemoved": "Chaîne retirée des favoris",
  "tvGuide": "Grille",
- "tvNoGuide": "Pas de guide pour cette chaîne"
+ "tvNoGuide": "Pas de guide pour cette chaîne",
+ "statTime": "TEMPS DE VISIONNAGE",
+ "statWeek": "Cette semaine : %1",
+ "statStreak": "%1 jours d'affilée",
+ "statNoStreak": "Regardez quelque chose aujourd'hui pour lancer une série",
+ "statNothing": "Rien encore",
+ "statLast7": "7 DERNIERS JOURS",
+ "weekdaysShort": "D,L,M,M,J,V,S",
+ "gamePlays": "%1 parties",
+ "gameBones": "%1 os",
+ "gamePlay": "▶ Jouer",
+ "gameNewBest": "Nouveau record : %1 !",
+ "gamePoints": "POINTS",
+ "gameRecord": "RECORD",
+ "gameRules": "Attrapez tous les os et fuyez les chats. Les os dorés des coins effraient les chats : Jimmy peut alors les attraper. Chaque niveau a un nouveau labyrinthe."
 }

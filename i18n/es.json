@@ -484,5 +484,19 @@
  "tvFavAdded": "Canal añadido a favoritos",
  "tvFavRemoved": "Canal quitado de favoritos",
  "tvGuide": "Guía",
- "tvNoGuide": "Sin guía para este canal"
+ "tvNoGuide": "Sin guía para este canal",
+ "statTime": "TIEMPO VIENDO",
+ "statWeek": "Esta semana: %1",
+ "statStreak": "%1 días seguidos",
+ "statNoStreak": "Mira algo hoy y empieza una racha",
+ "statNothing": "Nada aún",
+ "statLast7": "ÚLTIMOS 7 DÍAS",
+ "weekdaysShort": "D,L,M,X,J,V,S",
+ "gamePlays": "%1 partidas",
+ "gameBones": "%1 huesos",
+ "gamePlay": "▶ Jugar",
+ "gameNewBest": "¡Nuevo récord: %1!",
+ "gamePoints": "PUNTOS",
+ "gameRecord": "RÉCORD",
+ "gameRules": "Atrapa todos los huesos y huye de los gatos. Los huesos dorados de las esquinas asustan a los gatos: entonces Jimmy puede atraparlos. Cada nivel tiene un laberinto nuevo."
 }

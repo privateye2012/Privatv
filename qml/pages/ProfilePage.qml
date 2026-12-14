@@ -26,6 +26,12 @@ FocusScope {
     readonly property bool signedIn: Accounts.current.signedIn === true
     readonly property string who: signedIn ? Accounts.current.email : I18n.s.profileGuest
 
+    readonly property var stats: Library.stats
+    // 12 h 30 min / 45 min
+    function dur(sec) {
+        var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60)
+        return h > 0 ? h + " h" + (m ? " " + m + " min" : "") : m + " min"
+    }
     function tabIndex() { return Math.max(0, tabs.map(function(t) { return t.key }).indexOf(tab)) }
     function toGrid() {
         if (!grid.count) return
@@ -45,199 +51,314 @@ FocusScope {
         }
     }
 
+    // Everything above the posters slides away while you look at them.
     Item {
-        id: header
-        x: Theme.px(60); y: Theme.px(50)
-        width: parent.width - Theme.px(120)
-        height: Theme.px(150)
+        id: topArea
+        width: parent.width
+        height: tabRow.y + tabRow.height
+        y: grid.activeFocus ? -(tabRow.y - Theme.px(24)) : 0
+        Behavior on y { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
 
-        // Avatar: the first letter of the account, or JIMMY for a guest.
-        Rectangle {
-            id: avatar
-            width: Theme.px(140); height: width; radius: width / 2
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.accent2 }
-                GradientStop { position: 1.0; color: Theme.accent }
-            }
-            border.color: "#40ffffff"; border.width: Theme.px(3)
-            Text {
-                anchors.centerIn: parent
-                visible: page.signedIn
-                text: page.who.charAt(0).toUpperCase()
-                color: "white"
-                font.pixelSize: Theme.px(70); font.bold: true
-            }
-            Image {
-                anchors.centerIn: parent
-                visible: !page.signedIn
-                source: "qrc:/PrivaTV/assets/jimmy-logo.png"
-                width: parent.width * 0.78; height: width
-                sourceSize.width: 256; sourceSize.height: 256
-                smooth: true; mipmap: true
-            }
-        }
-        Column {
-            anchors { left: avatar.right; leftMargin: Theme.px(36); verticalCenter: avatar.verticalCenter; right: accountBtn.left; rightMargin: Theme.px(24) }
-            spacing: Theme.px(8)
-            Text {
-                text: I18n.s.profile
-                color: Theme.dim
-                font.pixelSize: Theme.fontSmall
-                font.letterSpacing: Theme.px(2)
-            }
-            Text {
-                width: parent.width
-                text: page.who
-                color: Theme.text
-                font.pixelSize: Theme.px(50); font.bold: true
-                elide: Text.ElideRight
-            }
-            // What you have seen, at a glance.
-            Text {
-                width: parent.width
-                visible: text !== ""
-                text: {
-                    var w = Library.watched, films = 0, shows = 0, eps = 0
-                    for (var i = 0; i < w.length; ++i) {
-                        if (w[i].type === "movie") films++
-                        else if (w[i].type === "series") { shows++; eps += w[i].episodes || 0 }
-                    }
-                    var parts = []
-                    if (films) parts.push(I18n.s.statFilms.replace("%1", films))
-                    if (shows) parts.push(I18n.s.statShows.replace("%1", shows))
-                    if (eps) parts.push(I18n.s.statEpisodes.replace("%1", eps))
-                    return parts.join("   ·   ")
+        Item {
+            id: header
+            x: Theme.px(60); y: Theme.px(50)
+            width: parent.width - Theme.px(120)
+            height: Theme.px(150)
+
+            // Avatar: the first letter of the account, or JIMMY for a guest.
+            Rectangle {
+                id: avatar
+                width: Theme.px(140); height: width; radius: width / 2
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Theme.accent2 }
+                    GradientStop { position: 1.0; color: Theme.accent }
                 }
-                color: Theme.text
-                opacity: 0.8
-                font.pixelSize: Theme.fontSmall; font.bold: true
-                elide: Text.ElideRight
+                border.color: "#40ffffff"; border.width: Theme.px(3)
+                Text {
+                    anchors.centerIn: parent
+                    visible: page.signedIn
+                    text: page.who.charAt(0).toUpperCase()
+                    color: "white"
+                    font.pixelSize: Theme.px(70); font.bold: true
+                }
+                Image {
+                    anchors.centerIn: parent
+                    visible: !page.signedIn
+                    source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+                    width: parent.width * 0.78; height: width
+                    sourceSize.width: 256; sourceSize.height: 256
+                    smooth: true; mipmap: true
+                }
             }
-            Text {
-                width: parent.width
-                text: page.signedIn ? "☁  " + I18n.s.profileSynced : I18n.s.profileGuestNote
-                color: page.signedIn ? Theme.accent2 : Theme.dim
-                font.pixelSize: Theme.fontSmall
-                elide: Text.ElideRight
+            Column {
+                anchors { left: avatar.right; leftMargin: Theme.px(36); verticalCenter: avatar.verticalCenter; right: accountBtn.left; rightMargin: Theme.px(24) }
+                spacing: Theme.px(8)
+                Text {
+                    text: I18n.s.profile
+                    color: Theme.dim
+                    font.pixelSize: Theme.fontSmall
+                    font.letterSpacing: Theme.px(2)
+                }
+                Text {
+                    width: parent.width
+                    text: page.who
+                    color: Theme.text
+                    font.pixelSize: Theme.px(50); font.bold: true
+                    elide: Text.ElideRight
+                }
+                // What you have seen, at a glance.
+                Text {
+                    width: parent.width
+                    visible: text !== ""
+                    text: {
+                        var w = Library.watched, films = 0, shows = 0, eps = 0
+                        for (var i = 0; i < w.length; ++i) {
+                            if (w[i].type === "movie") films++
+                            else if (w[i].type === "series") { shows++; eps += w[i].episodes || 0 }
+                        }
+                        var parts = []
+                        if (films) parts.push(I18n.s.statFilms.replace("%1", films))
+                        if (shows) parts.push(I18n.s.statShows.replace("%1", shows))
+                        if (eps) parts.push(I18n.s.statEpisodes.replace("%1", eps))
+                        return parts.join("   ·   ")
+                    }
+                    color: Theme.text
+                    opacity: 0.8
+                    font.pixelSize: Theme.fontSmall; font.bold: true
+                    elide: Text.ElideRight
+                }
+                Text {
+                    width: parent.width
+                    text: page.signedIn ? "☁  " + I18n.s.profileSynced : I18n.s.profileGuestNote
+                    color: page.signedIn ? Theme.accent2 : Theme.dim
+                    font.pixelSize: Theme.fontSmall
+                    elide: Text.ElideRight
+                }
+            }
+            TvButton {
+                id: accountBtn
+                anchors { right: parent.right; verticalCenter: avatar.verticalCenter }
+                visible: Accounts.loginAvailable
+                text: page.signedIn ? I18n.s.syncNow : I18n.s.accountSignIn
+                onClicked: page.signedIn ? Accounts.syncNow() : Theme.nav.showAccount()
+                Keys.onDownPressed: gameTile.forceActiveFocus()
             }
         }
-        TvButton {
-            id: accountBtn
-            anchors { right: parent.right; verticalCenter: avatar.verticalCenter }
-            visible: Accounts.loginAvailable
-            text: page.signedIn ? I18n.s.syncNow : I18n.s.accountSignIn
-            onClicked: page.signedIn ? Accounts.syncNow() : Theme.nav.showAccount()
-            Keys.onDownPressed: tabRep.itemAt(page.tabIndex()).forceActiveFocus()
-        }
-    }
 
-    // ------------------------------------------------------------ tabs: big counters
+        // ------------------------------------------------ stats and the game
+        Row {
+            id: statsBand
+            anchors { left: header.left; top: header.bottom; topMargin: Theme.px(36) }
+            width: header.width
+            spacing: Theme.px(20)
+            readonly property real cardW: (width - spacing * 2) / 3
+            readonly property real cardH: Theme.px(210)
 
-    Row {
-        id: tabRow
-        anchors { left: header.left; top: header.bottom; topMargin: Theme.px(40) }
-        spacing: Theme.px(20)
+            // Time spent watching.
+            Rectangle {
+                width: statsBand.cardW; height: statsBand.cardH
+                radius: Theme.px(20)
+                color: Theme.panel
+                Column {
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.px(26) }
+                    spacing: Theme.px(6)
+                    Text { text: I18n.s.statTime; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: Theme.px(1) }
+                    Text {
+                        text: page.stats.total >= 60 ? page.dur(page.stats.total) : I18n.s.statNothing
+                        color: Theme.text; font.pixelSize: Theme.px(54); font.bold: true
+                    }
+                    Text {
+                        text: I18n.s.statWeek.replace("%1", page.dur(page.stats.week))
+                        color: Theme.accent2; font.pixelSize: Theme.fontSmall; font.bold: true
+                    }
+                    Text {
+                        width: parent.width; elide: Text.ElideRight
+                        text: page.stats.streak > 0 ? "▲  " + I18n.s.statStreak.replace("%1", page.stats.streak) : I18n.s.statNoStreak
+                        color: page.stats.streak > 0 ? "#fbbf24" : Theme.dim
+                        font.pixelSize: Theme.fontSmall
+                    }
+                }
+            }
 
-        Repeater {
-            id: tabRep
-            model: page.tabs
-            delegate: FocusScope {
-                id: tile
-                width: Theme.px(300); height: Theme.px(130)
-                readonly property bool selected: page.tab === modelData.key
-                readonly property color tint: modelData.key === "watching" ? Theme.accent2
-                                            : modelData.key === "favorites" ? "#ff4d6d" : modelData.key === "later" ? "#fbbf24" : "#4ade80"
-                scale: activeFocus ? 1.05 : 1
+            // The last 7 days, as bars.
+            Rectangle {
+                id: weekCard
+                width: statsBand.cardW; height: statsBand.cardH
+                radius: Theme.px(20)
+                color: Theme.panel
+                readonly property var days: page.stats.last7 || [0, 0, 0, 0, 0, 0, 0]
+                readonly property real most: Math.max(1800, Math.max.apply(null, days))
+                Text {
+                    x: Theme.px(26); y: Theme.px(26)
+                    text: I18n.s.statLast7; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: Theme.px(1)
+                }
+                Row {
+                    id: bars
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.px(26); bottomMargin: Theme.px(18) }
+                    height: Theme.px(124)
+                    spacing: Theme.px(10)
+                    Repeater {
+                        model: 7
+                        Item {
+                            width: (bars.width - bars.spacing * 6) / 7
+                            height: bars.height
+                            readonly property real v: weekCard.days[index] || 0
+                            readonly property bool today: index === 6
+                            Text {
+                                anchors { horizontalCenter: parent.horizontalCenter; bottom: bar.top; bottomMargin: Theme.px(4) }
+                                visible: parent.v >= 60
+                                text: parent.v >= 3600 ? Math.round(parent.v / 360) / 10 + "h" : Math.round(parent.v / 60) + "m"
+                                color: parent.today ? Theme.text : Theme.dim
+                                font.pixelSize: Theme.px(15)
+                            }
+                            Rectangle {
+                                id: bar
+                                anchors { horizontalCenter: parent.horizontalCenter; bottom: dayName.top; bottomMargin: Theme.px(6) }
+                                width: parent.width * 0.62
+                                height: Math.max(Theme.px(6), (parent.height - Theme.px(52)) * parent.v / weekCard.most)
+                                radius: Theme.px(6)
+                                color: parent.today ? Theme.accent2 : Theme.accent
+                                opacity: parent.v > 0 ? (parent.today ? 1 : 0.75) : 0.2
+                                Behavior on height { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } }
+                            }
+                            Text {
+                                id: dayName
+                                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
+                                text: I18n.s.weekdaysShort.split(",")[(new Date(Date.now() - (6 - index) * 86400000)).getDay()]
+                                color: parent.today ? Theme.text : Theme.dim
+                                font.pixelSize: Theme.px(17); font.bold: parent.today
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Jimmy's game: where you got to, OK to play.
+            FocusScope {
+                id: gameTile
+                width: statsBand.cardW; height: statsBand.cardH
+                scale: activeFocus ? 1.03 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
-
                 Rectangle {
                     anchors.fill: parent
                     radius: Theme.px(20)
-                    color: tile.selected ? Qt.rgba(tile.tint.r, tile.tint.g, tile.tint.b, 0.16) : Theme.panel
-                    border.color: tile.activeFocus ? Theme.focus : (tile.selected ? tile.tint : "transparent")
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: gameTile.activeFocus ? "#3a2f12" : Theme.panel }
+                        GradientStop { position: 1.0; color: gameTile.activeFocus ? "#4c3aa8" : "#1d1a33" }
+                    }
+                    border.color: gameTile.activeFocus ? Theme.focus : "transparent"
                     border.width: Theme.px(3)
-                    Behavior on color { ColorAnimation { duration: Theme.fast } }
                 }
+                AnimatedSprite {
+                    id: tileDog
+                    anchors { right: parent.right; rightMargin: Theme.px(22); top: parent.top; topMargin: Theme.px(22) }
+                    width: Theme.px(104); height: width
+                    source: "qrc:/PrivaTV/assets/jimmy-run.png"
+                    frameWidth: 128; frameHeight: 128
+                    frameCount: 48; frameRate: 16
+                    interpolate: false
+                    running: gameTile.activeFocus
+                }
+                Column {
+                    anchors { left: parent.left; top: parent.top; margins: Theme.px(26); right: tileDog.left }
+                    spacing: Theme.px(6)
+                    Text { text: I18n.s.gameName; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: Theme.px(1) }
+                    Text {
+                        text: I18n.s.gameLevel.replace("%1", Math.max(1, Number(Settings.values.gameLevel) || 1)).replace("!", "")
+                        color: "#fbbf24"; font.pixelSize: Theme.px(46); font.bold: true
+                    }
+                    Text {
+                        text: I18n.s.gameBest.replace("%1", Number(Settings.values.gameBest) || 0)
+                        color: Theme.text; font.pixelSize: Theme.fontSmall; font.bold: true
+                    }
+                    Text {
+                        text: I18n.s.gamePlays.replace("%1", Number(Settings.values.gamePlays) || 0)
+                              + "   ·   " + I18n.s.gameBones.replace("%1", Number(Settings.values.gameBones) || 0)
+                        color: Theme.dim; font.pixelSize: Theme.px(18)
+                    }
+                }
+                // Play: a plain label that lights up with the card.
                 Text {
-                    x: Theme.px(28); y: Theme.px(18)
-                    text: modelData.count
-                    color: tile.selected || tile.activeFocus ? Theme.text : Theme.dim
-                    font.pixelSize: Theme.px(52); font.bold: true
+                    anchors { right: parent.right; rightMargin: Theme.px(26); bottom: parent.bottom; bottomMargin: Theme.px(22) }
+                    text: I18n.s.gamePlay
+                    color: gameTile.activeFocus ? Theme.text : Theme.accent2
+                    font.pixelSize: Theme.fontNormal; font.bold: true
+                    Rectangle {
+                        anchors { left: parent.left; right: parent.right; top: parent.bottom; topMargin: Theme.px(4) }
+                        height: Theme.px(3); radius: height / 2
+                        color: Theme.text
+                        visible: gameTile.activeFocus
+                    }
                 }
-                Text {
-                    anchors { right: parent.right; rightMargin: Theme.px(26); top: parent.top; topMargin: Theme.px(22) }
-                    text: modelData.icon
-                    color: tile.tint
-                    font.pixelSize: Theme.px(40); font.bold: true
-                }
-                Text {
-                    x: Theme.px(28)
-                    anchors { bottom: parent.bottom; bottomMargin: Theme.px(18) }
-                    text: modelData.label
-                    color: tile.selected ? tile.tint : Theme.dim
-                    font.pixelSize: Theme.fontNormal; font.bold: tile.selected
-                }
-
-                onActiveFocusChanged: if (activeFocus) page.tab = modelData.key
-                Keys.onLeftPressed: (event) => {
-                    if (index > 0) tabRep.itemAt(index - 1).forceActiveFocus()
-                    else event.accepted = false            // to the menu
-                }
-                Keys.onRightPressed: if (index < tabRep.count - 1) tabRep.itemAt(index + 1).forceActiveFocus()
-                                     else gameTile.forceActiveFocus()
                 Keys.onUpPressed: if (accountBtn.visible) accountBtn.forceActiveFocus()
-                Keys.onDownPressed: page.toGrid()
-                Keys.onReturnPressed: page.toGrid()
-                MouseArea { anchors.fill: parent; onClicked: tile.forceActiveFocus() }
+                Keys.onDownPressed: tabRep.itemAt(page.tabIndex()).forceActiveFocus()
+                Keys.onReturnPressed: gameLayer.open()
+                Keys.onEnterPressed: gameLayer.open()
             }
         }
-    }
 
-    // Jimmy's game: the level you got to and your best, OK to play.
-    FocusScope {
-        id: gameTile
-        anchors { left: tabRow.right; leftMargin: Theme.px(20); top: tabRow.top }
-        width: Theme.px(400); height: Theme.px(130)
-        scale: activeFocus ? 1.05 : 1
-        Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
-        Rectangle {
-            anchors.fill: parent
-            radius: Theme.px(20)
-            color: gameTile.activeFocus ? "#33fbbf24" : Theme.panel
-            border.color: gameTile.activeFocus ? Theme.focus : "transparent"
-            border.width: Theme.px(3)
+        // ------------------------------------------------------------ tabs: big counters
+
+        Row {
+            id: tabRow
+            anchors { left: header.left; top: statsBand.bottom; topMargin: Theme.px(30) }
+            spacing: Theme.px(20)
+            readonly property real tileW: (header.width - spacing * 3) / 4
+
+            Repeater {
+                id: tabRep
+                model: page.tabs
+                delegate: FocusScope {
+                    id: tile
+                    width: tabRow.tileW; height: Theme.px(120)
+                    readonly property bool selected: page.tab === modelData.key
+                    readonly property color tint: modelData.key === "watching" ? Theme.accent2
+                                                : modelData.key === "favorites" ? "#ff4d6d" : modelData.key === "later" ? "#fbbf24" : "#4ade80"
+                    scale: activeFocus ? 1.05 : 1
+                    Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Theme.px(20)
+                        color: tile.selected ? Qt.rgba(tile.tint.r, tile.tint.g, tile.tint.b, 0.16) : Theme.panel
+                        border.color: tile.activeFocus ? Theme.focus : (tile.selected ? tile.tint : "transparent")
+                        border.width: Theme.px(3)
+                        Behavior on color { ColorAnimation { duration: Theme.fast } }
+                    }
+                    Text {
+                        x: Theme.px(28); y: Theme.px(18)
+                        text: modelData.count
+                        color: tile.selected || tile.activeFocus ? Theme.text : Theme.dim
+                        font.pixelSize: Theme.px(52); font.bold: true
+                    }
+                    Text {
+                        anchors { right: parent.right; rightMargin: Theme.px(26); top: parent.top; topMargin: Theme.px(22) }
+                        text: modelData.icon
+                        color: tile.tint
+                        font.pixelSize: Theme.px(40); font.bold: true
+                    }
+                    Text {
+                        x: Theme.px(28)
+                        anchors { bottom: parent.bottom; bottomMargin: Theme.px(18) }
+                        text: modelData.label
+                        color: tile.selected ? tile.tint : Theme.dim
+                        font.pixelSize: Theme.fontNormal; font.bold: tile.selected
+                    }
+
+                    onActiveFocusChanged: if (activeFocus) page.tab = modelData.key
+                    Keys.onLeftPressed: (event) => {
+                        if (index > 0) tabRep.itemAt(index - 1).forceActiveFocus()
+                        else event.accepted = false            // to the menu
+                    }
+                    Keys.onRightPressed: if (index < tabRep.count - 1) tabRep.itemAt(index + 1).forceActiveFocus()
+                    Keys.onUpPressed: gameTile.forceActiveFocus()
+                    Keys.onDownPressed: page.toGrid()
+                    Keys.onReturnPressed: page.toGrid()
+                    MouseArea { anchors.fill: parent; onClicked: tile.forceActiveFocus() }
+                }
+            }
         }
-        AnimatedSprite {
-            id: tileDog
-            anchors { right: parent.right; rightMargin: Theme.px(18); verticalCenter: parent.verticalCenter }
-            width: Theme.px(84); height: width
-            source: "qrc:/PrivaTV/assets/jimmy-run.png"
-            frameWidth: 128; frameHeight: 128
-            frameCount: 48; frameRate: 16
-            interpolate: false
-            running: gameTile.activeFocus
-        }
-        Text {
-            x: Theme.px(28); y: Theme.px(18)
-            text: I18n.s.gameLevel.replace("%1", Math.max(1, Number(Settings.values.gameLevel) || 1)).replace("!", "")
-            color: gameTile.activeFocus ? Theme.text : "#fbbf24"
-            font.pixelSize: Theme.px(40); font.bold: true
-        }
-        Text {
-            x: Theme.px(28)
-            anchors { bottom: parent.bottom; bottomMargin: Theme.px(18) }
-            width: tileDog.x - x - Theme.px(10)
-            elide: Text.ElideRight
-            text: I18n.s.gameBest.replace("%1", Number(Settings.values.gameBest) || 0)
-            color: gameTile.activeFocus ? "#fbbf24" : Theme.dim
-            font.pixelSize: Theme.fontSmall; font.bold: true
-        }
-        Keys.onLeftPressed: tabRep.itemAt(tabRep.count - 1).forceActiveFocus()
-        Keys.onUpPressed: if (accountBtn.visible) accountBtn.forceActiveFocus()
-        Keys.onDownPressed: page.toGrid()
-        Keys.onReturnPressed: gameLayer.open()
-        Keys.onEnterPressed: gameLayer.open()
-        MouseArea { anchors.fill: parent; onClicked: gameLayer.open() }
     }
 
     // ------------------------------------------------------------ posters
@@ -260,7 +381,7 @@ FocusScope {
 
     ListView {
         id: grid
-        anchors { top: tabRow.bottom; topMargin: Theme.px(36); left: header.left; leftMargin: -Theme.px(8); right: parent.right; bottom: parent.bottom }
+        anchors { top: topArea.bottom; topMargin: Theme.px(30); left: parent.left; leftMargin: Theme.px(52); right: parent.right; bottom: parent.bottom }
         model: page.sections
         clip: true
         spacing: Theme.px(8)
@@ -320,35 +441,111 @@ FocusScope {
         MouseArea { anchors.fill: parent }   // nothing underneath
         Column {
             anchors.centerIn: parent
-            spacing: Theme.px(14)
+            spacing: Theme.px(12)
+            // Level, lives, score and record; under it, the bones left.
             Item {
-                width: profileGame.width; height: Theme.px(52)
-                Text {
-                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                    text: (profileGame.played ? I18n.s.gameName : I18n.s.gameStartProfile)
-                          + "   ·   " + I18n.s.gameLevel.replace("%1", profileGame.level).replace("!", "")
-                    color: "white"; font.pixelSize: Theme.fontNormal; font.bold: true
-                }
+                width: profileGame.width; height: Theme.px(56)
                 Row {
-                    anchors { right: profScore.left; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
-                    spacing: Theme.px(6)
-                    Repeater {
-                        model: Math.max(0, profileGame.lives)
-                        Image { source: "qrc:/PrivaTV/assets/jimmy-logo.png"; width: Theme.px(34); height: width; smooth: true; sourceSize.width: 68; sourceSize.height: 68 }
+                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                    spacing: Theme.px(18)
+                    Text { text: I18n.s.gameName; color: Theme.dim; font.pixelSize: Theme.fontNormal; anchors.verticalCenter: parent.verticalCenter }
+                    Text {
+                        text: I18n.s.gameLevel.replace("%1", profileGame.level).replace("!", "")
+                        color: "#fbbf24"; font.pixelSize: Theme.px(38); font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Theme.px(6)
+                        Repeater {
+                            model: 3
+                            Image {
+                                source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+                                width: Theme.px(34); height: width; smooth: true; sourceSize.width: 68; sourceSize.height: 68
+                                opacity: index < profileGame.lives ? 1 : 0.15
+                            }
+                        }
                     }
                 }
-                Text {
-                    id: profScore
+                Row {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    text: profileGame.score + "   ·   " + I18n.s.gameBest.replace("%1", Math.max(profileGame.best, profileGame.score))
-                    color: Theme.accent2; font.pixelSize: Theme.fontNormal; font.bold: true
+                    spacing: Theme.px(28)
+                    Column {
+                        Text { anchors.right: parent.right; text: I18n.s.gamePoints; color: Theme.dim; font.pixelSize: Theme.px(16) }
+                        Text { anchors.right: parent.right; text: profileGame.score; color: Theme.text; font.pixelSize: Theme.px(32); font.bold: true }
+                    }
+                    Column {
+                        Text { anchors.right: parent.right; text: I18n.s.gameRecord; color: Theme.dim; font.pixelSize: Theme.px(16) }
+                        Text {
+                            anchors.right: parent.right
+                            text: Math.max(profileGame.best, profileGame.score)
+                            color: profileGame.score > profileGame.best && profileGame.best > 0 ? "#fbbf24" : Theme.accent2
+                            font.pixelSize: Theme.px(32); font.bold: true
+                        }
+                    }
                 }
             }
-            LoadingGame {
-                id: profileGame
-                active: gameLayer.visible
-                width: Math.min(gameLayer.width - Theme.px(80), (gameLayer.height - Theme.px(200)) * cols / rows)
-                height: width * rows / cols
+            Rectangle {
+                width: profileGame.width; height: Theme.px(8); radius: height / 2
+                color: Theme.panel
+                Rectangle {
+                    height: parent.height; radius: parent.radius
+                    width: parent.width * (profileGame.total > 0 ? 1 - profileGame.remaining / profileGame.total : 0)
+                    color: "#f5ecd9"
+                    Behavior on width { NumberAnimation { duration: 200 } }
+                }
+            }
+            Item {
+                width: profileGame.width; height: profileGame.height
+                LoadingGame {
+                    id: profileGame
+                    active: gameLayer.visible
+                    width: Math.min(gameLayer.width - Theme.px(80), (gameLayer.height - Theme.px(230)) * cols / rows)
+                    height: width * rows / cols
+                }
+                // Before the first arrow: what to do.
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: Theme.px(620); height: startCol.height + Theme.px(56)
+                    radius: Theme.px(24)
+                    color: "#ee101119"
+                    border.color: "#fbbf24"; border.width: Theme.px(3)
+                    visible: opacity > 0
+                    opacity: !profileGame.played ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+                    Column {
+                        id: startCol
+                        anchors.centerIn: parent
+                        width: parent.width - Theme.px(60)
+                        spacing: Theme.px(10)
+                        AnimatedSprite {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: Theme.px(120); height: width
+                            source: "qrc:/PrivaTV/assets/jimmy-run.png"
+                            frameWidth: 128; frameHeight: 128
+                            frameCount: 48; frameRate: 16
+                            interpolate: false
+                            running: gameLayer.visible
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: I18n.s.gameLevel.replace("%1", profileGame.level).replace("!", "")
+                            color: "#fbbf24"; font.pixelSize: Theme.px(44); font.bold: true
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: I18n.s.gameStartProfile
+                            color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+                        }
+                        Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            text: I18n.s.gameRules
+                            color: Theme.dim; font.pixelSize: Theme.fontSmall
+                        }
+                    }
+                }
             }
             Text {
                 text: I18n.s.gameHintProfile

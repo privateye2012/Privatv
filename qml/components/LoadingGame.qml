@@ -78,6 +78,7 @@ Item {
     property int lives: 3
     property int level: 1
     property int remaining: 0
+    property int total: 0             // bones in this level
     property int combo: 0
     property real scaredUntil: 0
     property bool scared: false
@@ -110,7 +111,11 @@ Item {
     function turn(x, y) {
         wantC = x; wantR = y
         played = true
-        if (!running && active && lives > 0 && message === "") { running = true; return }
+        if (!running && active && lives > 0 && message === "") {
+            running = true
+            if (score === 0 && !counted) { counted = true; Settings.set("gamePlays", (Number(Settings.values.gamePlays) || 0) + 1) }
+            return
+        }
         if (!running) return
         if (x === dc && y === dr) return
         // Turning back: at once.
@@ -126,7 +131,10 @@ Item {
     }
     function stepNow() { moveTimer.restart(); stepJimmy() }
 
+    property bool counted: false      // this game is in "jogos jogados"
+    property int bonesCaught: 0       // not yet added to the total
     function reset() {
+        counted = false
         score = 0; lives = 3; level = savedLevel
         running = false
         message = ""
@@ -146,6 +154,7 @@ Item {
                 ++n
             }
         remaining = n
+        total = n
         placeAll()
     }
     function placeAll() {
@@ -174,6 +183,7 @@ Item {
         if (i >= 0) {
             var big = pellets.get(i).big
             pellets.setProperty(i, "eaten", true)
+            ++bonesCaught
             score += big ? 50 : 10
             --remaining
             if (big) { scared = true; combo = 0; scaredTimer.restart() }
@@ -208,9 +218,10 @@ Item {
     function caught() {
         running = false
         lives -= 1
+        const record = score > best && best > 0
         saveBest()
         if (lives <= 0) {
-            message = I18n.s.gameOver
+            message = record ? I18n.s.gameNewBest.replace("%1", score) : I18n.s.gameOver
             overTimer.restart()
         } else {
             message = I18n.s.gameCaught
@@ -219,7 +230,13 @@ Item {
         }
     }
 
-    function saveBest() { if (score > best) { best = score; Settings.set("gameBest", best) } }
+    function saveBest() {
+        if (score > best) { best = score; Settings.set("gameBest", best) }
+        if (bonesCaught > 0) {
+            Settings.set("gameBones", (Number(Settings.values.gameBones) || 0) + bonesCaught)
+            bonesCaught = 0
+        }
+    }
     onActiveChanged: if (active) { played = false; reset() } else { running = false; saveBest() }
 
     ListModel { id: pellets }

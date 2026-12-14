@@ -19,6 +19,9 @@ class Library : public QObject
     Q_PROPERTY(QVariantList watched READ watchedList NOTIFY changed)
     // Titles friends suggested (shared from their JIMMY): [{from, at, items}].
     Q_PROPERTY(QVariantList picks READ picks NOTIFY changed)
+    // Time spent watching: {total (s), days: {"2026-12-14": s}, week (s),
+    // streak (days in a row up to today), last7: [s x 7, oldest first]}.
+    Q_PROPERTY(QVariantMap stats READ stats NOTIFY statsChanged)
 
 public:
     explicit Library(QObject *parent = nullptr);
@@ -54,6 +57,7 @@ public:
     Q_INVOKABLE bool isFavorite(const QString &id) const;
     Q_INVOKABLE bool toggleFavorite(const QVariantMap &item);
     int revision() const { return m_revision; }
+    QVariantMap stats() const;
     QVariantList watchedList() const;
 private:
     QHash<QString, QVariantMap> m_pendingSource;   // played, progress not saved yet
@@ -74,6 +78,7 @@ public:
 
 signals:
     void changed();
+    void statsChanged();
 
 private:
     void save() const;
@@ -87,5 +92,8 @@ private:
     QVariantList m_favorites;
     QVariantList m_later;
     QVariantMap m_intros;    // videoId -> {start, end}
+    QVariantMap m_stats;     // {total, days: {date: seconds}}
+    QHash<QString, double> m_lastPos;   // videoId -> position at the last save
+    void countTime(const QString &videoId, double position);
     QVariantList m_picks;
 };

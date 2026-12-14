@@ -484,5 +484,19 @@
  "tvFavAdded": "Canal juntado aos favoritos",
  "tvFavRemoved": "Canal tirado dos favoritos",
  "tvGuide": "Grelha",
- "tvNoGuide": "Sem guia para este canal"
+ "tvNoGuide": "Sem guia para este canal",
+ "statTime": "TEMPO A VER",
+ "statWeek": "Esta semana: %1",
+ "statStreak": "%1 dias seguidos a ver",
+ "statNoStreak": "Vê algo hoje e começa uma sequência",
+ "statNothing": "Ainda nada",
+ "statLast7": "ÚLTIMOS 7 DIAS",
+ "weekdaysShort": "D,S,T,Q,Q,S,S",
+ "gamePlays": "%1 jogos",
+ "gameBones": "%1 ossos",
+ "gamePlay": "▶ Jogar",
+ "gameNewBest": "Novo recorde: %1!",
+ "gamePoints": "PONTOS",
+ "gameRecord": "RECORDE",
+ "gameRules": "Apanha todos os ossos e foge dos gatos. Os ossos dourados dos cantos assustam os gatos: aí é o Jimmy que os apanha. Cada nível tem um labirinto novo."
 }

@@ -484,5 +484,19 @@
  "tvFavAdded": "Channel added to favourites",
  "tvFavRemoved": "Channel removed from favourites",
  "tvGuide": "Guide",
- "tvNoGuide": "No guide for this channel"
+ "tvNoGuide": "No guide for this channel",
+ "statTime": "TIME WATCHING",
+ "statWeek": "This week: %1",
+ "statStreak": "%1 days in a row",
+ "statNoStreak": "Watch something today to start a streak",
+ "statNothing": "Nothing yet",
+ "statLast7": "LAST 7 DAYS",
+ "weekdaysShort": "S,M,T,W,T,F,S",
+ "gamePlays": "%1 games",
+ "gameBones": "%1 bones",
+ "gamePlay": "▶ Play",
+ "gameNewBest": "New record: %1!",
+ "gamePoints": "POINTS",
+ "gameRecord": "RECORD",
+ "gameRules": "Catch all the bones and run from the cats. The golden bones in the corners scare the cats: then Jimmy can catch them. Every level has a new maze."
 }

@@ -1,4 +1,5 @@
 #include "library.h"
+#include <QDate>
 #include "paths.h"
 #include "playback.h"
 
@@ -31,6 +32,7 @@ void Library::reload()
     m_favorites.clear();
     m_later.clear();
     m_intros.clear();
+    m_stats.clear();
     QFile f(libraryFile());
     if (f.open(QIODevice::ReadOnly)) {
         const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
@@ -38,6 +40,7 @@ void Library::reload()
         m_favorites = o["favorites"].toArray().toVariantList();
         m_later = o["later"].toArray().toVariantList();
         m_intros = o["intros"].toObject().toVariantMap();
+        m_stats = o["stats"].toObject().toVariantMap();
         m_watched = o["watched"].toObject().toVariantMap();
         m_subs = o["subs"].toObject().toVariantMap();
         m_picks = o["picks"].toArray().toVariantList();
@@ -51,7 +54,7 @@ void Library::reload()
 
 QVariantMap Library::data() const
 {
-    return {{"continue", m_continue}, {"favorites", m_favorites}, {"later", m_later}, {"intros", m_intros}, {"watched", m_watched}, {"subs", m_subs}, {"picks", m_picks}};
+    return {{"continue", m_continue}, {"favorites", m_favorites}, {"later", m_later}, {"intros", m_intros}, {"stats", m_stats}, {"watched", m_watched}, {"subs", m_subs}, {"picks", m_picks}};
 }
 
 void Library::setData(const QVariantMap &data)
@@ -68,6 +71,17 @@ void Library::setData(const QVariantMap &data)
         m_later = data.value("later").toList();
     if (data.contains("intros"))
         m_intros = data.value("intros").toMap();
+    if (data.contains("stats")) {
+        // Several boxes count on their own: keep the larger of each.
+        const QVariantMap other = data.value("stats").toMap();
+        QVariantMap days = m_stats.value("days").toMap();
+        const QVariantMap od = other.value("days").toMap();
+        for (auto it = od.begin(); it != od.end(); ++it)
+            days[it.key()] = qMax(days.value(it.key()).toDouble(), it.value().toDouble());
+        m_stats["days"] = days;
+        m_stats["total"] = qMax(m_stats.value("total").toDouble(), other.value("total").toDouble());
+        emit statsChanged();
+    }
     save();
     touch();
 }
@@ -82,6 +96,7 @@ void Library::save() const
                                 {"picks", QJsonArray::fromVariantList(m_picks)},
                                 {"later", QJsonArray::fromVariantList(m_later)},
                                 {"intros", QJsonObject::fromVariantMap(m_intros)},
+                                {"stats", QJsonObject::fromVariantMap(m_stats)},
                                           {"favorites", QJsonArray::fromVariantList(m_favorites)}})
                     .toJson(QJsonDocument::Compact));
 }
@@ -92,6 +107,7 @@ void Library::saveProgress(const QVariantMap &item, const QString &videoId, cons
     const QString id = item.value("id").toString();
     if (id.isEmpty() || duration <= 0)
         return;
+    countTime(videoId.isEmpty() ? id : videoId, position);
     QVariantMap source = m_pendingSource.value(id);
     // Started: it leaves "Ver mais tarde" for "Continuar a ver".
     for (int i = 0; i < m_later.size(); ++i)
@@ -233,6 +249,50 @@ bool Library::toggleFavorite(const QVariantMap &item)
     save();
     touch();
     return true;
+}
+
+void Library::countTime(const QString &videoId, double position)
+{
+    // Saved every 10 s while playing: the time since the last save counts,
+    // unless it jumped (a seek, the end).
+    const double last = m_lastPos.value(videoId, -1);
+    m_lastPos[videoId] = position;
+    if (last < 0)
+        return;
+    const double delta = position - last;
+    if (delta <= 0 || delta > 30)
+        return;
+    const QString today = QDate::currentDate().toString(Qt::ISODate);
+    QVariantMap days = m_stats.value("days").toMap();
+    days[today] = days.value(today).toDouble() + delta;
+    // Two months of days are plenty.
+    const QString oldest = QDate::currentDate().addDays(-60).toString(Qt::ISODate);
+    for (auto it = days.begin(); it != days.end();)
+        it = it.key() < oldest ? days.erase(it) : std::next(it);
+    m_stats["days"] = days;
+    m_stats["total"] = m_stats.value("total").toDouble() + delta;
+    emit statsChanged();
+}
+
+QVariantMap Library::stats() const
+{
+    const QVariantMap days = m_stats.value("days").toMap();
+    const QDate today = QDate::currentDate();
+    QVariantList last7;
+    double week = 0;
+    for (int i = 6; i >= 0; --i) {
+        const double s = days.value(today.addDays(-i).toString(Qt::ISODate)).toDouble();
+        last7 << s;
+        week += s;
+    }
+    // Days in a row with something watched (today may still be empty).
+    int streak = 0;
+    for (int i = days.value(today.toString(Qt::ISODate)).toDouble() > 0 ? 0 : 1; i < 60; ++i) {
+        if (days.value(today.addDays(-i).toString(Qt::ISODate)).toDouble() < 60)
+            break;
+        ++streak;
+    }
+    return {{"total", m_stats.value("total").toDouble()}, {"week", week}, {"last7", last7}, {"streak", streak}};
 }
 
 bool Library::isLater(const QString &id) const
