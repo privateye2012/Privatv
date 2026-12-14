@@ -48,6 +48,8 @@ jobs:
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install \
             "ndk;$NDK_VERSION" "platforms;android-34" "build-tools;$BUILD_TOOLS" > /dev/null
           echo "NDK=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          # Qt 6.5 packs with the newest platform it finds: keep android-34.
+          ls "$ANDROID_SDK_ROOT/platforms" | grep -v '^android-34$' | while read -r p; do sudo rm -rf "$ANDROID_SDK_ROOT/platforms/$p"; done
           sudo apt-get install -y ninja-build > /dev/null
 
       - name: Qt for Android
@@ -131,6 +133,11 @@ jobs:
             [ -n "$MSG" ] && echo "::error title=$f (${{ matrix.abi }}) matches::$MSG"
             TAIL=$(tail -40 "$L" | awk '{ if (length($0) > 400) $0 = substr($0, 1, 200) " …"; print }' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=$f (${{ matrix.abi }}) end of log::$TAIL"
+            # androiddeployqt's own words.
+            if grep -q "Generating Android Package" "$L"; then
+              PK=$(sed -n '/Generating Android Package/,$p' "$L" | grep -vE "^\s*$" | tail -60 | cut -c1-900 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+              echo "::error title=$f (${{ matrix.abi }}) packaging::$PK"
+            fi
           done
 
       - uses: actions/upload-artifact@v4
