@@ -8,6 +8,7 @@ import PrivaTV.Core
 FocusScope {
     id: page
 
+    function esc(t) { return String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
     function onOff() { return [{ value: true, label: I18n.s.on }, { value: false, label: I18n.s.off }] }
     function langList() {
         return I18n.languages.map(function(l) { return { value: l.code, label: l.name } })
@@ -591,8 +592,25 @@ FocusScope {
                     : Updater.state === "error" ? (Updater.detail === "network" ? I18n.s.updateNoNet : I18n.s.updateNoGit)
                     : ""
             }
+            ActionRow {
+                visible: Arcade.canSupport
+                text: "♥  " + I18n.s.supportTitle
+                onClicked: notice.show({
+                    title: I18n.s.supportTitle,
+                    body: page.esc(Arcade.config.supportText || I18n.s.supportTextDefault)
+                          + (Arcade.config.supportMbway ? "<br><br><b>MB WAY:</b>  " + page.esc(Arcade.config.supportMbway) : ""),
+                    note: I18n.s.supportDisclaimer,
+                    qrUrl: Arcade.config.supportUrl || "", qrCaption: I18n.s.qrScanSupport
+                })
+            }
+            ActionRow {
+                text: I18n.s.legalTitle
+                onClicked: notice.show({ title: I18n.s.legalTitle, body: I18n.s.legalText.replace(/\n/g, "<br>") })
+            }
             ActionRow { text: I18n.s.resetDefaults; onClicked: Settings.resetToDefaults() }
             ActionRow { text: I18n.s.quit; onClicked: Qt.quit() }
         }
     }
+
+    NoticeDialog { id: notice }
 }

@@ -14,7 +14,7 @@ class QTcpSocket;
 class Settings;
 
 // Built-in streaming server: plays torrents from add-ons while they
-// download, so no external server and no debrid service is needed.
+// download, so no external server is needed.
 //
 // It speaks the same URLs as Stremio's streaming server
 // (http://<box>:11470/<infoHash>/<fileIdx>), supports byte ranges (seeking)

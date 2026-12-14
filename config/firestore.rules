@@ -96,14 +96,21 @@ service cloud.firestore {
     match /winners/{id} {
       allow read: if true;
       allow create: if isAdmin()
-        && request.resource.data.keys().hasOnly(['month', 'game', 'uid', 'name', 'score', 'at']);
+        && request.resource.data.keys().hasOnly(['month', 'game', 'uid', 'name', 'score', 'prize', 'at']);
       allow delete: if isAdmin();
     }
-    // Free months won: the person reads theirs; only the admin writes.
+    // Prizes won: the person reads theirs; only the admin writes.
     match /members/{uid} {
       allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
       allow write: if isAdmin()
-        && request.resource.data.keys().hasOnly(['freeMonths', 'lastPrize', 'paidUntil']);
+        && request.resource.data.keys().hasOnly(['prizes', 'lastPrize']);
+    }
+    // What the app shows to everyone (the sponsor, the prize of the month,
+    // how to support the app, the contest rules): written only in the
+    // Firebase console.
+    match /config/{doc} {
+      allow read: if true;
+      allow write: if false;
     }
     // Who is admin: made by hand in the Firebase console (admins/<uid>).
     match /admins/{uid} {

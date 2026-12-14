@@ -33,12 +33,16 @@ Arcade::Arcade(Settings *settings, Accounts *accounts, QNetworkAccessManager *na
             emit changed();
         }
         emit monthChanged();
+        if (sponsored() != m_sponsored) {   // the sponsor's time ended
+            m_sponsored = sponsored();
+            emit configChanged();
+        }
     });
     m_clock.start();
     connect(m_accounts, &Accounts::currentChanged, this, [this] {
         m_cache.clear();
         m_admin = false;
-        m_freeMonths = 0;
+        m_prizes = 0;
         emit accountChanged();
         emit nameChanged();
         refreshAccount();
@@ -48,6 +52,56 @@ Arcade::Arcade(Settings *settings, Accounts *accounts, QNetworkAccessManager *na
             emit nameChanged();
     });
     QTimer::singleShot(5000, this, &Arcade::refreshAccount);
+    QTimer::singleShot(3000, this, &Arcade::loadConfig);
+    // A new sponsor or prize shows up within a few hours.
+    auto *again = new QTimer(this);
+    again->setInterval(6 * 3600 * 1000);
+    connect(again, &QTimer::timeout, this, &Arcade::loadConfig);
+    again->start();
+}
+
+// ------------------------------------------------------------ config
+
+void Arcade::loadConfig()
+{
+    const QString root = m_accounts->firestoreRoot();
+    if (m_accounts->projectId().isEmpty() || root.isEmpty())
+        return;
+    send("GET", root + QStringLiteral("/config/public"), nullptr, QString(), [this](int status, const QJsonDocument &d) {
+        if (status != 200 && status != 404)
+            return;     // offline: keep what we had
+        QVariantMap c;
+        if (status == 200) {
+            c = fromFields(d.object()["fields"].toObject());
+            // A plain date ("2027-01-31") as the sponsor's last day.
+            const QVariant until = c.value("sponsorUntil");
+            if (until.typeId() == QMetaType::QString && !until.toString().isEmpty()) {
+                const QDate day = QDate::fromString(until.toString().left(10), Qt::ISODate);
+                c["sponsorUntil"] = day.isValid() ? QDateTime(day.addDays(1), QTime(0, 0), Qt::UTC).toMSecsSinceEpoch() : 0;
+            }
+            for (auto it = c.begin(); it != c.end(); ++it)
+                if (it.value().typeId() == QMetaType::QString)
+                    it.value() = it.value().toString().trimmed();
+        }
+        if (c != m_config) {
+            m_config = c;
+            m_sponsored = sponsored();
+            emit configChanged();
+        }
+    });
+}
+
+bool Arcade::sponsored() const
+{
+    if (m_config.value("sponsorName").toString().isEmpty())
+        return false;
+    const qint64 until = m_config.value("sponsorUntil").toLongLong();
+    return until <= 0 || nowMs() < until;
+}
+
+bool Arcade::canSupport() const
+{
+    return !m_config.value("supportUrl").toString().isEmpty() || !m_config.value("supportMbway").toString().isEmpty();
 }
 
 // ------------------------------------------------------------ month
@@ -154,9 +208,9 @@ void Arcade::refreshAccount()
             }
         });
         send("GET", root + QStringLiteral("/members/") + uid(), nullptr, token, [this](int status, const QJsonDocument &d) {
-            const int n = status == 200 ? fromFields(d.object()["fields"].toObject()).value("freeMonths").toInt() : 0;
-            if (n != m_freeMonths) {
-                m_freeMonths = n;
+            const int n = status == 200 ? fromFields(d.object()["fields"].toObject()).value("prizes").toInt() : 0;
+            if (n != m_prizes) {
+                m_prizes = n;
                 emit accountChanged();
             }
         });
@@ -454,7 +508,8 @@ void Arcade::award(const QString &mon, const QString &game, const QString &who, 
     }
     m_accounts->authorize([=](const QString &token) {
         const QJsonObject winner{
-            {"month", value(mon)}, {"game", value(game)}, {"uid", value(who)}, {"name", value(name)}, {"score", value(score)}};
+            {"month", value(mon)}, {"game", value(game)}, {"uid", value(who)}, {"name", value(name)}, {"score", value(score)},
+            {"prize", value(m_config.value("prize").toString())}};
         const QJsonObject body{{"writes", QJsonArray{
             // Once per game and month: a second prize is refused.
             QJsonObject{{"update", QJsonObject{{"name", docName(QStringLiteral("winners/") + board(game, mon))}, {"fields", winner}}},
@@ -463,7 +518,7 @@ void Arcade::award(const QString &mon, const QString &game, const QString &who, 
             QJsonObject{{"update", QJsonObject{{"name", docName(QStringLiteral("members/") + who)},
                                                {"fields", QJsonObject{{"lastPrize", value(board(game, mon))}}}}},
                         {"updateMask", QJsonObject{{"fieldPaths", QJsonArray{"lastPrize"}}}},
-                        {"updateTransforms", QJsonArray{QJsonObject{{"fieldPath", "freeMonths"},
+                        {"updateTransforms", QJsonArray{QJsonObject{{"fieldPath", "prizes"},
                                                                     {"increment", QJsonObject{{"integerValue", "1"}}}}}}}}}};
         send("POST", m_accounts->firestoreRoot() + QStringLiteral(":commit"), &body, token,
              [=](int st, const QJsonDocument &) {

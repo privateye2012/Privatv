@@ -4,8 +4,10 @@ import PrivaTV.Core
 import "../games/Games.js" as Games
 
 // Jimmy's arcade: four games played with the arrows, a ranking for each
-// one every month, and a free month for whoever is first at the end of
-// it. Any game in the ranking can be watched again (OK on the name).
+// one every month, and the month's prize (config/public, if there is one)
+// for whoever is first at the end of it. Any game in the ranking can be
+// watched again (OK on the name). Also: the contest rules, the sponsor
+// (shown as such) and a way to support the app.
 FocusScope {
     id: page
 
@@ -29,6 +31,47 @@ FocusScope {
         return name.charAt(0).toUpperCase() + name.slice(1)
     }
     function fmt(n) { return Number(n || 0).toLocaleString(Qt.locale(), "f", 0) }
+    readonly property var cfg: Arcade.config
+    readonly property string prize: cfg.prize || ""
+
+    // The buttons at the top, left to right (only the ones shown).
+    function headerBtns() {
+        return [rulesBtn, sponsorBtn, supportBtn, nameBtn].filter(function(b) { return b.visible })
+    }
+    function headerMove(from, d) {
+        var l = headerBtns(), i = l.indexOf(from) + d
+        if (i >= 0 && i < l.length) { l[i].forceActiveFocus(); return true }
+        return false
+    }
+    function esc(t) { return String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
+    function showRules() {
+        notice.show({
+            title: I18n.s.arcadeRulesTitle,
+            body: I18n.s.arcadeRulesText
+                .replace("%1", esc(cfg.organizer || I18n.s.arcadeOrganizerDefault))
+                .replace("%2", prize ? I18n.s.arcadeRulesPrize.replace("%1", "<b>" + esc(prize) + "</b>") : I18n.s.arcadeRulesNoPrize)
+                .replace("%3", esc(cfg.contact || I18n.s.arcadeContactDefault))
+                .replace(/\n/g, "<br>"),
+            note: I18n.s.arcadeRulesUpdated.replace("%1", page.monthName(Arcade.month))
+        })
+    }
+    function showSponsor() {
+        notice.show({
+            tag: I18n.s.sponsorTag, title: cfg.sponsorName,
+            body: esc(cfg.sponsorText || ""),
+            note: I18n.s.sponsorNote,
+            qrUrl: cfg.sponsorUrl || "", qrCaption: I18n.s.qrScanMore
+        })
+    }
+    function showSupport() {
+        notice.show({
+            title: I18n.s.supportTitle,
+            body: esc(cfg.supportText || I18n.s.supportTextDefault)
+                  + (cfg.supportMbway ? "<br><br><b>MB WAY:</b>  " + esc(cfg.supportMbway) : ""),
+            note: I18n.s.supportDisclaimer,
+            qrUrl: cfg.supportUrl || "", qrCaption: I18n.s.qrScanSupport
+        })
+    }
 
     function load(fresh) {
         for (var i = 0; i < games.length; ++i) (function(g) {
@@ -61,6 +104,8 @@ FocusScope {
         Theme.nav.toast(I18n.s.arcadeChecking)
         Arcade.replay(shownMonth, game, row.uid, function(r) {
             if (!r.ok) { Theme.nav.toast(I18n.s.arcadeNoReplay); return }
+            // Everyone plays the month's course: another one cannot win.
+            if (Number(r.seed) !== Games.monthSeed(page.shownMonth, page.game)) { Theme.nav.toast(I18n.s.arcadeCheckCourse); return }
             var end = Games.simulate(page.game, Number(r.seed), r.inputs, Number(r.ticks))
             if (end.score !== Number(row.score)) {
                 Theme.nav.toast(I18n.s.arcadeCheckFailed.replace("%1", page.fmt(end.score)).replace("%2", page.fmt(row.score)))
@@ -87,7 +132,7 @@ FocusScope {
         id: header
         x: Theme.px(60); y: Theme.px(44)
         width: parent.width - Theme.px(120)
-        height: Theme.px(150)
+        height: Theme.px(190)
 
         JimmyDog {
             id: headDog
@@ -103,6 +148,38 @@ FocusScope {
                 text: I18n.s.arcadeSubtitle
                 color: Theme.dim; font.pixelSize: Theme.fontNormal
             }
+            Row {
+                spacing: Theme.px(10)
+                TvButton {
+                    id: rulesBtn
+                    implicitHeight: Theme.px(48)
+                    text: I18n.s.arcadeRules
+                    onClicked: page.showRules()
+                    Keys.onRightPressed: page.headerMove(rulesBtn, 1)
+                    Keys.onLeftPressed: (event) => { event.accepted = false }
+                    Keys.onDownPressed: cards.itemAt(page.current).forceActiveFocus()
+                }
+                TvButton {
+                    id: sponsorBtn
+                    visible: Arcade.sponsored
+                    implicitHeight: Theme.px(48)
+                    text: I18n.s.sponsorBy.replace("%1", page.cfg.sponsorName || "")
+                    onClicked: page.showSponsor()
+                    Keys.onRightPressed: page.headerMove(sponsorBtn, 1)
+                    Keys.onLeftPressed: page.headerMove(sponsorBtn, -1)
+                    Keys.onDownPressed: cards.itemAt(page.current).forceActiveFocus()
+                }
+                TvButton {
+                    id: supportBtn
+                    visible: Arcade.canSupport
+                    implicitHeight: Theme.px(48)
+                    text: "♥  " + I18n.s.supportTitle
+                    onClicked: page.showSupport()
+                    Keys.onRightPressed: page.headerMove(supportBtn, 1)
+                    Keys.onLeftPressed: page.headerMove(supportBtn, -1)
+                    Keys.onDownPressed: cards.itemAt(page.current).forceActiveFocus()
+                }
+            }
         }
         // The prize of the month and the time left.
         Column {
@@ -110,7 +187,7 @@ FocusScope {
             spacing: Theme.px(4)
             Text {
                 anchors.right: parent.right
-                text: I18n.s.arcadePrizeOf.replace("%1", page.monthName(Arcade.month))
+                text: (page.prize ? I18n.s.arcadePrizeOf : I18n.s.arcadeRankingOf).replace("%1", page.monthName(Arcade.month))
                 color: "#fbbf24"; font.pixelSize: Theme.fontSmall; font.bold: true
                 font.letterSpacing: Theme.px(1)
             }
@@ -119,8 +196,10 @@ FocusScope {
                 spacing: Theme.px(14)
                 Text {
                     anchors.baseline: daysText.baseline
-                    text: I18n.s.arcadePrize
+                    text: page.prize || I18n.s.arcadeGlory
                     color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
+                    width: Math.min(implicitWidth, page.width * 0.32)
+                    elide: Text.ElideRight
                 }
                 Text {
                     id: daysText
@@ -143,7 +222,7 @@ FocusScope {
                     text: Arcade.playerName + "  ✎"
                     onClicked: nameLayer.open()
                     Keys.onDownPressed: cards.itemAt(page.current).forceActiveFocus()
-                    Keys.onLeftPressed: (event) => { event.accepted = false }
+                    Keys.onLeftPressed: (event) => { if (!page.headerMove(nameBtn, -1)) event.accepted = false }
                 }
             }
         }
@@ -252,7 +331,7 @@ FocusScope {
 
                 Keys.onLeftPressed: (event) => { if (index > 0) cards.itemAt(index - 1).forceActiveFocus(); else event.accepted = false }
                 Keys.onRightPressed: if (index < cards.count - 1) cards.itemAt(index + 1).forceActiveFocus()
-                Keys.onUpPressed: if (nameBtn.visible) nameBtn.forceActiveFocus()
+                Keys.onUpPressed: rulesBtn.forceActiveFocus()
                 Keys.onDownPressed: monthBtn.forceActiveFocus()
                 Keys.onReturnPressed: Theme.nav.playGame(modelData)
                 Keys.onEnterPressed: Theme.nav.playGame(modelData)
@@ -421,8 +500,8 @@ FocusScope {
         }
         Item { width: 1; height: Theme.px(12) }
         Text {
-            visible: Arcade.freeMonths > 0
-            text: "🎁  " + I18n.s.arcadeFreeMonths.replace("%1", Arcade.freeMonths)
+            visible: Arcade.prizes > 0
+            text: "🎁  " + I18n.s.arcadePrizesWon.replace("%1", Arcade.prizes)
             color: "#4ade80"; font.pixelSize: Theme.fontNormal; font.bold: true
         }
         Text {
@@ -485,4 +564,6 @@ FocusScope {
         Keys.onEscapePressed: close()
         Keys.onBackPressed: close()
     }
+
+    NoticeDialog { id: notice }
 }

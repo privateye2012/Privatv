@@ -17,12 +17,13 @@ FocusScope {
     property bool sending: false
     property int mineBest: 0
 
+    function esc(t) { return String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
     readonly property string title: I18n.s["game_" + game] || game
     readonly property color tint: game === "voa" ? "#a78bfa" : game === "corre" ? "#38bdf8" : game === "chuva" ? "#f472b6" : "#7dd3fc"
 
     Component.onCompleted: {
         // The game's scenery behind the "how to play".
-        host.s = Games.create(game, replay ? Number(replay.seed) : 1)
+        host.s = Games.create(game, replay ? Number(replay.seed) : Games.monthSeed(Arcade.month, game))
         host.best = Arcade.localBest(game)
         if (!replay) {
             Arcade.mine(game, function(m) { if (m && m.score > host.best) host.best = m.score; page.mineBest = m ? m.score : 0 })
@@ -37,7 +38,7 @@ FocusScope {
 
     function begin() {
         outcome = null
-        host.start(replay ? Number(replay.seed) : 0)
+        host.start(replay ? Number(replay.seed) : Games.monthSeed(Arcade.month, game))
         state_ = "play"
         keySink.forceActiveFocus()
     }
@@ -161,6 +162,17 @@ FocusScope {
                 text: I18n.s.gameRulesAll
                 color: Theme.dim; font.pixelSize: Theme.px(24)
             }
+            // The sponsor, shown as such (no wait, no sound).
+            Text {
+                visible: !page.replay && Arcade.sponsored
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: "<font color='#fbbf24'>" + I18n.s.sponsorTag + "</font>   " + I18n.s.sponsorArcadeBy.replace("%1", page.esc(Arcade.config.sponsorName))
+                      + (Arcade.config.sponsorText ? "  ·  " + page.esc(Arcade.config.sponsorText) : "")
+                textFormat: Text.StyledText
+                color: Theme.dim; font.pixelSize: Theme.px(22)
+            }
             Text {
                 visible: !page.replay && host.best > 0
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -274,7 +286,8 @@ FocusScope {
             Text {
                 visible: !page.replay && page.outcome !== null && page.outcome.online === true && page.outcome.ok === true
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: I18n.s.gamePrizeLine.replace("%1", Arcade.daysLeft)
+                text: Arcade.config.prize ? I18n.s.gamePrizeLine.replace("%1", Arcade.daysLeft).replace("%2", Arcade.config.prize)
+                                          : I18n.s.gameGloryLine.replace("%1", Arcade.daysLeft)
                 color: Theme.dim; font.pixelSize: Theme.px(24)
             }
             Item { width: 1; height: Theme.px(14) }

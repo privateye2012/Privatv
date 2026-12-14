@@ -80,7 +80,7 @@ sudo systemctl stop privatv     # parar (volta o terminal ao ecrã)
 
 ## Torrents
 
-As fontes torrent das extensões precisam de um servidor de streaming (o mesmo do Stremio), no endereço indicado em Definições → Servidor de torrents (por defeito `http://127.0.0.1:11470`). As fontes com link direto (por exemplo, com serviços debrid) funcionam sem ele.
+As fontes torrent das extensões precisam de um servidor de streaming (o mesmo do Stremio), no endereço indicado em Definições → Servidor de torrents (por defeito `http://127.0.0.1:11470`). As fontes com link direto funcionam sem ele.
 
 ## Testar num PC
 
@@ -256,7 +256,7 @@ Em **O meu perfil** há um cartão com o **nível** a que chegaste e o teu **rec
 
 O Jimmy anda sem parar de casa em casa e vira exatamente onde carregas: se carregares na seta um instante depois de passar uma saída, ele volta a ela e vira; virar para trás é imediato. Quando come um **osso**, o Jimmy fica **maior** e os gatos ficam azuis e fogem. Os gatos têm orelhas, bigodes, olhos de gato e cauda a abanar. Durante o jogo, o nome do filme e o estado ficam numa barra fina em baixo; quando o filme está pronto, aparece por cima do tabuleiro (fora do jogo), a piscar, «▶ O filme está pronto! Carrega OK para ver».
 
-## Arcada do Jimmy: jogos com ranking e um mês grátis por mês
+## Arcada do Jimmy: jogos com ranking mensal e prémio
 
 No menu, **◆ Jogos**: quatro jogos com o Jimmy, só com as setas e o OK. Cada um tem 10 níveis, cada vez mais rápidos, e 3 vidas. Se acabares os 10 níveis, cada vida que sobra vale 500 pontos.
 
@@ -265,7 +265,7 @@ No menu, **◆ Jogos**: quatro jogos com o Jimmy, só com as setas e o OK. Cada 
 - **Chuva de Ossos**: ← → para apanhar os ossos e fugir dos chinelos. 10 seguidos dão bónus.
 - **Jimmy na Neve**: ← → guiam o trenó entre árvores, pedras e bonecos de neve. Passar entre as bandeiras dá bónus.
 
-**Ranking do mês.** Cada jogo tem um ranking por mês, onde fica o melhor resultado de cada pessoa. Na Arcada vês o 1.º de cada jogo, a tua posição, os 10 primeiros e os vencedores do mês passado. No fim do mês, o **1.º de cada jogo ganha 1 mês grátis**. Em caso de empate, ganha quem lá chegou primeiro. O nome no ranking é inventado (por exemplo «Cão Veloz 27») e pode ser mudado; o e-mail nunca aparece. Para entrar no ranking é preciso ter conta. Sem conta, os jogos funcionam e o recorde fica só na box.
+**Ranking do mês.** Cada jogo tem um ranking por mês, onde fica o melhor resultado de cada pessoa. Na Arcada vês o 1.º de cada jogo, a tua posição, os 10 primeiros e os vencedores do mês passado. No fim do mês, o **1.º de cada jogo ganha o prémio do mês**, se houver um (ver «Prémio, patrocinador e donativos»). Durante o mês, **todos jogam o mesmo percurso** em cada jogo (a semente vem do mês), por isso só conta a perícia. Em caso de empate, ganha quem lá chegou primeiro. O nome no ranking é inventado (por exemplo «Cão Veloz 27») e pode ser mudado; o e-mail nunca aparece. Para entrar no ranking é preciso ter conta. Sem conta, os jogos funcionam e o recorde fica só na box.
 
 **Rever qualquer jogada.** Cada jogo é guardado como «semente + teclas carregadas em cada instante». Dá para ver a jogada de qualquer pessoa exatamente como foi jogada: OK num nome do ranking, e OK durante a jogada acelera (1×, 2×, 4×). No fim, a app confirma se a jogada chega mesmo aos pontos que diz ter.
 
@@ -284,7 +284,35 @@ O que as regras não conseguem ver é se a jogada é verdadeira. Por isso, antes
    - escolhe o jogo, desce até «‹ Novembro» e carrega OK para ver o mês passado;
    - no 1.º lugar, carrega → e depois OK em **Dar prémio**.
 
-A app verifica a jogada, grava o vencedor (só uma vez por jogo e por mês) e soma 1 mês grátis à conta da pessoa (`members/<uid>.freeMonths`). Quem ganhou vê «Meses grátis ganhos» na Arcada. Ainda não há pagamentos na app: esses meses grátis ficam registados para quando houver assinatura.
+A app verifica que a jogada foi feita no percurso desse mês e que chega exatamente aos pontos, grava o vencedor com o prémio do mês (só uma vez por jogo e por mês) e soma 1 a `members/<uid>.prizes`. Quem ganhou vê «Prémios ganhos» na Arcada. A entrega do prémio é feita por ti: o e-mail de quem ganhou está em Firebase → Authentication (procura pelo UID).
+
+### Prémio, patrocinador e donativos
+
+Tudo vem de um só documento, `config/public`, que só se muda na consola do Firebase (Firestore → Dados → coleção `config` → documento `public`). Todos os campos são texto e opcionais; o que não estiver preenchido não aparece. A app vai buscá-lo ao arrancar e de 6 em 6 horas.
+
+| Campo | Para quê | Exemplo |
+|---|---|---|
+| `organizer` | Quem organiza a Arcada (aparece no regulamento) | `Nome Apelido` |
+| `contact` | Contacto para dúvidas (regulamento) | `arcada@exemplo.pt` |
+| `prize` | O prémio do mês para o 1.º de cada jogo. Vazio: «Só pela glória» | `Vale de 10 € na Loja X` |
+| `sponsorName` | Nome do patrocinador | `Loja X` |
+| `sponsorText` | Uma frase do patrocinador | `Brinquedos para cães, em Braga` |
+| `sponsorUrl` | Link do patrocinador (aparece como QR) | `https://lojax.pt` |
+| `sponsorUntil` | Último dia do patrocínio (depois desaparece sozinho) | `2027-01-31` |
+| `supportText` | O teu texto para os donativos (há um por defeito) | |
+| `supportUrl` | Link para donativos, mostrado como QR (Ko-fi, PayPal.me, Buy Me a Coffee...) | `https://ko-fi.com/...` |
+| `supportMbway` | Número MB WAY para donativos | `912 345 678` |
+
+- **Regulamento**: botão na Arcada, com organizador, participação gratuita, período, critério (só perícia), desempate, verificação, prémio, dados e patrocínio. Muda o prémio só no início do mês: o regulamento diz que as mudanças valem a partir do mês seguinte.
+- **Patrocinador**: aparece no topo da Arcada («Patrocínio: Loja X», OK abre o texto e o QR) e por baixo das instruções de cada jogo, sempre marcado como **patrocínio/publicidade**. Não há esperas, sons nem vídeos forçados, e o patrocinador não recebe dados de ninguém.
+- **Donativos**: botão **♥ Apoiar o JIMMY** na Arcada e em Definições → Sobre, só se `supportUrl` ou `supportMbway` estiverem preenchidos. Diz claramente que é voluntário, de qualquer valor, e que não dá acesso a nada a mais nem conta para a Arcada.
+
+**Cuidados em Portugal** (não é aconselhamento jurídico; confirma com um advogado ou com a SGMAI antes de dar prémios de valor):
+- Concursos com prémio em que entra a **sorte** (ou sorte e perícia) são «modalidades afins» do jogo e precisam de autorização da SGMAI. Por isso todos jogam o mesmo percurso no mês e nada é sorteado: o resultado depende só da perícia. Nunca faças sorteios entre jogadores.
+- A participação tem de continuar **gratuita**: nunca ligues o prémio a donativos, pagamentos ou compras do patrocinador.
+- Prémios em espécie ou vales, não trocáveis por dinheiro. Prémios de valor podem ter imposto do selo: confirma antes.
+- Publicidade (Código da Publicidade): o patrocínio tem de estar identificado como tal (a app já o faz). Como crianças podem jogar, não aceites patrocínios de apostas, álcool ou tabaco.
+- Donativos recebidos por um particular podem ter de ser declarados nas Finanças: confirma o teu caso.
 
 Tudo isto cabe no plano gratuito do Firebase (Spark).
 
@@ -311,7 +339,11 @@ As contas usam o Firebase da Google, no plano gratuito (Spark), sem cartão. Par
 
 Sem isto configurado, o JIMMY funciona como sempre, só em modo convidado.
 
-## Torrents sem serviços pagos
+## Motor de torrents
 
 O JIMMY tem um motor de streaming de torrents integrado (porta 11470, compatível com o do Stremio):
-descarrega só a parte que estás a ver e apaga tudo uns minutos depois de parares. Não precisa de Real-Debrid.
+descarrega só a parte que estás a ver e apaga tudo uns minutos depois de parares. Enquanto o vídeo está a dar, também envia a outras pessoas as partes que já descarregou (é assim que os torrents funcionam).
+
+## Aviso legal
+
+O JIMMY é um leitor: não aloja, não vende nem fornece filmes, séries ou canais, e não recebe dinheiro por nenhum conteúdo. Vem só com extensões oficiais (Cinemeta, OpenSubtitles, WatchHub e YouTube) e não traz, não sugere nem desbloqueia extensões de terceiros. O que cada pessoa instala e vê é da sua responsabilidade: usa só fontes a que tenhas direito. O mesmo texto está na app, em Definições → Sobre → Aviso legal.

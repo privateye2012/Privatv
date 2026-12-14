@@ -66,6 +66,7 @@ qt_add_qml_module(privatv
         qml/components/UpdateDialog.qml
         qml/components/AccountDialog.qml
         qml/components/ShareDialog.qml
+        qml/components/NoticeDialog.qml
         qml/components/LoadingGame.qml
         qml/components/JimmyDog.qml
         qml/components/PlayAction.qml

@@ -34,6 +34,16 @@ function chance(s, pct) { return next(s) % 100 < pct }
 
 function newSeed() { return Math.floor(Math.random() * 2147483647) + 1 }
 
+// The course of a game in a month: the same for everyone, all month. So
+// the ranking depends only on how well each person plays, never on luck
+// (a contest with a prize and a part of luck needs a licence in Portugal).
+function monthSeed(month, game) {
+    var h = 0x811c9dc5, text = "jimmy|" + month + "|" + game
+    for (var i = 0; i < text.length; ++i)
+        h = Math.imul(h ^ text.charCodeAt(i), 16777619)
+    return ((h >>> 1) % 2147483646) + 1
+}
+
 // ------------------------------------------------------------ common
 
 function base(game, seed) {

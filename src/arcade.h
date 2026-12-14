@@ -19,14 +19,16 @@ class Settings;
 //   boards/<yyyy-mm>_<game>/scores/<uid>   name, score, level, ticks, won, at
 //   boards/<yyyy-mm>_<game>/replays/<uid>  seed, inputs, ... (to watch it again)
 //   winners/<yyyy-mm>_<game>               the winner of a past month
-//   members/<uid>                          freeMonths won (written by the admin)
+//   members/<uid>                          prizes won (written by the admin)
+//   config/public                          sponsor, prize, support, organizer (console only)
 //   admins/<uid>                           who may give the prizes
 //
 // Only each person's best of the month is kept; the rules (config/
 // firestore.rules) check the month, the numbers and that the replay goes
-// with the score. The first of each game at the end of the month wins a
-// free month: the admin watches the winner's game (it replays exactly) and
-// gives the prize from the app.
+// with the score. Everyone plays the same course in a month (the seed comes
+// from the month), so only skill counts. The first of each game at the end
+// of the month wins the prize set in config/public (if any): the admin
+// watches the winner's game (it replays exactly) and gives it from the app.
 class Arcade : public QObject
 {
     Q_OBJECT
@@ -36,7 +38,12 @@ class Arcade : public QObject
     Q_PROPERTY(qint64 endsAt READ endsAt NOTIFY monthChanged)
     Q_PROPERTY(bool online READ online NOTIFY accountChanged)          // scores go to the ranking
     Q_PROPERTY(bool isAdmin READ isAdmin NOTIFY accountChanged)
-    Q_PROPERTY(int freeMonths READ freeMonths NOTIFY accountChanged)
+    Q_PROPERTY(int prizes READ prizes NOTIFY accountChanged)          // prizes won by this account
+    // config/public: prize, sponsorName, sponsorText, sponsorUrl, sponsorUntil,
+    // supportText, supportUrl, supportMbway, organizer, contact. Empty: not set.
+    Q_PROPERTY(QVariantMap config READ config NOTIFY configChanged)
+    Q_PROPERTY(bool sponsored READ sponsored NOTIFY configChanged)     // a sponsor, not past its date
+    Q_PROPERTY(bool canSupport READ canSupport NOTIFY configChanged)   // a way to donate is set
     Q_PROPERTY(QString playerName READ playerName NOTIFY nameChanged)
     Q_PROPERTY(QString uid READ uid NOTIFY accountChanged)
     Q_PROPERTY(int revision READ revision NOTIFY changed)              // a ranking changed
@@ -51,7 +58,10 @@ public:
     qint64 endsAt() const;
     bool online() const;
     bool isAdmin() const { return m_admin; }
-    int freeMonths() const { return m_freeMonths; }
+    int prizes() const { return m_prizes; }
+    QVariantMap config() const { return m_config; }
+    bool sponsored() const;
+    bool canSupport() const;
     QString playerName() const;
     QString uid() const;
     int revision() const { return m_revision; }
@@ -78,12 +88,14 @@ public:
     Q_INVOKABLE bool setPlayerName(const QString &name);
     Q_INVOKABLE QString randomName() const;
     Q_INVOKABLE void refreshAccount();
+    Q_INVOKABLE void loadConfig();
 
 signals:
     void monthChanged();
     void accountChanged();
     void nameChanged();
     void changed();
+    void configChanged();
 
 private:
     using Reply = std::function<void(int status, const QJsonDocument &doc)>;
@@ -102,7 +114,9 @@ private:
     QNetworkAccessManager *m_nam;
     QJSEngine *m_engine = nullptr;
     bool m_admin = false;
-    int m_freeMonths = 0;
+    int m_prizes = 0;
+    QVariantMap m_config;
+    bool m_sponsored = false;
     int m_revision = 0;
     QString m_month;
     QTimer m_clock;
