@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- JIMMY for Android phones, tablets and Android TV. Qt fills in the
-     -- %%...%% -- parts when it builds the APK. -->
+     version and library name when it builds the APK. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="pt.jimmy.tv"
     android:versionName="-- %%INSERT_VERSION_NAME%% --"
