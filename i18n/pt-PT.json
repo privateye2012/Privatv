@@ -553,7 +553,7 @@
  "gameHow_corre": "OK (ou ↑) salta, e outra vez no ar para um salto duplo. ↓ baixa-te (cuidado com os pássaros!). Os ossos dourados lá no alto valem o triplo.",
  "gameHow_chuva": "← e → para apanhar os ossos que caem. Foge dos chinelos! 10 seguidos dão bónus e os dourados valem 5 vezes mais.",
  "gameHow_neve": "← e → para guiar o trenó. Evita árvores, pedras e bonecos de neve; passa entre as bandeiras para ganhar bónus.",
- "gameRulesAll": "10 níveis, cada um mais rápido, e 3 vidas. Se acabares os 10 níveis, cada vida que sobra vale 500 pontos. Este mês, o percurso é igual para todos.",
+ "gameRulesAll": "10 níveis, cada um mais rápido, e 3 vidas. Se acabares os 10 níveis, cada vida que sobra vale 500 pontos.",
  "gameYourBest": "O teu recorde este mês: %1",
  "gameWatch": "Ver jogada",
  "gamePaused": "Pausa",
@@ -637,5 +637,12 @@
  "supportDisclaimer": "Donativo voluntário, de qualquer valor. Não dá acesso a nada a mais: a app é igual para todos e não conta para a Arcada.",
  "noticeMore": "mais abaixo",
  "legalTitle": "Aviso legal",
- "legalText": "O JIMMY é um leitor multimédia. Não aloja, não vende nem fornece filmes, séries ou canais, e não recebe dinheiro por nenhum conteúdo.\nO que aparece vem das extensões e listas que cada pessoa instala. As que vêm com a app são oficiais: Cinemeta (informação de filmes e séries), OpenSubtitles (legendas), WatchHub (onde ver legalmente) e YouTube. Cada pessoa é responsável pelo que instala e pelo que vê: respeita os direitos de autor e usa só fontes a que tenhas direito.\nAo ver por torrent, a box também envia a outras pessoas as partes do vídeo que já descarregou, enquanto o vídeo está a dar.\nCapas e informação: TMDB. Este produto usa a API do TMDB, mas não é apoiado nem certificado pelo TMDB."
+ "legalText": "O JIMMY é um leitor multimédia. Não aloja, não vende nem fornece filmes, séries ou canais, e não recebe dinheiro por nenhum conteúdo.\nO que aparece vem das extensões e listas que cada pessoa instala. As que vêm com a app são oficiais: Cinemeta (informação de filmes e séries), OpenSubtitles (legendas), WatchHub (onde ver legalmente) e YouTube. Cada pessoa é responsável pelo que instala e pelo que vê: respeita os direitos de autor e usa só fontes a que tenhas direito.\nAo ver por torrent, a box também envia a outras pessoas as partes do vídeo que já descarregou, enquanto o vídeo está a dar.\nCapas e informação: TMDB. Este produto usa a API do TMDB, mas não é apoiado nem certificado pelo TMDB.",
+ "gameSameCourse": "Este mês, o percurso é igual para todos.",
+ "gameYourRecord": "O teu recorde: %1",
+ "arcadeSubtitleLocal": "Quatro jogos, só com as setas e o OK.",
+ "arcadeRecord": "Recorde: %1",
+ "arcadeNeverPlayed": "Ainda não jogaste",
+ "arcadeLocalHint": "Os recordes ficam guardados nesta box. Escolhe um jogo e tenta batê-los!",
+ "arcadeLimited": "O ranking está em pausa até amanhã (chegou ao limite diário gratuito). Os jogos continuam a funcionar."
 }

@@ -553,7 +553,7 @@
  "gameHow_corre": "OK (or ↑) jumps, and again in the air for a double jump. ↓ ducks (watch out for birds!). Golden bones up high are worth three times more.",
  "gameHow_chuva": "← and → to catch the falling bones. Avoid the slippers! 10 in a row gives a bonus, and golden ones are worth 5 times more.",
  "gameHow_neve": "← and → to steer the sled. Avoid trees, rocks and snowmen; go between the flags for a bonus.",
- "gameRulesAll": "10 levels, each one faster, and 3 lives. Finish all 10 and every life left is worth 500 points. This month the course is the same for everyone.",
+ "gameRulesAll": "10 levels, each one faster, and 3 lives. Finish all 10 and every life left is worth 500 points.",
  "gameYourBest": "Your record this month: %1",
  "gameWatch": "Watch game",
  "gamePaused": "Paused",
@@ -637,5 +637,12 @@
  "supportDisclaimer": "A voluntary donation of any amount. It gives access to nothing extra: the app is the same for everyone and it does not count in the Arcade.",
  "noticeMore": "more below",
  "legalTitle": "Legal notice",
- "legalText": "JIMMY is a media player. It does not host, sell or provide films, series or channels, and it takes no money for any content.\nWhat shows up comes from the add-ons and lists each person installs. The ones that come with the app are official: Cinemeta (film and series info), OpenSubtitles (subtitles), WatchHub (where to watch legally) and YouTube. Each person is responsible for what they install and watch: respect copyright and only use sources you have the right to.\nWhen watching by torrent, the box also sends the parts of the video it has already downloaded to other people while the video plays.\nPosters and info: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
+ "legalText": "JIMMY is a media player. It does not host, sell or provide films, series or channels, and it takes no money for any content.\nWhat shows up comes from the add-ons and lists each person installs. The ones that come with the app are official: Cinemeta (film and series info), OpenSubtitles (subtitles), WatchHub (where to watch legally) and YouTube. Each person is responsible for what they install and watch: respect copyright and only use sources you have the right to.\nWhen watching by torrent, the box also sends the parts of the video it has already downloaded to other people while the video plays.\nPosters and info: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.",
+ "gameSameCourse": "This month the course is the same for everyone.",
+ "gameYourRecord": "Your record: %1",
+ "arcadeSubtitleLocal": "Four games, just the arrows and OK.",
+ "arcadeRecord": "Record: %1",
+ "arcadeNeverPlayed": "Not played yet",
+ "arcadeLocalHint": "Records are kept on this box. Pick a game and try to beat them!",
+ "arcadeLimited": "The ranking is paused until tomorrow (the free daily limit was reached). The games still work."
 }

@@ -553,7 +553,7 @@
  "gameHow_corre": "OK (o ↑) salta, y otra vez en el aire para un doble salto. ↓ agáchate (¡cuidado con los pájaros!). Los huesos dorados de arriba valen el triple.",
  "gameHow_chuva": "← y → para coger los huesos que caen. ¡Huye de las zapatillas! 10 seguidos dan bonus y los dorados valen 5 veces más.",
  "gameHow_neve": "← y → para guiar el trineo. Evita árboles, rocas y muñecos de nieve; pasa entre las banderas para ganar bonus.",
- "gameRulesAll": "10 niveles, cada uno más rápido, y 3 vidas. Si acabas los 10, cada vida que quede vale 500 puntos. Este mes, el recorrido es igual para todos.",
+ "gameRulesAll": "10 niveles, cada uno más rápido, y 3 vidas. Si acabas los 10, cada vida que quede vale 500 puntos.",
  "gameYourBest": "Tu récord este mes: %1",
  "gameWatch": "Ver partida",
  "gamePaused": "Pausa",
@@ -637,5 +637,12 @@
  "supportDisclaimer": "Donativo voluntario, de cualquier importe. No da acceso a nada más: la app es igual para todos y no cuenta para la Arcada.",
  "noticeMore": "más abajo",
  "legalTitle": "Aviso legal",
- "legalText": "JIMMY es un reproductor multimedia. No aloja, vende ni proporciona películas, series ni canales, y no cobra por ningún contenido.\nLo que aparece viene de las extensiones y listas que cada persona instala. Las que vienen con la app son oficiales: Cinemeta (información de películas y series), OpenSubtitles (subtítulos), WatchHub (dónde ver legalmente) y YouTube. Cada persona es responsable de lo que instala y ve: respeta los derechos de autor y usa solo fuentes a las que tengas derecho.\nAl ver por torrent, la caja también envía a otras personas las partes del vídeo que ya ha descargado, mientras el vídeo se reproduce.\nCarátulas e información: TMDB. Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB."
+ "legalText": "JIMMY es un reproductor multimedia. No aloja, vende ni proporciona películas, series ni canales, y no cobra por ningún contenido.\nLo que aparece viene de las extensiones y listas que cada persona instala. Las que vienen con la app son oficiales: Cinemeta (información de películas y series), OpenSubtitles (subtítulos), WatchHub (dónde ver legalmente) y YouTube. Cada persona es responsable de lo que instala y ve: respeta los derechos de autor y usa solo fuentes a las que tengas derecho.\nAl ver por torrent, la caja también envía a otras personas las partes del vídeo que ya ha descargado, mientras el vídeo se reproduce.\nCarátulas e información: TMDB. Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.",
+ "gameSameCourse": "Este mes, el recorrido es igual para todos.",
+ "gameYourRecord": "Tu récord: %1",
+ "arcadeSubtitleLocal": "Cuatro juegos, solo con las flechas y el OK.",
+ "arcadeRecord": "Récord: %1",
+ "arcadeNeverPlayed": "Aún no has jugado",
+ "arcadeLocalHint": "Los récords se guardan en esta caja. ¡Elige un juego e intenta superarlos!",
+ "arcadeLimited": "El ranking está en pausa hasta mañana (se llegó al límite diario gratuito). Los juegos siguen funcionando."
 }

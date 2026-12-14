@@ -84,9 +84,17 @@ void Arcade::loadConfig()
                     it.value() = it.value().toString().trimmed();
         }
         if (c != m_config) {
+            const bool was = rankingOn();
             m_config = c;
             m_sponsored = sponsored();
             emit configChanged();
+            if (was != rankingOn()) {
+                m_cache.clear();
+                emit accountChanged();
+                ++m_revision;
+                emit changed();
+                refreshAccount();
+            }
         }
     });
 }
@@ -127,7 +135,13 @@ int Arcade::daysLeft() const
 
 // ------------------------------------------------------------ who
 
-bool Arcade::online() const { return !m_accounts->uid().isEmpty() && m_accounts->loginAvailable(); }
+bool Arcade::online() const { return rankingOn() && !m_accounts->uid().isEmpty() && m_accounts->loginAvailable(); }
+
+bool Arcade::rankingOn() const
+{
+    const QVariant v = m_config.value("ranking");
+    return v.toBool() || v.toString().toLower() == QLatin1String("true");
+}
 QString Arcade::uid() const { return m_accounts->uid(); }
 
 QString Arcade::defaultName() const
@@ -168,6 +182,8 @@ bool Arcade::setPlayerName(const QString &name)
     if (n.size() < 2 || n.size() > 20)
         return false;
     m_settings->set("arcadeName", n);
+    if (!online())
+        return true;
     // The scores of this month take the new name.
     m_accounts->authorize([this, n](const QString &token) {
         if (token.isEmpty())
@@ -225,15 +241,27 @@ int Arcade::localBest(const QString &game) const
     return all[month()].toObject()[game].toInt();
 }
 
+int Arcade::record(const QString &game) const
+{
+    const QJsonObject all = QJsonDocument::fromJson(m_settings->value("arcadeBests").toString().toUtf8()).object();
+    int best = all["all"].toObject()[game].toInt();
+    for (auto it = all.begin(); it != all.end(); ++it)
+        best = qMax(best, it.value().toObject()[game].toInt());
+    return best;
+}
+
 void Arcade::saveLocal(const QString &game, int score)
 {
     QJsonObject all = QJsonDocument::fromJson(m_settings->value("arcadeBests").toString().toUtf8()).object();
     QJsonObject cur = all[month()].toObject();
-    if (score <= cur[game].toInt())
+    QJsonObject ever = all["all"].toObject();
+    if (score <= cur[game].toInt() && score <= ever[game].toInt())
         return;
-    cur[game] = score;
-    // Only this month and the one before.
+    cur[game] = qMax(score, cur[game].toInt());
+    ever[game] = qMax(score, ever[game].toInt());
+    // The best ever, this month and the one before.
     QJsonObject keep;
+    keep["all"] = ever;
     keep[month()] = cur;
     if (all.contains(lastMonth()))
         keep[lastMonth()] = all[lastMonth()];
@@ -261,9 +289,14 @@ void Arcade::send(const QByteArray &verb, const QString &url, const QJsonObject 
     } else {
         r = m_nam->sendCustomRequest(req, verb);
     }
-    connect(r, &QNetworkReply::finished, this, [r, done] {
+    connect(r, &QNetworkReply::finished, this, [this, r, done] {
         r->deleteLater();
         const int status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        // 429: the free daily quota is used up (it comes back the next day).
+        if ((status == 429) != m_limited && (status == 429 || status == 200)) {
+            m_limited = status == 429;
+            emit limitedChanged();
+        }
         const QByteArray data = r->readAll();
         if (status != 200 && status != 404)
             qWarning("Arcade: %d %s", status, data.left(300).constData());
@@ -318,11 +351,12 @@ void Arcade::top(const QString &game, const QString &mon, int limit, bool fresh,
 {
     const QString key = board(game, mon) + QLatin1Char('/') + QString::number(limit);
     const auto it = m_cache.constFind(key);
-    if (!fresh && it != m_cache.constEnd() && nowMs() - it->at < 120000) {
+    // 10 minutes: a ranking does not change that fast, and every look costs reads.
+    if (!fresh && it != m_cache.constEnd() && nowMs() - it->at < 600000) {
         call(callback, it->rows);
         return;
     }
-    if (!m_accounts->loginAvailable()) {
+    if (!rankingOn() || !m_accounts->loginAvailable()) {
         call(callback, QVariantList());
         return;
     }
@@ -464,6 +498,10 @@ void Arcade::submit(const QString &game, const QVariantMap &r, const QJSValue &c
 
 void Arcade::replay(const QString &mon, const QString &game, const QString &who, const QJSValue &callback)
 {
+    if (!rankingOn()) {
+        call(callback, QVariantMap{{"ok", false}});
+        return;
+    }
     m_accounts->authorize([=](const QString &token) {
         send("GET", m_accounts->firestoreRoot() + QStringLiteral("/boards/") + board(game, mon) + QStringLiteral("/replays/") + who,
              nullptr, token, [=](int status, const QJsonDocument &d) {
@@ -476,7 +514,7 @@ void Arcade::replay(const QString &mon, const QString &game, const QString &who,
 
 void Arcade::winners(const QString &mon, const QJSValue &callback)
 {
-    if (!m_accounts->loginAvailable()) {
+    if (!rankingOn() || !m_accounts->loginAvailable()) {
         call(callback, QVariantList());
         return;
     }

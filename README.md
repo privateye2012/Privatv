@@ -256,9 +256,13 @@ Em **O meu perfil** há um cartão com o **nível** a que chegaste e o teu **rec
 
 O Jimmy anda sem parar de casa em casa e vira exatamente onde carregas: se carregares na seta um instante depois de passar uma saída, ele volta a ela e vira; virar para trás é imediato. Quando come um **osso**, o Jimmy fica **maior** e os gatos ficam azuis e fogem. Os gatos têm orelhas, bigodes, olhos de gato e cauda a abanar. Durante o jogo, o nome do filme e o estado ficam numa barra fina em baixo; quando o filme está pronto, aparece por cima do tabuleiro (fora do jogo), a piscar, «▶ O filme está pronto! Carrega OK para ver».
 
-## Arcada do Jimmy: jogos com ranking mensal e prémio
+## Arcada do Jimmy
 
 No menu, **◆ Jogos**: quatro jogos com o Jimmy, só com as setas e o OK. Cada um tem 10 níveis, cada vez mais rápidos, e 3 vidas. Se acabares os 10 níveis, cada vida que sobra vale 500 pontos.
+
+**Por defeito, a Arcada não usa a internet.** Os jogos correm na box, cada jogo tem um percurso diferente e o recorde de cada jogo fica guardado nesta box (no perfil). Não há ranking nem prémios, e nada vai para o Firebase.
+
+**Ligar o ranking mais tarde (opcional).** Na consola do Firebase, no documento `config/public` (ver «Prémio, patrocinador e donativos»), cria o campo `ranking` do tipo *boolean* com o valor `true`. As boxes passam a mostrar o ranking em poucas horas (ou ao reiniciar), sem atualização. Para desligar, põe `false`. Tudo o que está descrito a seguir só se aplica com o ranking ligado.
 
 - **Voa, Jimmy!**: OK (ou ↑) bate as asas para passar entre os troncos. A partir do nível 4 as aberturas mexem-se.
 - **Corre, Jimmy!**: OK salta, e outra vez no ar dá um salto duplo; ↓ baixa-te por causa dos pássaros. Os ossos dourados lá no alto valem o triplo.
@@ -292,6 +296,7 @@ Tudo vem de um só documento, `config/public`, que só se muda na consola do Fir
 
 | Campo | Para quê | Exemplo |
 |---|---|---|
+| `ranking` | *boolean*: liga o ranking mensal da Arcada (por defeito desligado) | `true` |
 | `organizer` | Quem organiza a Arcada (aparece no regulamento) | `Nome Apelido` |
 | `contact` | Contacto para dúvidas (regulamento) | `arcada@exemplo.pt` |
 | `prize` | O prémio do mês para o 1.º de cada jogo. Vazio: «Só pela glória» | `Vale de 10 € na Loja X` |
@@ -316,6 +321,15 @@ Tudo vem de um só documento, `config/public`, que só se muda na consola do Fir
 
 Tudo isto cabe no plano gratuito do Firebase (Spark).
 
+### Gastos: zero no plano gratuito
+
+No plano **Spark** (sem cartão) o Firebase nunca cobra: se o limite diário gratuito (50 000 leituras, 20 000 escritas) se esgotar, os pedidos são recusados até ao dia seguinte e a app continua a funcionar (sem sincronizar nesse dia; na Arcada aparece «O ranking está em pausa até amanhã»). Não passes para o plano Blaze e não há forma de pagar nada.
+
+O que lê o Firebase:
+- **Conta**: a sincronização lê 1 documento de 15 em 15 minutos por box com sessão iniciada (não durante um filme), mais uma vez ao arrancar e ao acabar cada filme; as mudanças feitas na box são enviadas logo.
+- **Configuração** (`config/public`): 1 leitura ao arrancar e de 6 em 6 horas.
+- **Arcada**: nada com o ranking desligado. Ligado, abrir a Arcada custa ~50 leituras (guardadas 10 minutos) e um recorde novo 2 escritas.
+
 ## Sons nos menus
 
 A navegação pelos menus (setas, OK e voltar) tem sons curtos e discretos. Nunca há som durante um filme ou canal. Para os desligar: Definições › Geral › Sons nos menus.
@@ -324,7 +338,7 @@ A navegação pelos menus (setas, OK e voltar) tem sons curtos e discretos. Nunc
 
 Ao abrir pela primeira vez, o JIMMY pergunta se queres **entrar**, **criar conta** ou **continuar como convidado**. Também dá para fazer isto mais tarde, em Definições → Conta, ou no telemóvel, em Configurar → Conta (é mais fácil escrever o e-mail lá).
 
-- **Com conta**: as extensões, os favoritos, o «Continuar a ver» e as preferências (línguas, legendas, listas M3U, IA...) vão para a conta e aparecem em qualquer box onde entres. As mudanças sincronizam sozinhas ao fim de poucos segundos e a box vai buscar as dos outros dispositivos de 3 em 3 minutos.
+- **Com conta**: as extensões, os favoritos, o «Continuar a ver» e as preferências (línguas, legendas, listas M3U, IA...) vão para a conta e aparecem em qualquer box onde entres. As mudanças sincronizam sozinhas ao fim de poucos segundos e a box vai buscar as dos outros dispositivos de 15 em 15 minutos, ao arrancar e no fim de cada filme.
 - **Convidado**: tudo fica guardado só nesta box. Se depois criares uma conta, o que tinhas como convidado passa para a conta nova.
 - **Terminar sessão** apaga os dados da conta desta box (continuam guardados na conta) e volta aos dados de convidado.
 - O que é próprio da box não sincroniza: tamanho da interface, aceleração de vídeo, saída de áudio, PIN e porta do comando.

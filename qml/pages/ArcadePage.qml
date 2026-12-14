@@ -20,6 +20,8 @@ FocusScope {
     property var mines: ({})        // game -> {score, rank}
     property var lastWinners: []
     property bool loading: false
+    property var records: ({})      // game -> best ever on this box (ranking off)
+    readonly property bool ranked: Arcade.rankingOn
 
     readonly property var rows: boards[shownMonth + "_" + game] || []
     readonly property var winnerOfShown: lastWinners.filter(function(w) { return w.game === page.game })[0] || null
@@ -74,6 +76,10 @@ FocusScope {
     }
 
     function load(fresh) {
+        var r = {}
+        for (var j = 0; j < games.length; ++j) r[games[j]] = Arcade.record(games[j])
+        records = r
+        if (!Arcade.rankingOn) return
         for (var i = 0; i < games.length; ++i) (function(g) {
             Arcade.top(g, page.shownMonth, 10, fresh, function(rows) {
                 var b = Object.assign({}, page.boards); b[page.shownMonth + "_" + g] = rows; page.boards = b
@@ -90,6 +96,8 @@ FocusScope {
     // Back from a game: the new scores.
     onVisibleChanged: if (visible) load(false)
     Connections { target: Arcade; function onChanged() { page.load(false) } }
+    // Ranking turned off while on the page: focus cannot stay on its buttons.
+    onRankedChanged: if (!ranked && !cards.itemAt(current).activeFocus) cards.itemAt(current).forceActiveFocus()
 
     // Someone's game, watched again.
     function watch(row) {
@@ -145,13 +153,14 @@ FocusScope {
             spacing: Theme.px(6)
             Text { text: I18n.s.arcadeTitle; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
             Text {
-                text: I18n.s.arcadeSubtitle
+                text: page.ranked ? I18n.s.arcadeSubtitle : I18n.s.arcadeSubtitleLocal
                 color: Theme.dim; font.pixelSize: Theme.fontNormal
             }
             Row {
                 spacing: Theme.px(10)
                 TvButton {
                     id: rulesBtn
+                    visible: page.ranked
                     implicitHeight: Theme.px(48)
                     text: I18n.s.arcadeRules
                     onClicked: page.showRules()
@@ -183,6 +192,7 @@ FocusScope {
         }
         // The prize of the month and the time left.
         Column {
+            visible: page.ranked
             anchors { right: parent.right; top: parent.top }
             spacing: Theme.px(4)
             Text {
@@ -311,7 +321,17 @@ FocusScope {
                         color: card.activeFocus ? "white" : Theme.text
                         font.pixelSize: Theme.fontLarge * 0.9; font.bold: true
                     }
+                    Text {   // ranking off: the record of this box
+                        visible: !page.ranked
+                        width: parent.width
+                        elide: Text.ElideRight
+                        text: page.records[card.modelData] ? I18n.s.arcadeRecord.replace("%1", page.fmt(page.records[card.modelData]))
+                                                           : I18n.s.arcadeNeverPlayed
+                        color: page.records[card.modelData] ? "#fbbf24" : Theme.dim; font.pixelSize: Theme.fontSmall
+                        font.bold: !!page.records[card.modelData]
+                    }
                     Text {
+                        visible: page.ranked
                         width: parent.width
                         elide: Text.ElideRight
                         text: card.topRows.length ? "<font color='#fbbf24'>1.º</font> " + card.topRows[0].name + "  ·  " + page.fmt(card.topRows[0].score)
@@ -320,6 +340,7 @@ FocusScope {
                         color: Theme.text; font.pixelSize: Theme.fontSmall
                     }
                     Text {
+                        visible: page.ranked
                         width: parent.width
                         elide: Text.ElideRight
                         text: !card.mine || !card.mine.score ? I18n.s.arcadeNotPlayed
@@ -331,8 +352,8 @@ FocusScope {
 
                 Keys.onLeftPressed: (event) => { if (index > 0) cards.itemAt(index - 1).forceActiveFocus(); else event.accepted = false }
                 Keys.onRightPressed: if (index < cards.count - 1) cards.itemAt(index + 1).forceActiveFocus()
-                Keys.onUpPressed: rulesBtn.forceActiveFocus()
-                Keys.onDownPressed: monthBtn.forceActiveFocus()
+                Keys.onUpPressed: { var h = page.headerBtns(); if (h.length) h[0].forceActiveFocus() }
+                Keys.onDownPressed: if (page.ranked) monthBtn.forceActiveFocus()
                 Keys.onReturnPressed: Theme.nav.playGame(modelData)
                 Keys.onEnterPressed: Theme.nav.playGame(modelData)
             }
@@ -342,6 +363,7 @@ FocusScope {
     // ------------------------------------------------------------ ranking
     Item {
         id: boardArea
+        visible: page.ranked
         anchors { left: parent.left; leftMargin: Theme.px(60); top: cardRow.bottom; topMargin: Theme.px(26); bottom: parent.bottom }
         width: (parent.width - Theme.px(120)) * 0.6
 
@@ -471,14 +493,27 @@ FocusScope {
             anchors { top: boardHead.bottom; topMargin: Theme.px(40); left: parent.left; leftMargin: Theme.px(10) }
             width: parent.width * 0.9
             wrapMode: Text.WordWrap
-            text: !Accounts.loginAvailable ? I18n.s.arcadeNoCloud
+            text: Arcade.limited ? I18n.s.arcadeLimited
+                  : !Accounts.loginAvailable ? I18n.s.arcadeNoCloud
                   : page.pastMonth ? I18n.s.arcadeEmptyPast : I18n.s.arcadeEmpty
             color: Theme.dim; font.pixelSize: Theme.fontNormal
         }
     }
 
+    // Ranking off: the records stay on this box.
+    Text {
+        visible: !page.ranked
+        anchors { left: parent.left; leftMargin: Theme.px(60); right: parent.right; rightMargin: Theme.px(60)
+                  top: cardRow.bottom; topMargin: Theme.px(40) }
+        wrapMode: Text.WordWrap
+        text: I18n.s.arcadeLocalHint
+        color: Theme.dim; font.pixelSize: Theme.fontNormal
+        lineHeight: 1.2
+    }
+
     // ------------------------------------------------------------ side
     Column {
+        visible: page.ranked
         anchors { left: boardArea.right; leftMargin: Theme.px(50); right: parent.right; rightMargin: Theme.px(60); top: boardArea.top }
         spacing: Theme.px(12)
         Text {

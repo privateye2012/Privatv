@@ -44,6 +44,10 @@ class Arcade : public QObject
     Q_PROPERTY(QVariantMap config READ config NOTIFY configChanged)
     Q_PROPERTY(bool sponsored READ sponsored NOTIFY configChanged)     // a sponsor, not past its date
     Q_PROPERTY(bool canSupport READ canSupport NOTIFY configChanged)   // a way to donate is set
+    // The online ranking is off unless config/public has ranking = true:
+    // then nothing of the arcade goes to Firestore, records stay on the box.
+    Q_PROPERTY(bool rankingOn READ rankingOn NOTIFY configChanged)
+    Q_PROPERTY(bool limited READ limited NOTIFY limitedChanged)        // Firestore's free daily quota is used up
     Q_PROPERTY(QString playerName READ playerName NOTIFY nameChanged)
     Q_PROPERTY(QString uid READ uid NOTIFY accountChanged)
     Q_PROPERTY(int revision READ revision NOTIFY changed)              // a ranking changed
@@ -62,12 +66,16 @@ public:
     QVariantMap config() const { return m_config; }
     bool sponsored() const;
     bool canSupport() const;
+    bool rankingOn() const;
+    bool limited() const { return m_limited; }
     QString playerName() const;
     QString uid() const;
     int revision() const { return m_revision; }
 
     // Best of this month on this profile (also when not signed in).
     Q_INVOKABLE int localBest(const QString &game) const;
+    // Best ever on this profile.
+    Q_INVOKABLE int record(const QString &game) const;
 
     // The first `limit` of a game in a month: callback([{uid, name, score,
     // level, won, at, me}]), best first. Kept for 2 minutes unless fresh.
@@ -96,6 +104,7 @@ signals:
     void nameChanged();
     void changed();
     void configChanged();
+    void limitedChanged();
 
 private:
     using Reply = std::function<void(int status, const QJsonDocument &doc)>;
@@ -117,6 +126,7 @@ private:
     int m_prizes = 0;
     QVariantMap m_config;
     bool m_sponsored = false;
+    bool m_limited = false;
     int m_revision = 0;
     QString m_month;
     QTimer m_clock;

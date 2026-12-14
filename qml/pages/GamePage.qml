@@ -24,13 +24,13 @@ FocusScope {
     Component.onCompleted: {
         // The game's scenery behind the "how to play".
         host.s = Games.create(game, replay ? Number(replay.seed) : Games.monthSeed(Arcade.month, game))
-        host.best = Arcade.localBest(game)
-        if (!replay) {
+        host.best = Arcade.rankingOn ? Arcade.localBest(game) : Arcade.record(game)
+        if (!replay && Arcade.rankingOn) {
             Arcade.mine(game, function(m) { if (m && m.score > host.best) host.best = m.score; page.mineBest = m ? m.score : 0 })
             Arcade.top(game, Arcade.month, 1, false, function(rows) {
                 if (rows && rows.length) host.leader = "1.º " + rows[0].name + "  ·  " + rows[0].score.toLocaleString(Qt.locale(), "f", 0)
             })
-        } else {
+        } else if (replay) {
             host.leader = I18n.s.gameReplayOf.replace("%1", replay.name || "")
         }
         readyBtn.forceActiveFocus()
@@ -38,7 +38,7 @@ FocusScope {
 
     function begin() {
         outcome = null
-        host.start(replay ? Number(replay.seed) : Games.monthSeed(Arcade.month, game))
+        host.start(replay ? Number(replay.seed) : Arcade.rankingOn ? Games.monthSeed(Arcade.month, game) : 0)
         state_ = "play"
         keySink.forceActiveFocus()
     }
@@ -159,7 +159,7 @@ FocusScope {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: I18n.s.gameRulesAll
+                text: I18n.s.gameRulesAll + (Arcade.rankingOn ? " " + I18n.s.gameSameCourse : "")
                 color: Theme.dim; font.pixelSize: Theme.px(24)
             }
             // The sponsor, shown as such (no wait, no sound).
@@ -176,7 +176,7 @@ FocusScope {
             Text {
                 visible: !page.replay && host.best > 0
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: I18n.s.gameYourBest.replace("%1", host.best.toLocaleString(Qt.locale(), "f", 0))
+                text: (Arcade.rankingOn ? I18n.s.gameYourBest : I18n.s.gameYourRecord).replace("%1", host.best.toLocaleString(Qt.locale(), "f", 0))
                 color: "#fbbf24"; font.pixelSize: Theme.px(28); font.bold: true
             }
             Item { width: 1; height: Theme.px(10) }
@@ -275,6 +275,7 @@ FocusScope {
                 readonly property var o: page.outcome
                 text: page.sending ? I18n.s.gameSending
                       : !o ? ""
+                      : !Arcade.rankingOn ? (o.record ? "★  " + I18n.s.gameNewRecordLocal : "")
                       : !o.online ? (o.record ? I18n.s.gameNewRecordLocal : I18n.s.gameSignInToRank)
                       : !o.ok ? I18n.s.gameSendFailed
                       : !o.rank ? I18n.s.gameNoPoints
@@ -305,7 +306,7 @@ FocusScope {
                 }
                 TvButton {
                     id: backBtn
-                    text: I18n.s.gameToRanking
+                    text: Arcade.rankingOn ? I18n.s.gameToRanking : I18n.s.back
                     onClicked: Theme.nav.goBack()
                     KeyNavigation.left: againBtn
                     Keys.onEscapePressed: Theme.nav.goBack()

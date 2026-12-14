@@ -82,8 +82,11 @@ Accounts::Accounts(Settings *settings, Library *library, AddonManager *addons, Q
             markDirty(Prefs);
     });
 
-    // Changes made on other devices.
-    m_pullTimer.setInterval(3 * 60 * 1000);
+    // Changes made on other devices. Every look is a Firestore read, so not
+    // too often (the free plan has 50 000 a day for everyone): changes made
+    // here go up a few seconds after they are made, and a sync also runs at
+    // start and after each film.
+    m_pullTimer.setInterval(15 * 60 * 1000);
     connect(&m_pullTimer, &QTimer::timeout, this, [this] { if (!Playback::isActive()) sync(); });
     // The film is over: catch up (changes made meanwhile, here or elsewhere).
     connect(Playback::instance(), &Playback::activeChanged, this, [this] {
