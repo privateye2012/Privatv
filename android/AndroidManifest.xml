@@ -7,8 +7,7 @@
     android:versionCode="-- %%INSERT_VERSION_CODE%% --"
     android:installLocation="auto">
 
-    <uses-permission android:name="android.permission.INTERNET"/>
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- Qt adds INTERNET and ACCESS_NETWORK_STATE. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
@@ -32,8 +31,7 @@
         android:hardwareAccelerated="true"
         android:usesCleartextTraffic="true"
         android:allowNativeHeapPointerTagging="false"
-        android:allowBackup="true"
-        android:fullBackupOnFileChange="false">
+        android:allowBackup="true">
 
         <activity
             android:name="org.qtproject.qt.android.bindings.QtActivity"
