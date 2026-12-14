@@ -29,6 +29,25 @@ QtObject {
 
     function px(v) { return Math.round(v * u) }
 
+    // "há 2 h", "ontem", "há 3 dias" for a time in ms.
+    function ago(ms) {
+        var m = Math.floor((Date.now() - ms) / 60000)
+        if (m < 1) return I18n.s.agoNow
+        if (m < 60) return I18n.s.agoMin.replace("%1", m)
+        var h = Math.floor(m / 60)
+        if (h < 24) return I18n.s.agoHours.replace("%1", h)
+        var d = Math.floor(h / 24)
+        return d === 1 ? I18n.s.agoDay : I18n.s.agoDays.replace("%1", d)
+    }
+    // What an alert says, in one line: "T2 E8 · O regresso" / "Já há 4K".
+    function alertDetail(a) {
+        if (!a) return ""
+        if (a.kind === "quality") return I18n.s.alertQualityTitle.replace("%1", a.quality)
+        var t = a.title && !/^(episode|episódio|episodio|épisode)\s*\d+$/i.test(a.title) ? " · " + a.title : ""
+        return "T" + a.season + " E" + a.episode + t
+    }
+    function alertTint(a) { return a && a.kind === "quality" ? "#4ade80" : "#fbbf24" }
+
     readonly property int fontSmall: px(20)
     readonly property int fontNormal: px(24)
     readonly property int fontLarge: px(32)

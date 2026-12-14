@@ -511,5 +511,21 @@
  "alertEpisodeTitle": "New episode",
  "alertQualityTitle": "Now in %1",
  "alertWhere": "Open the film to watch",
- "profileEmptyAlerts": "No alerts. You'll be told when a series you follow has a new episode; on a film, ⚑ alerts you when the quality you want is there."
+ "profileEmptyAlerts": "No alerts. You'll be told when a series you follow has a new episode; on a film, ⚑ alerts you when the quality you want is there.",
+ "agoNow": "now",
+ "agoMin": "%1 min ago",
+ "agoHours": "%1 h ago",
+ "agoDays": "%1 days ago",
+ "agoDay": "yesterday",
+ "notifOpen": "Open",
+ "notifClose": "Close",
+ "notifCloseAll": "Close all",
+ "notifCancel": "Cancel alert",
+ "notifClosed": "Alert closed",
+ "notifAllClosed": "Alerts closed",
+ "notifMore": "+%1 alerts",
+ "notifHereEpisode": "A new episode is out: %1",
+ "notifHereQuality": "This film is now in %1",
+ "notifWaitingFor": "Waiting for %1 · asked %2",
+ "notifNew": "new"
 }

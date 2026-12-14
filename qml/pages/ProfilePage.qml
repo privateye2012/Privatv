@@ -18,24 +18,16 @@ FocusScope {
         { key: "watched", icon: "✓", label: I18n.s.watchedPlural, count: Library.watched.length },
         { key: "alerts", icon: "⚑", label: I18n.s.alerts, count: Alerts.inbox.length + Alerts.watching.length }
     ]
-    // Alerts as posters, with what happened written on them.
-    readonly property var alertItems: Alerts.inbox.map(function(a) {
-        var m = Object.assign({}, a)
-        m.alertLabel = a.kind === "quality" ? "<font color='#4ade80'>●</font> " + a.quality
-                                            : "<font color='#fbbf24'>●</font> T" + a.season + " E" + a.episode
-        return m
-    })
-    readonly property var waitingItems: Alerts.watching.map(function(w) {
-        var m = Object.assign({}, w)
-        m.alertLabel = "⚑ " + w.quality
-        return m
-    })
+    // The alerts tab: what happened (newest first), then the films still
+    // waiting for a quality. Each one opens or closes from its own line.
+    readonly property var alertRows: Alerts.inbox.map(function(a) { return { wait: false, a: a } })
+                                     .concat(Alerts.watching.map(function(w) { return { wait: true, a: w } }))
     // Seen once the tab is open for a moment.
     Timer { interval: 2500; running: page.tab === "alerts" && Alerts.unread > 0; onTriggered: Alerts.markAllRead() }
     readonly property var items: tab === "watching" ? Library.continueWatching
                                : tab === "favorites" ? Library.favorites
                                : tab === "later" ? Library.later
-                               : tab === "alerts" ? alertItems.concat(waitingItems) : Library.watched
+                               : tab === "alerts" ? alertRows : Library.watched
     readonly property color tabColor: tab === "watching" ? Theme.accent2 : tab === "favorites" ? "#ff4d6d"
                                     : tab === "later" ? "#fbbf24" : tab === "alerts" ? "#38bdf8" : "#4ade80"
 
@@ -50,6 +42,7 @@ FocusScope {
     }
     function tabIndex() { return Math.max(0, tabs.map(function(t) { return t.key }).indexOf(tab)) }
     function toGrid() {
+        if (tab === "alerts") { alertList.enter(); return }
         if (!grid.count) return
         grid.currentIndex = Math.max(0, grid.currentIndex)
         grid.forceActiveFocus()
@@ -72,7 +65,7 @@ FocusScope {
         id: topArea
         width: parent.width
         height: tabRow.y + tabRow.height
-        y: grid.activeFocus ? -(tabRow.y - Theme.px(24)) : 0
+        y: grid.activeFocus || alertList.activeFocus ? -(tabRow.y - Theme.px(24)) : 0
         Behavior on y { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
 
         Item {
@@ -382,12 +375,7 @@ FocusScope {
     // The tab's titles in rows by kind: films, series, the rest. "A ver"
     // uses wide cards with the picture and how far you got.
     readonly property var sections: {
-        if (tab === "alerts") {
-            var a = []
-            if (alertItems.length) a.push({ kind: "preset", items: alertItems, title: I18n.s.alertsInbox + "  ·  " + alertItems.length })
-            if (waitingItems.length) a.push({ kind: "preset", items: waitingItems, title: I18n.s.alertsWaiting + "  ·  " + waitingItems.length })
-            return a
-        }
+        if (tab === "alerts") return []
         var by = { movie: [], series: [], other: [] }
         for (var i = 0; i < items.length; ++i) {
             var t = items[i].type
@@ -428,9 +416,197 @@ FocusScope {
         }
     }
 
+    ListView {
+        id: alertList
+        visible: page.tab === "alerts"
+        anchors { top: topArea.bottom; topMargin: Theme.px(24); left: parent.left; leftMargin: Theme.px(60); right: parent.right; rightMargin: Theme.px(60); bottom: parent.bottom }
+        model: page.tab === "alerts" ? page.alertRows : []
+        clip: true
+        spacing: 0
+        keyNavigationEnabled: false
+        highlightRangeMode: ListView.ApplyRange
+        preferredHighlightBegin: Theme.px(40)
+        preferredHighlightEnd: height * 0.7
+        highlightMoveDuration: Theme.normal
+        highlightMoveVelocity: -1
+        readonly property int inboxCount: Alerts.inbox.length
+        onCountChanged: {
+            if (!count) { if (activeFocus || headerItem && headerItem.activeFocus) tabRep.itemAt(page.tabIndex()).forceActiveFocus(); return }
+            currentIndex = Math.max(0, Math.min(currentIndex, count - 1))
+        }
+        function enter() {
+            if (!count) return
+            currentIndex = Math.max(0, Math.min(currentIndex, count - 1))
+            forceActiveFocus()
+        }
+        Keys.onUpPressed: {
+            if (currentIndex > 0) currentIndex--
+            else if (inboxCount > 1) headerItem.closeAll.forceActiveFocus()
+            else tabRep.itemAt(page.tabIndex()).forceActiveFocus()
+        }
+        Keys.onDownPressed: if (currentIndex < count - 1) currentIndex++
+
+        // "Fechar todos", over the list, when there is more than one.
+        header: Item {
+            property alias closeAll: closeAllBtn
+            width: alertList.width
+            height: alertList.inboxCount > 1 ? Theme.px(70) : 0
+            TvButton {
+                id: closeAllBtn
+                visible: alertList.inboxCount > 1
+                anchors { right: parent.right; top: parent.top }
+                text: "✕  " + I18n.s.notifCloseAll
+                onClicked: {
+                    Alerts.clear()
+                    Theme.nav.toast(I18n.s.notifAllClosed)
+                    if (alertList.count) alertList.enter()
+                    else tabRep.itemAt(page.tabIndex()).forceActiveFocus()
+                }
+                Keys.onUpPressed: tabRep.itemAt(page.tabIndex()).forceActiveFocus()
+                Keys.onDownPressed: alertList.enter()
+            }
+        }
+
+        delegate: FocusScope {
+            id: row
+            required property var modelData
+            required property int index
+            readonly property var a: modelData.a
+            readonly property bool wait: modelData.wait
+            readonly property bool lit: ListView.isCurrentItem && alertList.activeFocus
+            // The first of each group says which group it is.
+            readonly property bool groupStart: index === 0 || (wait && !page.alertRows[index - 1].wait)
+            readonly property color tint: wait ? "#38bdf8" : Theme.alertTint(a)
+            property int act: 0          // 0 open, 1 close
+            focus: ListView.isCurrentItem
+            width: alertList.width
+            height: (groupStart ? Theme.px(56) : 0) + Theme.px(150)
+
+            Text {
+                visible: row.groupStart
+                y: Theme.px(8)
+                text: (row.wait ? I18n.s.alertsWaiting : I18n.s.alertsInbox) + "  ·  "
+                      + (row.wait ? Alerts.watching.length : Alerts.inbox.length)
+                color: Theme.dim
+                font.pixelSize: Theme.fontNormal; font.bold: true
+            }
+            Item {
+                id: line
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: Theme.px(150)
+                // A soft light behind the line you are on, no box.
+                Rectangle {
+                    anchors.fill: parent
+                    opacity: row.lit ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.07) }
+                        GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+                    }
+                }
+                // The colour of the kind, down the left edge.
+                Rectangle {
+                    x: 0; width: Theme.px(4); radius: width / 2
+                    anchors { top: parent.top; bottom: parent.bottom; margins: Theme.px(18) }
+                    color: row.tint
+                    opacity: row.lit ? 1 : 0.5
+                }
+                Image {
+                    id: pic
+                    x: Theme.px(24)
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: Theme.px(120); width: height * 2 / 3
+                    source: row.a.poster || ""
+                    fillMode: Image.PreserveAspectCrop
+                    sourceSize.width: 140
+                    asynchronous: true
+                }
+                Column {
+                    anchors { left: pic.right; leftMargin: Theme.px(26); right: acts.left; rightMargin: Theme.px(30); verticalCenter: parent.verticalCenter }
+                    spacing: Theme.px(6)
+                    Row {
+                        spacing: Theme.px(12)
+                        Text {
+                            text: row.wait ? "⚑  " + row.a.quality
+                                           : row.a.kind === "quality" ? I18n.s.alertQualityTitle.replace("%1", row.a.quality)
+                                                                      : I18n.s.alertEpisodeTitle
+                            color: row.tint
+                            font.pixelSize: Theme.fontSmall; font.bold: true
+                        }
+                        Text {
+                            visible: !row.wait && !row.a.read
+                            text: "●  " + I18n.s.notifNew
+                            color: Theme.danger
+                            font.pixelSize: Theme.fontSmall; font.bold: true
+                        }
+                    }
+                    Text {
+                        width: parent.width
+                        text: row.a.name || ""
+                        color: row.lit ? "white" : Theme.text
+                        font.pixelSize: Theme.fontLarge; font.bold: true
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        width: parent.width
+                        text: row.wait ? I18n.s.notifWaitingFor.replace("%1", row.a.quality).replace("%2", Theme.ago(row.a.added || 0))
+                                       : (row.a.kind === "episode" ? Theme.alertDetail(row.a) + "   ·   " : "") + Theme.ago(row.a.at)
+                        color: Theme.dim
+                        font.pixelSize: Theme.fontSmall
+                        elide: Text.ElideRight
+                    }
+                }
+                // Abrir · Fechar: plain words, the chosen one underlined.
+                Row {
+                    id: acts
+                    anchors { right: parent.right; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
+                    spacing: Theme.px(40)
+                    opacity: row.lit ? 1 : 0.55
+                    Repeater {
+                        model: [I18n.s.notifOpen, row.wait ? I18n.s.notifCancel : "✕  " + I18n.s.notifClose]
+                        Item {
+                            required property string modelData
+                            required property int index
+                            readonly property bool on: row.lit && row.act === index
+                            width: actText.implicitWidth; height: actText.implicitHeight + Theme.px(12)
+                            Text {
+                                id: actText
+                                text: modelData
+                                color: parent.on ? "white" : "#b4b4c4"
+                                font.pixelSize: Theme.fontNormal; font.bold: parent.on
+                            }
+                            Rectangle {
+                                anchors { left: parent.left; bottom: parent.bottom }
+                                height: Theme.px(3); radius: height / 2
+                                width: parent.on ? actText.width : 0
+                                color: Theme.accent
+                                Behavior on width { NumberAnimation { duration: Theme.fast * 2; easing.type: Easing.OutCubic } }
+                            }
+                        }
+                    }
+                }
+            }
+            Keys.onLeftPressed: (event) => { if (act > 0) act-- ; else event.accepted = false }
+            Keys.onRightPressed: if (act < 1) act++
+            function activate() {
+                if (act === 0) { Theme.nav.openItem(a); return }
+                if (wait) {
+                    Alerts.setQualityAlert(a, "")
+                    Theme.nav.toast(I18n.s.alertRemoved)
+                } else {
+                    Alerts.remove(a.id, a.kind)
+                    Theme.nav.toast(I18n.s.notifClosed)
+                }
+            }
+            Keys.onReturnPressed: activate()
+            Keys.onEnterPressed: activate()
+        }
+    }
+
     // Nothing here yet: say how to fill it.
     Column {
-        visible: grid.count === 0
+        visible: page.tab === "alerts" ? alertList.count === 0 : grid.count === 0
         anchors { horizontalCenter: grid.horizontalCenter; top: grid.top; topMargin: Theme.px(80) }
         spacing: Theme.px(14)
         Text {

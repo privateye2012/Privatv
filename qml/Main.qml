@@ -40,10 +40,10 @@ ApplicationWindow {
         default: return homePage
         }
     }
-    function selectSection(s, giveFocus) {
+    function selectSection(s, giveFocus, props) {
         section = s
         stack.clear(StackView.Immediate)
-        stack.push(pageFor(s), {}, StackView.Immediate)
+        stack.push(pageFor(s), props || {}, StackView.Immediate)
         if (giveFocus) focusContent()
     }
     function focusContent() {

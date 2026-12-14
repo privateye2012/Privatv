@@ -285,8 +285,104 @@ FocusScope {
             var i = currentIndex - 1
             while (i >= 0 && itemAtIndex(i) && itemAtIndex(i).empty) i--
             if (i >= 0) currentIndex = i
+            else if (bell.visible) bell.forceActiveFocus()
             else event.accepted = false
         }
+    }
+
+    // ------------------------------------------------------------ alerts
+    // Small, in the top-right corner of Início: how many alerts there are
+    // and the newest one. Up from the first row reaches it; OK opens them
+    // in "O meu perfil".
+    FocusScope {
+        id: bell
+        readonly property var inbox: Alerts.inbox
+        readonly property var last: inbox.length ? inbox[0] : null
+        visible: page.filterType === "" && inbox.length > 0
+        anchors { right: parent.right; rightMargin: Theme.px(56); top: parent.top; topMargin: Theme.px(36) }
+        width: bellRow.width
+        height: bellRow.height + Theme.px(14)
+        z: 5
+        opacity: activeFocus ? 1 : 0.85
+        onVisibleChanged: if (!visible && activeFocus) rowsView.forceActiveFocus()
+
+        Row {
+            id: bellRow
+            spacing: Theme.px(16)
+            layoutDirection: Qt.RightToLeft
+            // The bell, with a dot while something is new.
+            Item {
+                width: Theme.px(40); height: width
+                anchors.verticalCenter: parent.verticalCenter
+                Canvas {
+                    id: bellIcon
+                    anchors.fill: parent
+                    property color c: bell.activeFocus ? "white" : Theme.text
+                    onCChanged: requestPaint()
+                    onPaint: {
+                        var ctx = getContext("2d"), w = width, h = height
+                        ctx.reset()
+                        ctx.fillStyle = c
+                        ctx.beginPath()
+                        ctx.moveTo(w * 0.14, h * 0.76)
+                        ctx.quadraticCurveTo(w * 0.26, h * 0.63, w * 0.26, h * 0.46)
+                        ctx.bezierCurveTo(w * 0.26, h * 0.16, w * 0.74, h * 0.16, w * 0.74, h * 0.46)
+                        ctx.quadraticCurveTo(w * 0.74, h * 0.63, w * 0.86, h * 0.76)
+                        ctx.closePath()
+                        ctx.fill()
+                        ctx.beginPath(); ctx.arc(w * 0.5, h * 0.84, w * 0.09, 0, Math.PI * 2); ctx.fill()
+                        ctx.beginPath(); ctx.arc(w * 0.5, h * 0.17, w * 0.06, 0, Math.PI * 2); ctx.fill()
+                    }
+                }
+                Rectangle {
+                    visible: Alerts.unread > 0
+                    anchors { right: parent.right; top: parent.top; rightMargin: -Theme.px(2) }
+                    width: Theme.px(14); height: width; radius: width / 2
+                    color: Theme.danger
+                    border.width: Theme.px(2); border.color: Theme.bg
+                }
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.px(2)
+                Text {
+                    anchors.right: parent.right
+                    text: bell.last ? "<font color='" + Theme.alertTint(bell.last) + "'>"
+                                      + (bell.last.kind === "quality" ? I18n.s.alertQualityTitle.replace("%1", bell.last.quality) : I18n.s.alertEpisodeTitle)
+                                      + "</font>  " + (bell.last.name || "") : ""
+                    textFormat: Text.StyledText
+                    color: Theme.text
+                    font.pixelSize: Theme.fontSmall; font.bold: true
+                    style: Text.Raised; styleColor: "#80000000"
+                    width: Math.min(implicitWidth, Theme.px(520))
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignRight
+                }
+                Text {
+                    anchors.right: parent.right
+                    text: !bell.last ? "" : (bell.last.kind === "episode" ? Theme.alertDetail(bell.last) + "  ·  " : "")
+                                           + Theme.ago(bell.last.at)
+                                           + (bell.inbox.length > 1 ? "   " + I18n.s.notifMore.replace("%1", bell.inbox.length - 1) : "")
+                    color: Theme.dim
+                    font.pixelSize: Theme.fontSmall * 0.9
+                    style: Text.Raised; styleColor: "#80000000"
+                    width: Math.min(implicitWidth, Theme.px(520))
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignRight
+                }
+            }
+        }
+        // Focused: the line under it, like the text buttons.
+        Rectangle {
+            anchors { right: parent.right; bottom: parent.bottom }
+            height: Theme.px(3); radius: height / 2
+            width: bell.activeFocus ? bellRow.width : 0
+            color: Theme.accent
+            Behavior on width { NumberAnimation { duration: Theme.fast * 2; easing.type: Easing.OutCubic } }
+        }
+        Keys.onDownPressed: rowsView.forceActiveFocus()
+        Keys.onReturnPressed: Theme.nav.selectSection("profile", true, { tab: "alerts" })
+        Keys.onEnterPressed: Theme.nav.selectSection("profile", true, { tab: "alerts" })
     }
 
     // A row of genres (Todos, Ação, Comédia...): picking one rebuilds the

@@ -8,6 +8,17 @@ FocusScope {
     id: page
     property var preview: ({})
     property var meta: preview
+    // Alerts about this title, read when the page opens: shown here for this
+    // visit and taken off the list (you came to see it).
+    property var notices: []
+    function takeNotices() {
+        var id = preview && preview.id
+        if (!id) return
+        var mine = Alerts.inbox.filter(function(a) { return a.id === id })
+        if (!mine.length) return
+        notices = mine
+        Alerts.remove(id, "")
+    }
     property bool loaded: false
     property var trailer: null          // {key, language, kind, subs}
     property string localDescription: ""  // synopsis in the chosen language
@@ -23,6 +34,7 @@ FocusScope {
     }
 
     Component.onCompleted: {
+        takeNotices()
         Addons.loadMeta(preview.type, preview.id, function(m) {
             if (m) page.meta = m
             page.loaded = true
@@ -257,6 +269,32 @@ FocusScope {
             }
             color: Theme.accent2
             font.pixelSize: Theme.fontNormal
+        }
+        // "Saiu um episódio novo: T2 E8" — what brought you here.
+        Repeater {
+            model: page.notices
+            Row {
+                required property var modelData
+                spacing: Theme.px(14)
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.px(12); height: width; radius: width / 2
+                    color: Theme.alertTint(modelData)
+                }
+                Text {
+                    id: noticeText
+                    text: modelData.kind === "quality" ? I18n.s.notifHereQuality.replace("%1", modelData.quality)
+                                                       : I18n.s.notifHereEpisode.replace("%1", Theme.alertDetail(modelData))
+                    color: Theme.text
+                    font.pixelSize: Theme.fontNormal; font.bold: true
+                }
+                Text {
+                    anchors.baseline: noticeText.baseline
+                    text: "·  " + Theme.ago(modelData.at)
+                    color: Theme.dim
+                    font.pixelSize: Theme.fontSmall
+                }
+            }
         }
         Text {
             width: parent.width

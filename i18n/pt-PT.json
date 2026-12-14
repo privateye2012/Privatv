@@ -511,5 +511,21 @@
  "alertEpisodeTitle": "Episódio novo",
  "alertQualityTitle": "Já há %1",
  "alertWhere": "Abre o filme para ver",
- "profileEmptyAlerts": "Sem avisos. Avisamos quando sair um episódio de uma série que segues; num filme, ⚑ avisa quando houver a qualidade que queres."
+ "profileEmptyAlerts": "Sem avisos. Avisamos quando sair um episódio de uma série que segues; num filme, ⚑ avisa quando houver a qualidade que queres.",
+ "agoNow": "agora",
+ "agoMin": "há %1 min",
+ "agoHours": "há %1 h",
+ "agoDays": "há %1 dias",
+ "agoDay": "ontem",
+ "notifOpen": "Abrir",
+ "notifClose": "Fechar",
+ "notifCloseAll": "Fechar todos",
+ "notifCancel": "Cancelar aviso",
+ "notifClosed": "Aviso fechado",
+ "notifAllClosed": "Avisos fechados",
+ "notifMore": "+%1 avisos",
+ "notifHereEpisode": "Saiu um episódio novo: %1",
+ "notifHereQuality": "Já há %1 deste filme",
+ "notifWaitingFor": "À espera de %1 · pedido %2",
+ "notifNew": "novo"
 }

@@ -511,5 +511,21 @@
  "alertEpisodeTitle": "Nouvel épisode",
  "alertQualityTitle": "Maintenant en %1",
  "alertWhere": "Ouvrez le film pour le regarder",
- "profileEmptyAlerts": "Aucune alerte. Vous serez prévenu quand une série suivie a un nouvel épisode ; sur un film, ⚑ prévient quand la qualité voulue est là."
+ "profileEmptyAlerts": "Aucune alerte. Vous serez prévenu quand une série suivie a un nouvel épisode ; sur un film, ⚑ prévient quand la qualité voulue est là.",
+ "agoNow": "maintenant",
+ "agoMin": "il y a %1 min",
+ "agoHours": "il y a %1 h",
+ "agoDays": "il y a %1 jours",
+ "agoDay": "hier",
+ "notifOpen": "Ouvrir",
+ "notifClose": "Fermer",
+ "notifCloseAll": "Tout fermer",
+ "notifCancel": "Annuler l'alerte",
+ "notifClosed": "Alerte fermée",
+ "notifAllClosed": "Alertes fermées",
+ "notifMore": "+%1 alertes",
+ "notifHereEpisode": "Un nouvel épisode est sorti : %1",
+ "notifHereQuality": "Ce film existe maintenant en %1",
+ "notifWaitingFor": "En attente de %1 · demandé %2",
+ "notifNew": "nouveau"
 }

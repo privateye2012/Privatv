@@ -154,7 +154,10 @@ A página do perfil mostra também:
 
 - **Episódio novo**: a box verifica sozinha, um pouco depois de ligar e depois de 6 em 6 horas, as séries que segues (favoritas, a ver ou com episódios vistos). Quando sai um episódio, aparece um aviso no canto da TV (nunca por cima de um filme: espera que acabe) e também no comando do telemóvel, se estiver aberto.
 - **Avisar quando houver qualidade**: na página de um filme, **⚑ Avisar**. Cada OK passa para a escolha seguinte: 1080p, 4K, 720p e desligado. Se já houver essa qualidade, diz logo. Senão, a box volta a procurar nas tuas extensões de 6 em 6 horas e avisa quando aparecer. Gravações de cinema (CAM, TS) não contam. Ao fim de 6 meses, o pedido é esquecido.
-- Em **O meu perfil → Avisos** ficam as novidades (com «● T2 E8» ou «● 1080p» na capa) e os filmes à espera de qualidade. Os avisos seguem a conta, como a biblioteca.
+- No **Início**, enquanto houver avisos, aparece um sino pequeno no canto superior direito com o aviso mais recente (e «+2 avisos» se houver mais). Ponto vermelho = há avisos novos. Seta para cima a partir da primeira fila chega lá; OK abre os avisos. Nunca aparece durante um filme.
+- Em **O meu perfil → Avisos** fica a lista: o que aconteceu, há quanto tempo, e em cada linha **Abrir** e **✕ Fechar** (esquerda/direita para escolher). Há também **Fechar todos** e, por baixo, os filmes à espera de qualidade, com **Cancelar aviso**.
+- Ao abrir o título de um aviso (do perfil ou de qualquer lado), a página dele diz «Saiu um episódio novo: T2 E8» ou «Já há 4K deste filme», e o aviso sai da lista sozinho.
+- Os avisos seguem a conta, como a biblioteca.
 
 ## Saltar intro
 
