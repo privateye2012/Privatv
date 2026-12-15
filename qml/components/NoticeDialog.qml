@@ -44,9 +44,12 @@ FocusScope {
     Rectangle {
         id: box
         anchors.centerIn: parent
-        width: Math.min(parent.width * 0.86, Theme.px(1300))
-        height: Math.min(parent.height * 0.86, Math.max(content.implicitHeight,
-                         qrBox.visible ? qrBox.height + qrCap.implicitHeight + Theme.px(12) : 0) + Theme.px(100))
+        // A phone (upright): the full width, the code above the words.
+        width: Theme.phone ? parent.width - Theme.px(32) : Math.min(parent.width * 0.86, Theme.px(1300))
+        readonly property real qrSpace: qrBox.visible ? qrBox.height + qrCap.implicitHeight + Theme.px(12) : 0
+        readonly property real pad: Theme.phone ? Theme.px(28) : Theme.px(50)
+        height: Theme.phone ? Math.min(parent.height - Theme.px(40), content.implicitHeight + (qrBox.visible ? qrSpace + Theme.px(24) : 0) + pad * 2)
+                            : Math.min(parent.height * 0.86, Math.max(content.implicitHeight, qrSpace) + Theme.px(100))
         radius: Theme.px(28)
         color: Theme.panel
         border.color: Theme.accent
@@ -55,8 +58,8 @@ FocusScope {
         Rectangle {
             id: qrBox
             visible: dlg.qrUrl !== ""
-            x: Theme.px(50); y: Theme.px(50)
-            width: visible ? Theme.px(360) : 0; height: width
+            x: Theme.phone ? (box.width - width) / 2 : box.pad; y: box.pad
+            width: visible ? (Theme.phone ? Math.min(box.width - box.pad * 2, Theme.px(320)) : Theme.px(360)) : 0; height: width
             radius: Theme.px(18)
             color: "white"
             Image {
@@ -81,8 +84,9 @@ FocusScope {
 
         Column {
             id: content
-            anchors { left: qrBox.visible ? qrBox.right : parent.left; leftMargin: Theme.px(50)
-                      right: parent.right; rightMargin: Theme.px(50); top: parent.top; topMargin: Theme.px(50) }
+            x: Theme.phone || !qrBox.visible ? box.pad : qrBox.x + qrBox.width + box.pad
+            y: Theme.phone && qrBox.visible ? box.pad + box.qrSpace + Theme.px(24) : box.pad
+            width: box.width - x - box.pad
             spacing: Theme.px(14)
             Text {
                 visible: dlg.tag !== ""
@@ -98,11 +102,13 @@ FocusScope {
             Flickable {
                 id: flick
                 width: parent.width
-                height: Math.min(bodyText.implicitHeight, box.parent.height * 0.86 - Theme.px(330)
-                                 - (dlg.note ? noteText.implicitHeight : 0))
+                height: Math.max(Theme.px(80), Math.min(bodyText.implicitHeight,
+                                 (Theme.phone ? box.parent.height - Theme.px(40) - content.y - box.pad - Theme.px(200)
+                                              : box.parent.height * 0.86 - Theme.px(330))
+                                 - (dlg.note ? noteText.implicitHeight : 0)))
                 contentHeight: bodyText.implicitHeight
                 clip: true
-                interactive: false
+                interactive: Theme.phone   // touch scrolls; keys use ↑ ↓
                 Behavior on contentY { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
                 Text {
                     id: bodyText

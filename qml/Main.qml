@@ -26,12 +26,13 @@ ApplicationWindow {
     readonly property bool fullScreen: playing || (stack.currentItem !== null && stack.currentItem.fullScreen === true)
 
     // A phone held upright gets its own layout; turned sideways (or a TV)
-    // the TV one. Upright, the screen is laid out 650 units wide.
+    // the TV one. Upright, the screen is laid out 720 units wide (smaller than at first:
+    // 650 made everything too big on phones).
     Binding { target: Theme; property: "phone"; value: win.height > win.width }
     Binding {
         target: Theme
         property: "u"
-        value: (Theme.phone ? win.width / 650 : Math.min(win.width / 1920, win.height / 1080)) * (Settings.values.uiScale || 1)
+        value: (Theme.phone ? win.width / 720 : Math.min(win.width / 1920, win.height / 1080)) * (Settings.values.uiScale || 1)
     }
     Component.onCompleted: {
         Theme.nav = win

@@ -1218,7 +1218,7 @@ FocusScope {
         anchors { right: parent.right; rightMargin: Theme.px(60); bottom: parent.bottom
                   bottomMargin: page.controlsVisible ? Theme.px(190) : Theme.px(70) }
         Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
-        width: Theme.px(640)
+        width: Math.min(parent.width - Theme.px(24), Theme.px(640))
         height: Theme.px(150)
         radius: Theme.px(18)
         color: "#e6101119"
@@ -1808,7 +1808,7 @@ FocusScope {
         id: menu
         visible: page.menuOpen
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-        width: Theme.px(660)
+        width: Math.min(parent.width, Theme.px(660))
         color: "#f0101119"
         readonly property bool subs: page.menuMode === "subs"
         onVisibleChanged: if (visible) { page.syncMsg = ""; (subs ? subList : page.menuMode === "quality" ? qualityList : page.menuMode === "sleep" ? sleepList : audioList).forceActiveFocus() }

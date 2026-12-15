@@ -754,8 +754,9 @@ FocusScope {
 
         Item {
             id: stage
-            width: Math.min(parent.width - Theme.px(60), Theme.px(980))
-            height: Theme.px(600)
+            // A phone (upright): a tall letter, the words under the poster.
+            width: Theme.phone ? parent.width - Theme.px(28) : Math.min(parent.width - Theme.px(60), Theme.px(980))
+            height: Theme.phone ? Math.min(parent.height - Theme.px(80), Theme.px(1080)) : Theme.px(600)
             anchors.centerIn: parent
 
             // The envelope: back, then (over the card) its front and flap.
@@ -826,8 +827,8 @@ FocusScope {
                 // Poster, a little tilted, like a photo clipped to the letter.
                 Rectangle {
                     id: cardPoster
-                    x: Theme.px(46); y: Theme.px(70)
-                    width: Theme.px(190); height: Theme.px(280)
+                    x: Theme.px(Theme.phone ? 30 : 46); y: Theme.px(Theme.phone ? 50 : 70)
+                    width: Theme.px(Theme.phone ? 170 : 190); height: Theme.px(Theme.phone ? 250 : 280)
                     rotation: -3
                     color: "white"
                     border.color: "#d8cfb8"; border.width: Theme.px(1)
@@ -843,8 +844,8 @@ FocusScope {
                 // The stamp: the date that matters, with its postmark.
                 Item {
                     id: stamp
-                    anchors { right: parent.right; rightMargin: Theme.px(44); top: parent.top; topMargin: Theme.px(40) }
-                    width: Theme.px(170); height: Theme.px(190)
+                    anchors { right: parent.right; rightMargin: Theme.px(Theme.phone ? 30 : 44); top: parent.top; topMargin: Theme.px(40) }
+                    width: Theme.px(Theme.phone ? 150 : 170); height: Theme.px(Theme.phone ? 170 : 190)
                     rotation: 4
                     visible: page.stampMs > 0
                     Rectangle {
@@ -885,8 +886,10 @@ FocusScope {
                     }
                 }
                 Column {
-                    anchors { left: cardPoster.right; leftMargin: Theme.px(44); right: stamp.left; rightMargin: Theme.px(26); top: parent.top; topMargin: Theme.px(150) }
-                    spacing: Theme.px(14)
+                    x: Theme.phone ? Theme.px(34) : cardPoster.x + cardPoster.width + Theme.px(44)
+                    y: Theme.phone ? cardPoster.y + cardPoster.height + Theme.px(36) : Theme.px(150)
+                    width: (Theme.phone ? card.width - Theme.px(34) : stamp.x - Theme.px(26)) - x
+                    spacing: Theme.px(Theme.phone ? 12 : 14)
                     Text {
                         text: page.letterMeta && page.letterMeta.type === "movie" ? I18n.s.movie.toUpperCase() : I18n.s.show.toUpperCase()
                         color: Theme.accent
@@ -973,7 +976,7 @@ FocusScope {
                 }
                 // Signed by Jimmy.
                 Row {
-                    anchors { left: parent.left; leftMargin: Theme.px(46); bottom: parent.bottom; bottomMargin: Theme.px(34) }
+                    anchors { left: parent.left; leftMargin: Theme.px(Theme.phone ? 30 : 46); bottom: parent.bottom; bottomMargin: Theme.px(Theme.phone ? 110 : 34) }
                     spacing: Theme.px(10)
                     Image {
                         width: Theme.px(44); height: width
@@ -990,8 +993,8 @@ FocusScope {
                 }
                 // What to do with it.
                 Row {
-                    anchors { right: parent.right; rightMargin: Theme.px(40); bottom: parent.bottom; bottomMargin: Theme.px(30) }
-                    spacing: Theme.px(14)
+                    anchors { right: parent.right; rightMargin: Theme.px(Theme.phone ? 24 : 40); bottom: parent.bottom; bottomMargin: Theme.px(30) }
+                    spacing: Theme.px(Theme.phone ? 10 : 14)
                     LetterButton {
                         id: followBtn
                         readonly property bool on: (Library.revision, !!page.letterMeta && Library.isFavorite(page.letterMeta.id))

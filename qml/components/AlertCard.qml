@@ -22,7 +22,7 @@ Rectangle {
 
     // No box: the corner of the screen darkens a little behind the text.
     anchors { right: parent.right; top: parent.top }
-    width: Theme.px(760)
+    width: parent ? Math.min(parent.width, Theme.px(760)) : Theme.px(760)
     height: Theme.px(230)
     color: "transparent"
     opacity: 0

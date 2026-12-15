@@ -43,20 +43,34 @@ FocusScope {
     Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.75 }
     MouseArea { anchors.fill: parent }
 
+    // On a TV: the code on the left, the words on the right. On a phone
+    // (upright): the code on top, the words under it, scrolling if long.
+    readonly property real pad: Theme.phone ? Theme.px(28) : Theme.px(50)
     Rectangle {
+        id: panel
         anchors.centerIn: parent
-        width: Math.min(parent.width * 0.86, Theme.px(1240))
-        height: Math.max(qrBox.height, text.implicitHeight) + Theme.px(100)
+        width: Theme.phone ? parent.width - Theme.px(32) : Math.min(parent.width * 0.86, Theme.px(1240))
+        readonly property real full: Theme.phone ? qrBox.height + Theme.px(30) + text.implicitHeight + dlg.pad * 2
+                                                 : Math.max(qrBox.height, text.implicitHeight) + Theme.px(100)
+        height: Math.min(full, parent.height - Theme.px(40))
         radius: Theme.px(28)
         color: Theme.panel
         border.color: Theme.accent
         border.width: Theme.px(2)
+        clip: true
+
+        Flickable {
+            id: body
+            anchors.fill: parent
+            contentHeight: panel.full
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
 
         // The code, white with a quiet border (phones read it best that way).
         Rectangle {
             id: qrBox
-            x: Theme.px(50); y: Theme.px(50)
-            width: Theme.px(420); height: width
+            x: Theme.phone ? (body.width - width) / 2 : dlg.pad; y: dlg.pad
+            width: Theme.phone ? Math.min(body.width - dlg.pad * 2, Theme.px(380)) : Theme.px(420); height: width
             radius: Theme.px(18)
             color: "white"
             Image {
@@ -72,7 +86,9 @@ FocusScope {
 
         Column {
             id: text
-            anchors { left: qrBox.right; leftMargin: Theme.px(50); right: parent.right; rightMargin: Theme.px(50); top: qrBox.top }
+            x: Theme.phone ? dlg.pad : qrBox.x + qrBox.width + dlg.pad
+            y: Theme.phone ? qrBox.y + qrBox.height + Theme.px(30) : qrBox.y
+            width: body.width - x - dlg.pad
             spacing: Theme.px(16)
 
             Text {
@@ -153,6 +169,7 @@ FocusScope {
                 Keys.onUpPressed: if (parts.count) parts.itemAt(parts.count - 1).forceActiveFocus()
                 onClicked: dlg.close()
             }
+        }
         }
     }
 }

@@ -566,7 +566,7 @@ FocusScope {
         Rectangle { anchors.fill: parent; color: "#e6000000" }
         Column {
             anchors.centerIn: parent
-            width: Theme.px(900)
+            width: Math.min(parent.width - Theme.px(40), Theme.px(900))
             spacing: Theme.px(18)
             Text { text: I18n.s.arcadeNameTitle; color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true }
             Text { width: parent.width; wrapMode: Text.WordWrap; text: I18n.s.arcadeNameHint; color: Theme.dim; font.pixelSize: Theme.fontSmall }
