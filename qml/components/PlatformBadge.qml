@@ -1,5 +1,6 @@
 import QtQuick
 import PrivaTV
+import PrivaTV.Core
 
 // A small badge for where a title is (Netflix, Prime Video, HBO Max...) or
 // comes out (the cinema): the platform's name in its colours, so it reads
