@@ -40,11 +40,26 @@ else
 fi
 
 echo "==> A compilar (pode demorar alguns minutos na box)"
+# The app (with mpv and the trailers) uses a lot of the box's RAM and CPU:
+# stop it while compiling, or the build slows to a crawl and looks stuck.
+# It starts again at the end.
+if systemctl is-active --quiet privatv.service 2>/dev/null; then
+    echo "    a parar a app enquanto compila"
+    systemctl stop privatv.service || true
+    # If the build fails, the old version comes back.
+    trap 'systemctl start privatv.service 2>/dev/null || true' EXIT
+fi
 cmake -S "$SRC" -B "$SRC/build" -DCMAKE_BUILD_TYPE=Release
-# -j2: with -j4 the 2 GB boxes run out of RAM and freeze. Drop empty .o files
-# left by a power cut mid-build (make would think they are up to date).
+# The biggest files need ~450 MB each to compile. Two at a time only when
+# there is room for them, otherwise one (slower, but it never freezes).
+JOBS=2
+AVAIL_MB=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)
+[ "${AVAIL_MB:-0}" -lt 1200 ] && JOBS=1
+echo "    memória livre: ${AVAIL_MB} MB, $JOBS de cada vez"
+# Drop empty .o files left by a power cut mid-build (make would think they
+# are up to date).
 find "$SRC/build" -name "*.o" -size 0 -delete 2>/dev/null || true
-cmake --build "$SRC/build" -j2
+cmake --build "$SRC/build" -j"$JOBS"
 install -m 755 "$SRC/build/privatv" /usr/local/bin/privatv
 
 if [ "$WITH_SERVICE" -eq 0 ]; then
