@@ -18,14 +18,34 @@ FocusScope {
     // Rows are found each time: the Wi-Fi and Bluetooth lists change.
     function rows() {
         var r = []
-        for (var i = 0; i < col.children.length; ++i)
-            if (col.children[i].objectName === "row" && col.children[i].visible) r.push({ item: col.children[i], i: i })
+        for (var g = 0; g < col.children.length; ++g) {
+            var grp = col.children[g]
+            if (!grp.visible) continue
+            for (var i = 0; i < grp.children.length; ++i)
+                if (grp.children[i].objectName === "row" && grp.children[i].visible) r.push({ item: grp.children[i], i: i })
+        }
         // By position on screen (list items are added at the end of children);
         // before the first layout every y is 0, so fall back to the order.
         r.sort(function(a, b) { return (a.item.y - b.item.y) || (a.i - b.i) })
         return r.map(function(x) { return x.item })
     }
-    Component.onCompleted: rows()[0].forceActiveFocus()
+    Component.onCompleted: tabs.focusCurrent()
+
+    // Categories: Conta, Geral, Rede, Leitor, Legendas e áudio...
+    readonly property var cats: [
+        { key: "account", label: I18n.s.account, show: Accounts.loginAvailable },
+        { key: "general", label: I18n.s.general, show: true },
+        { key: "network", label: I18n.s.network, show: !android },
+        { key: "player", label: I18n.s.player, show: true },
+        { key: "subs", label: I18n.s.subsAudio, show: true },
+        { key: "alerts", label: I18n.s.alerts, show: true },
+        { key: "tv", label: I18n.s.tvSection, show: true },
+        { key: "ai", label: I18n.s.aiSection, show: true },
+        { key: "more", label: I18n.s.settingsMore, show: true },
+        { key: "about", label: I18n.s.about, show: true }
+    ].filter(function(c) { return c.show })
+    property string cat: "general"
+    onCatChanged: flick.contentY = 0
     // A row that had focus can disappear (signed in or out): go to the first one.
     function fixFocus() {
         var f = Window.activeFocusItem
@@ -71,7 +91,7 @@ FocusScope {
         return c.length === 1 ? c[0].name : I18n.s.btConnectedLabel + ": " + c.length
     }
 
-    Keys.onUpPressed: (event) => { event.accepted = move(-1) }
+    Keys.onUpPressed: (event) => { if (!move(-1)) tabs.focusCurrent() }
     Keys.onDownPressed: (event) => { event.accepted = move(1) }
 
     component Header: Text {
@@ -152,9 +172,48 @@ FocusScope {
         font.bold: true
     }
 
+    FocusScope {
+        id: tabs
+        anchors { left: heading.left; leftMargin: -Theme.px(10); top: heading.bottom; topMargin: Theme.px(20); right: parent.right; rightMargin: Theme.px(60) }
+        height: tabRow.height
+        property int current: Math.max(0, page.cats.findIndex(function(c) { return c.key === page.cat }))
+        function focusCurrent() { var b = tabRep.itemAt(current); if (b) b.forceActiveFocus() }
+        function go(i) {
+            if (i < 0 || i >= page.cats.length) return false
+            page.cat = page.cats[i].key
+            tabRep.itemAt(i).forceActiveFocus()
+            return true
+        }
+        Flow {
+            id: tabRow
+            width: parent.width
+            spacing: Theme.px(10)
+            Repeater {
+                id: tabRep
+                model: page.cats
+                TvButton {
+                    required property var modelData
+                    required property int index
+                    text: modelData.label
+                    selected: page.cat === modelData.key
+                    onClicked: page.cat = modelData.key
+                    // Walking along the tabs shows each category at once.
+                    onActiveFocusChanged: if (activeFocus) page.cat = modelData.key
+                }
+            }
+        }
+        Keys.onLeftPressed: (event) => { if (!go(current - 1)) event.accepted = false }
+        Keys.onRightPressed: go(current + 1)
+        Keys.onUpPressed: (event) => event.accepted = true
+        Keys.onDownPressed: {
+            var r = page.rows()
+            if (r.length) { r[0].forceActiveFocus(); page.ensureVisible(r[0]) }
+        }
+    }
+
     Flickable {
         id: flick
-        anchors { top: heading.bottom; topMargin: Theme.px(20); left: parent.left; leftMargin: Theme.px(50); right: parent.right; rightMargin: Theme.px(80); bottom: parent.bottom }
+        anchors { top: tabs.bottom; topMargin: Theme.px(10); left: parent.left; leftMargin: Theme.px(50); right: parent.right; rightMargin: Theme.px(80); bottom: parent.bottom }
         contentHeight: col.height + Theme.px(80)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -165,473 +224,528 @@ FocusScope {
             width: Math.min(flick.width, Theme.px(1300))
             spacing: Theme.px(6)
 
-            Header { text: I18n.s.account; visible: Accounts.loginAvailable }
-            Info {
-                visible: Accounts.loginAvailable
-                text: Accounts.current.signedIn ? I18n.s.signedInAs + " " + Accounts.current.email + "\n" + page.syncText()
-                                                : I18n.s.accountGuest
-            }
-            ActionRow {
-                visible: Accounts.loginAvailable && (!Accounts.current.signedIn || Accounts.syncState === "expired")
-                text: Accounts.current.signedIn ? I18n.s.signInAgain : I18n.s.accountSignIn
-                onClicked: Theme.nav.showAccount()
-            }
-            ActionRow {
-                visible: Accounts.current.signedIn && Accounts.syncState !== "expired"
-                text: Accounts.syncState === "syncing" ? I18n.s.syncing : I18n.s.syncNow
-                onClicked: Accounts.syncNow()
-            }
-            ActionRow {
-                visible: Accounts.current.signedIn
-                text: I18n.s.signOut
-                onClicked: Accounts.signOut()
-            }
-
-            Header { text: I18n.s.general }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.interfaceLanguage
-                options: page.langList()
-                value: Settings.values.language
-                onChosen: (v) => Settings.set("language", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.contentLanguage
-                options: [
-                    { value: "pt-PT", label: "Português (Portugal)" },
-                    { value: "pt-BR", label: "Português (Brasil)" },
-                    { value: "en-US", label: "English" },
-                    { value: "es-ES", label: "Español" },
-                    { value: "fr-FR", label: "Français" }
-                ]
-                value: Settings.values.contentLanguage
-                onChosen: (v) => Settings.set("contentLanguage", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.uiScale
-                options: [0.8, 0.9, 1.0, 1.1, 1.25, 1.4].map(function(x) { return { value: x, label: Math.round(x * 100) + "%" } })
-                value: Settings.values.uiScale
-                onChosen: (v) => Settings.set("uiScale", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.animations
-                options: page.onOff()
-                value: Settings.values.animations
-                onChosen: (v) => Settings.set("animations", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.navSounds
-                hint: I18n.s.navSoundsHint
-                options: page.onOff()
-                value: Settings.values.navSounds
-                onChosen: (v) => { Settings.set("navSounds", v); if (v) NavSound.play(1) }
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                visible: !Theme.phone
-                label: I18n.s.heroTrailerSet
-                hint: I18n.s.heroTrailerSetHint
-                options: page.onOff()
-                value: Settings.values.heroTrailer !== false
-                onChosen: (v) => Settings.set("heroTrailer", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                visible: !Theme.phone
-                label: I18n.s.wideCardsSet
-                options: page.onOff()
-                value: Settings.values.wideCards !== false
-                onChosen: (v) => Settings.set("wideCards", v)
-            }
-
-            // ---------------------------------------------- Network
-            // Android has its own network and Bluetooth settings.
-            Header { text: I18n.s.network; visible: !page.android }
-            NavRow {
-                visible: !page.android
-                icon: "📶"
-                label: I18n.s.wifi
-                value: !System.wifiAvailable ? I18n.s.unavailable
-                       : !System.wifiEnabled ? I18n.s.off
-                       : System.wifiStatus === "cable" ? I18n.s.wifiStatusCable
-                       : System.wifiStatus || I18n.s.wifiStatusNone
-                onOpen: Theme.nav.openDevices("wifi")
-            }
-            NavRow {
-                visible: !page.android
-                icon: "ᛒ"
-                label: I18n.s.bluetooth
-                value: !System.btAvailable ? I18n.s.unavailable
-                       : !System.btPowered ? I18n.s.off
-                       : page.btSummary()
-                onOpen: Theme.nav.openDevices("bt")
-            }
-
-            Header { text: I18n.s.player }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.hwdec
-                hint: I18n.s.hwdecHint
-                options: [
-                    { value: "auto-safe", label: I18n.s.auto },
-                    { value: "auto-copy-safe", label: I18n.s.hwdecCopy },
-                    { value: "drm,drm-copy", label: I18n.s.hwdecDrmDirect },
-                    { value: "drm-copy", label: I18n.s.hwdecDrm },
-                    { value: "no", label: I18n.s.off }
-                ]
-                value: Settings.values.hwdec
-                onChosen: (v) => Settings.set("hwdec", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.lowPower
-                hint: I18n.s.lowPowerHint
-                options: page.onOff()
-                value: Settings.values.lowPower
-                onChosen: (v) => Settings.set("lowPower", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.qualityDefault
-                hint: I18n.s.qualityDefaultHint
-                options: [{ value: "auto", label: I18n.s.qualityAuto }, { value: "4K", label: "4K" },
-                          { value: "1080p", label: "1080p" }, { value: "720p", label: "720p" },
-                          { value: "SD", label: I18n.s.qualitySD }]
-                value: Settings.values.quality || "auto"
-                onChosen: (v) => Settings.set("quality", v)
-            }
-            ActionRow {
-                text: System.speedState === "running" ? I18n.s.speedRunning
-                      : System.speedState === "done" ? I18n.s.speedResult.replace("%1", System.speedMbps.toFixed(System.speedMbps < 10 ? 1 : 0))
-                      : System.speedState === "error" ? I18n.s.speedError : I18n.s.speedTest
-                onClicked: System.speedTest()
-            }
-            ActionRow {
-                visible: System.speedState === "done" && Settings.values.quality !== System.speedQuality
-                text: I18n.s.speedUse.replace("%1", System.speedQuality === "SD" ? I18n.s.qualitySD : System.speedQuality)
-                onClicked: { Settings.set("quality", System.speedQuality); Theme.nav.toast(I18n.s.speedApplied) }
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.introAuto
-                hint: I18n.s.introAutoHint
-                options: page.onOff()
-                value: Settings.values.introAuto === true
-                onChosen: (v) => Settings.set("introAuto", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.passthrough
-                hint: I18n.s.passthroughHint
-                options: page.onOff()
-                value: !!Settings.values.passthrough
-                onChosen: (v) => Settings.set("passthrough", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.voice
-                hint: I18n.s.voiceHint
-                options: [{ value: "off", label: I18n.s.off }, { value: "clear", label: I18n.s.voiceClear },
-                          { value: "night", label: I18n.s.voiceNight }]
-                value: Settings.values.voice || "off"
-                onChosen: (v) => Settings.set("voice", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.subScale
-                options: [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.5].map(function(x) { return { value: x, label: Math.round(x * 100) + "%" } })
-                value: Settings.values.subScale
-                onChosen: (v) => Settings.set("subScale", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.subColor
-                options: [{ value: "#FFFFFF", label: I18n.s.white }, { value: "#FFFF00", label: I18n.s.yellow }]
-                value: Settings.values.subColor
-                onChosen: (v) => Settings.set("subColor", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.subUpright
-                hint: I18n.s.subUprightHint
-                options: [{ value: true, label: I18n.s.subUprightOn }, { value: false, label: I18n.s.subUprightOff }]
-                value: Settings.values.subUpright
-                onChosen: (v) => Settings.set("subUpright", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.subStyle
-                options: [{ value: "outline", label: I18n.s.subStyleOutline }, { value: "strong", label: I18n.s.subStyleStrong }]
-                value: Settings.values.subStyle || "outline"
-                onChosen: (v) => Settings.set("subStyle", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.subFont
-                options: [{ value: "sans-serif", label: I18n.s.subFontSans }, { value: "serif", label: I18n.s.subFontSerif },
-                          { value: "monospace", label: I18n.s.subFontMono }]
-                value: Settings.values.subFont
-                onChosen: (v) => Settings.set("subFont", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.subBold
-                options: page.onOff()
-                value: Settings.values.subBold
-                onChosen: (v) => Settings.set("subBold", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.subCommunitySetting
-                hint: I18n.s.subCommunityHint
-                options: page.onOff()
-                value: Settings.values.subCommunity
-                onChosen: (v) => Settings.set("subCommunity", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.audioLang
-                options: [
-                    { value: "por,pt,eng,en", label: "Português (Portugal)" },
-                    { value: "eng,en,por,pt", label: "English" },
-                    { value: "spa,es,eng,en", label: "Español" },
-                    { value: "fre,fra,fr,eng,en", label: "Français" }
-                ]
-                value: Settings.values.audioLang
-                onChosen: (v) => Settings.set("audioLang", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.subLang
-                options: [
-                    { value: "por,pt,pt-PT,pob,pb", label: "Português (Portugal)" },
-                    { value: "pob,pb,por,pt", label: "Português (Brasil)" },
-                    { value: "eng,en", label: "English" },
-                    { value: "spa,es", label: "Español" },
-                    { value: "fre,fra,fr", label: "Français" }
-                ]
-                value: Settings.values.subLang
-                onChosen: (v) => Settings.set("subLang", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.subLang2
-                hint: I18n.s.subLang2Hint
-                options: [
-                    { value: "none", label: I18n.s.none },
-                    { value: "eng,en", label: "English" },
-                    { value: "por,pt,pt-PT", label: "Português (Portugal)" },
-                    { value: "pob,pb", label: "Português (Brasil)" },
-                    { value: "spa,es", label: "Español" },
-                    { value: "fre,fra,fr", label: "Français" }
-                ]
-                value: Settings.values.subLang2
-                onChosen: (v) => Settings.set("subLang2", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.autoSubs
-                options: page.onOff()
-                value: Settings.values.autoSubs
-                onChosen: (v) => Settings.set("autoSubs", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.cacheSecs
-                options: [10, 20, 30, 60, 120].map(function(x) { return { value: x, label: x + " s" } })
-                value: Settings.values.cacheSecs
-                onChosen: (v) => Settings.set("cacheSecs", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                visible: !page.android
-                label: I18n.s.audioDevice
-                options: Settings.audioDevices().map(function(d) { return { value: d.value, label: d.value === "auto" ? I18n.s.audioAuto : d.label } })
-                value: Settings.values.audioDevice
-                onChosen: (v) => Settings.set("audioDevice", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.seekStep
-                options: [5, 10, 15, 30, 60].map(function(x) { return { value: x, label: x + " s" } })
-                value: Settings.values.seekStep
-                onChosen: (v) => Settings.set("seekStep", v)
-            }
-
-            Header { text: I18n.s.alerts }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.alertEpisodesSet
-                hint: I18n.s.alertEpisodesSetHint
-                options: page.onOff()
-                value: Settings.values.alertEpisodes !== false
-                onChosen: (v) => Settings.set("alertEpisodes", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.alertQualitySet
-                hint: I18n.s.alertQualitySetHint
-                options: page.onOff()
-                value: Settings.values.alertQuality !== false
-                onChosen: (v) => Settings.set("alertQuality", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.alertPopupSet
-                hint: I18n.s.alertPopupSetHint
-                options: page.onOff()
-                value: Settings.values.alertPopup !== false
-                onChosen: (v) => Settings.set("alertPopup", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.alertBellSet
-                hint: I18n.s.alertBellSetHint
-                options: page.onOff()
-                value: Settings.values.alertBell !== false
-                onChosen: (v) => Settings.set("alertBell", v)
-            }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.alertPhoneSet
-                hint: I18n.s.alertPhoneSetHint
-                options: page.onOff()
-                value: Settings.values.alertPhone !== false
-                onChosen: (v) => Settings.set("alertPhone", v)
-            }
-
-            Header { text: I18n.s.tvSection }
-            TextRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.m3uUrls
-                placeholder: "https://…/lista.m3u"
-                value: (Settings.values.m3uUrls || []).join(" ")
-                onSaved: (t) => { Settings.set("m3uUrls", t.split(/\s+/).filter(function(x) { return x.length > 0 })); Iptv.reload() }
-            }
-            TextRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.epgUrl
-                hint: I18n.s.epgHint
-                placeholder: "https://…/guide.xml.gz"
-                value: Settings.values.epgUrl
-                onSaved: (t) => { Settings.set("epgUrl", t.trim()); Iptv.reload() }
-            }
-            ActionRow { text: I18n.s.reloadLists; onClicked: { Iptv.reload(); Theme.nav.toast(I18n.s.loading) } }
-
-            Header { text: I18n.s.metadata }
-            TextRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.tmdbKey
-                hint: I18n.s.tmdbHint
-                value: Settings.values.tmdbKey
-                onSaved: (t) => Settings.set("tmdbKey", t.trim())
-            }
-
-            // ---------------------------------------------- AI assistant
-            Header { text: I18n.s.aiSection }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.aiProvider
-                hint: I18n.s.aiProviderHint
-                options: Ai.providers().map(function(p) { return { value: p.value, label: p.value === "off" ? I18n.s.off : p.label } })
-                value: Settings.values.aiProvider
-                onChosen: (v) => { Settings.set("aiProvider", v); Settings.set("aiModel", "") }
-            }
-            TextRow {
-                objectName: "row"; width: col.width
-                visible: page.aiInfo().needsKey === true
-                label: I18n.s.aiKey
-                hint: page.aiInfo().keyUrl ? I18n.s.aiKeyHint + " " + page.aiInfo().keyUrl : ""
-                value: Settings.values.aiKey || ""
-                onSaved: (t) => Settings.set("aiKey", t.trim())
-            }
-            TextRow {
-                objectName: "row"; width: col.width
-                visible: Settings.values.aiProvider === "custom"
-                label: I18n.s.aiUrl
-                placeholder: "https://…/v1/chat/completions"
-                value: Settings.values.aiUrl || ""
-                onSaved: (t) => Settings.set("aiUrl", t.trim())
-            }
-            TextRow {
-                objectName: "row"; width: col.width
-                visible: Settings.values.aiProvider !== "off"
-                label: I18n.s.aiModel
-                hint: I18n.s.aiModelHint
-                placeholder: page.aiInfo().model || ""
-                value: Settings.values.aiModel || ""
-                onSaved: (t) => Settings.set("aiModel", t.trim())
-            }
-
-            Header { text: I18n.s.streaming }
-            TextRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.streamingServer
-                hint: I18n.s.streamingHint
-                value: Settings.values.streamingServer
-                onSaved: (t) => Settings.set("streamingServer", t.trim())
-            }
-
-            Header { text: I18n.s.remote }
-            OptionRow {
-                objectName: "row"; width: col.width
-                label: I18n.s.remoteEnabled
-                options: page.onOff()
-                value: Settings.values.remoteEnabled
-                onChosen: (v) => Settings.set("remoteEnabled", v)
-            }
-            Info {
-                visible: Remote.running
-                text: I18n.s.remoteHint + "\n" + Remote.addresses.join("   ") + "      " + I18n.s.pin + ": " + Settings.values.remotePin
-                color: Theme.text
-                font.pixelSize: Theme.fontNormal
-            }
-
-            Header { text: I18n.s.about }
-            Info { visible: System.temperature > 0
-                   text: I18n.s.boxTemp + ": " + System.temperature + " °C" + (System.hot ? "  ·  " + I18n.s.boxTempHot : "") }
-            Info { text: "JIMMY · " + I18n.s.version + " " + Qt.application.version + (Updater.version ? " (" + Updater.version + ")" : "") }
-            ActionRow {
-                text: Updater.state === "checking" ? I18n.s.updateChecking
-                    : Updater.state === "available" ? "⬇  " + I18n.s.updateNow
-                    : Updater.state === "updating" ? I18n.s.updating + (Updater.progress >= 0 ? " " + Updater.progress + "%" : "")
-                    : I18n.s.updateCheck
-                onClicked: {
-                    if (Updater.state === "available" || Updater.state === "updating" || Updater.state === "failed")
-                        Theme.nav.showUpdate()
-                    else
-                        Updater.check(true)
+            // One category at a time (the tabs above).
+            Column {
+                readonly property string cat: "account"
+                visible: page.cat === cat
+                width: col.width
+                spacing: Theme.px(6)
+                Header { text: I18n.s.account; visible: Accounts.loginAvailable }
+                Info {
+                    visible: Accounts.loginAvailable
+                    text: Accounts.current.signedIn ? I18n.s.signedInAs + " " + Accounts.current.email + "\n" + page.syncText()
+                                                    : I18n.s.accountGuest
+                }
+                ActionRow {
+                    visible: Accounts.loginAvailable && (!Accounts.current.signedIn || Accounts.syncState === "expired")
+                    text: Accounts.current.signedIn ? I18n.s.signInAgain : I18n.s.accountSignIn
+                    onClicked: Theme.nav.showAccount()
+                }
+                ActionRow {
+                    visible: Accounts.current.signedIn && Accounts.syncState !== "expired"
+                    text: Accounts.syncState === "syncing" ? I18n.s.syncing : I18n.s.syncNow
+                    onClicked: Accounts.syncNow()
+                }
+                ActionRow {
+                    visible: Accounts.current.signedIn
+                    text: I18n.s.signOut
+                    onClicked: Accounts.signOut()
                 }
             }
-            Info {
-                visible: text !== ""
-                text: Updater.state === "latest" ? I18n.s.updateLatest
-                    : Updater.state === "available" ? (Updater.canUpdate ? I18n.s.updateAvailable : I18n.s.updateManual)
-                    : Updater.state === "error" ? (Updater.detail === "network" ? I18n.s.updateNoNet : I18n.s.updateNoGit)
-                    : ""
+            Column {
+                readonly property string cat: "general"
+                visible: page.cat === cat
+                width: col.width
+                spacing: Theme.px(6)
+                Header { text: I18n.s.general }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.interfaceLanguage
+                    options: page.langList()
+                    value: Settings.values.language
+                    onChosen: (v) => Settings.set("language", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.contentLanguage
+                    options: [
+                        { value: "pt-PT", label: "Português (Portugal)" },
+                        { value: "pt-BR", label: "Português (Brasil)" },
+                        { value: "en-US", label: "English" },
+                        { value: "es-ES", label: "Español" },
+                        { value: "fr-FR", label: "Français" }
+                    ]
+                    value: Settings.values.contentLanguage
+                    onChosen: (v) => Settings.set("contentLanguage", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.uiScale
+                    options: [0.8, 0.9, 1.0, 1.1, 1.25, 1.4].map(function(x) { return { value: x, label: Math.round(x * 100) + "%" } })
+                    value: Settings.values.uiScale
+                    onChosen: (v) => Settings.set("uiScale", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.animations
+                    options: page.onOff()
+                    value: Settings.values.animations
+                    onChosen: (v) => Settings.set("animations", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.navSounds
+                    hint: I18n.s.navSoundsHint
+                    options: page.onOff()
+                    value: Settings.values.navSounds
+                    onChosen: (v) => { Settings.set("navSounds", v); if (v) NavSound.play(1) }
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    visible: !Theme.phone
+                    label: I18n.s.heroTrailerSet
+                    hint: I18n.s.heroTrailerSetHint
+                    options: page.onOff()
+                    value: Settings.values.heroTrailer !== false
+                    onChosen: (v) => Settings.set("heroTrailer", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    visible: !Theme.phone
+                    label: I18n.s.wideCardsSet
+                    options: page.onOff()
+                    value: Settings.values.wideCards !== false
+                    onChosen: (v) => Settings.set("wideCards", v)
+                }
+
+                // ---------------------------------------------- Network
+                // Android has its own network and Bluetooth settings.
             }
-            ActionRow {
-                visible: Arcade.canSupport
-                text: "♥  " + I18n.s.supportTitle
-                onClicked: notice.show({
-                    title: I18n.s.supportTitle,
-                    body: page.esc(Arcade.config.supportText || I18n.s.supportTextDefault)
-                          + (Arcade.config.supportMbway ? "<br><br><b>MB WAY:</b>  " + page.esc(Arcade.config.supportMbway) : ""),
-                    note: I18n.s.supportDisclaimer,
-                    qrUrl: Arcade.config.supportUrl || "", qrCaption: I18n.s.qrScanSupport
-                })
+            Column {
+                readonly property string cat: "network"
+                visible: page.cat === cat
+                width: col.width
+                spacing: Theme.px(6)
+                Header { text: I18n.s.network; visible: !page.android }
+                NavRow {
+                    visible: !page.android
+                    icon: "📶"
+                    label: I18n.s.wifi
+                    value: !System.wifiAvailable ? I18n.s.unavailable
+                           : !System.wifiEnabled ? I18n.s.off
+                           : System.wifiStatus === "cable" ? I18n.s.wifiStatusCable
+                           : System.wifiStatus || I18n.s.wifiStatusNone
+                    onOpen: Theme.nav.openDevices("wifi")
+                }
+                NavRow {
+                    visible: !page.android
+                    icon: "ᛒ"
+                    label: I18n.s.bluetooth
+                    value: !System.btAvailable ? I18n.s.unavailable
+                           : !System.btPowered ? I18n.s.off
+                           : page.btSummary()
+                    onOpen: Theme.nav.openDevices("bt")
+                }
             }
-            ActionRow {
-                text: I18n.s.legalTitle
-                onClicked: notice.show({ title: I18n.s.legalTitle, body: I18n.s.legalText.replace(/\n/g, "<br>") })
+            Column {
+                readonly property string cat: "player"
+                visible: page.cat === cat
+                width: col.width
+                spacing: Theme.px(6)
+                Header { text: I18n.s.player }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.hwdec
+                    hint: I18n.s.hwdecHint
+                    options: [
+                        { value: "auto-safe", label: I18n.s.auto },
+                        { value: "auto-copy-safe", label: I18n.s.hwdecCopy },
+                        { value: "drm,drm-copy", label: I18n.s.hwdecDrmDirect },
+                        { value: "drm-copy", label: I18n.s.hwdecDrm },
+                        { value: "no", label: I18n.s.off }
+                    ]
+                    value: Settings.values.hwdec
+                    onChosen: (v) => Settings.set("hwdec", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.lowPower
+                    hint: I18n.s.lowPowerHint
+                    options: page.onOff()
+                    value: Settings.values.lowPower
+                    onChosen: (v) => Settings.set("lowPower", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.qualityDefault
+                    hint: I18n.s.qualityDefaultHint
+                    options: [{ value: "auto", label: I18n.s.qualityAuto }, { value: "4K", label: "4K" },
+                              { value: "1080p", label: "1080p" }, { value: "720p", label: "720p" },
+                              { value: "SD", label: I18n.s.qualitySD }]
+                    value: Settings.values.quality || "auto"
+                    onChosen: (v) => Settings.set("quality", v)
+                }
+                ActionRow {
+                    text: System.speedState === "running" ? I18n.s.speedRunning
+                          : System.speedState === "done" ? I18n.s.speedResult.replace("%1", System.speedMbps.toFixed(System.speedMbps < 10 ? 1 : 0))
+                          : System.speedState === "error" ? I18n.s.speedError : I18n.s.speedTest
+                    onClicked: System.speedTest()
+                }
+                ActionRow {
+                    visible: System.speedState === "done" && Settings.values.quality !== System.speedQuality
+                    text: I18n.s.speedUse.replace("%1", System.speedQuality === "SD" ? I18n.s.qualitySD : System.speedQuality)
+                    onClicked: { Settings.set("quality", System.speedQuality); Theme.nav.toast(I18n.s.speedApplied) }
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.introAuto
+                    hint: I18n.s.introAutoHint
+                    options: page.onOff()
+                    value: Settings.values.introAuto === true
+                    onChosen: (v) => Settings.set("introAuto", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.passthrough
+                    hint: I18n.s.passthroughHint
+                    options: page.onOff()
+                    value: !!Settings.values.passthrough
+                    onChosen: (v) => Settings.set("passthrough", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.voice
+                    hint: I18n.s.voiceHint
+                    options: [{ value: "off", label: I18n.s.off }, { value: "clear", label: I18n.s.voiceClear },
+                              { value: "night", label: I18n.s.voiceNight }]
+                    value: Settings.values.voice || "off"
+                    onChosen: (v) => Settings.set("voice", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.cacheSecs
+                    options: [10, 20, 30, 60, 120].map(function(x) { return { value: x, label: x + " s" } })
+                    value: Settings.values.cacheSecs
+                    onChosen: (v) => Settings.set("cacheSecs", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    visible: !page.android
+                    label: I18n.s.audioDevice
+                    options: Settings.audioDevices().map(function(d) { return { value: d.value, label: d.value === "auto" ? I18n.s.audioAuto : d.label } })
+                    value: Settings.values.audioDevice
+                    onChosen: (v) => Settings.set("audioDevice", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.seekStep
+                    options: [5, 10, 15, 30, 60].map(function(x) { return { value: x, label: x + " s" } })
+                    value: Settings.values.seekStep
+                    onChosen: (v) => Settings.set("seekStep", v)
+                }
             }
-            ActionRow { text: I18n.s.diagTitle; onClicked: diag.show() }
-            ActionRow { text: I18n.s.resetDefaults; onClicked: Settings.resetToDefaults() }
-            ActionRow { text: I18n.s.quit; onClicked: Qt.quit() }
+            Column {
+                readonly property string cat: "subs"
+                visible: page.cat === cat
+                width: col.width
+                spacing: Theme.px(6)
+                Header { text: I18n.s.subsAudio }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.subScale
+                    options: [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.5].map(function(x) { return { value: x, label: Math.round(x * 100) + "%" } })
+                    value: Settings.values.subScale
+                    onChosen: (v) => Settings.set("subScale", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.subColor
+                    options: [{ value: "#FFFFFF", label: I18n.s.white }, { value: "#FFFF00", label: I18n.s.yellow }]
+                    value: Settings.values.subColor
+                    onChosen: (v) => Settings.set("subColor", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.subUpright
+                    hint: I18n.s.subUprightHint
+                    options: [{ value: true, label: I18n.s.subUprightOn }, { value: false, label: I18n.s.subUprightOff }]
+                    value: Settings.values.subUpright
+                    onChosen: (v) => Settings.set("subUpright", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.subStyle
+                    options: [{ value: "outline", label: I18n.s.subStyleOutline }, { value: "strong", label: I18n.s.subStyleStrong }]
+                    value: Settings.values.subStyle || "outline"
+                    onChosen: (v) => Settings.set("subStyle", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.subFont
+                    options: [{ value: "sans-serif", label: I18n.s.subFontSans }, { value: "serif", label: I18n.s.subFontSerif },
+                              { value: "monospace", label: I18n.s.subFontMono }]
+                    value: Settings.values.subFont
+                    onChosen: (v) => Settings.set("subFont", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.subBold
+                    options: page.onOff()
+                    value: Settings.values.subBold
+                    onChosen: (v) => Settings.set("subBold", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.subCommunitySetting
+                    hint: I18n.s.subCommunityHint
+                    options: page.onOff()
+                    value: Settings.values.subCommunity
+                    onChosen: (v) => Settings.set("subCommunity", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.audioLang
+                    options: [
+                        { value: "por,pt,eng,en", label: "Português (Portugal)" },
+                        { value: "eng,en,por,pt", label: "English" },
+                        { value: "spa,es,eng,en", label: "Español" },
+                        { value: "fre,fra,fr,eng,en", label: "Français" }
+                    ]
+                    value: Settings.values.audioLang
+                    onChosen: (v) => Settings.set("audioLang", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.subLang
+                    options: [
+                        { value: "por,pt,pt-PT,pob,pb", label: "Português (Portugal)" },
+                        { value: "pob,pb,por,pt", label: "Português (Brasil)" },
+                        { value: "eng,en", label: "English" },
+                        { value: "spa,es", label: "Español" },
+                        { value: "fre,fra,fr", label: "Français" }
+                    ]
+                    value: Settings.values.subLang
+                    onChosen: (v) => Settings.set("subLang", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.subLang2
+                    hint: I18n.s.subLang2Hint
+                    options: [
+                        { value: "none", label: I18n.s.none },
+                        { value: "eng,en", label: "English" },
+                        { value: "por,pt,pt-PT", label: "Português (Portugal)" },
+                        { value: "pob,pb", label: "Português (Brasil)" },
+                        { value: "spa,es", label: "Español" },
+                        { value: "fre,fra,fr", label: "Français" }
+                    ]
+                    value: Settings.values.subLang2
+                    onChosen: (v) => Settings.set("subLang2", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.autoSubs
+                    options: page.onOff()
+                    value: Settings.values.autoSubs
+                    onChosen: (v) => Settings.set("autoSubs", v)
+                }
+            }
+            Column {
+                readonly property string cat: "alerts"
+                visible: page.cat === cat
+                width: col.width
+                spacing: Theme.px(6)
+                Header { text: I18n.s.alerts }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.alertEpisodesSet
+                    hint: I18n.s.alertEpisodesSetHint
+                    options: page.onOff()
+                    value: Settings.values.alertEpisodes !== false
+                    onChosen: (v) => Settings.set("alertEpisodes", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.alertQualitySet
+                    hint: I18n.s.alertQualitySetHint
+                    options: page.onOff()
+                    value: Settings.values.alertQuality !== false
+                    onChosen: (v) => Settings.set("alertQuality", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.alertPopupSet
+                    hint: I18n.s.alertPopupSetHint
+                    options: page.onOff()
+                    value: Settings.values.alertPopup !== false
+                    onChosen: (v) => Settings.set("alertPopup", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.alertBellSet
+                    hint: I18n.s.alertBellSetHint
+                    options: page.onOff()
+                    value: Settings.values.alertBell !== false
+                    onChosen: (v) => Settings.set("alertBell", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.alertPhoneSet
+                    hint: I18n.s.alertPhoneSetHint
+                    options: page.onOff()
+                    value: Settings.values.alertPhone !== false
+                    onChosen: (v) => Settings.set("alertPhone", v)
+                }
+            }
+            Column {
+                readonly property string cat: "tv"
+                visible: page.cat === cat
+                width: col.width
+                spacing: Theme.px(6)
+                Header { text: I18n.s.tvSection }
+                TextRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.m3uUrls
+                    placeholder: "https://…/lista.m3u"
+                    value: (Settings.values.m3uUrls || []).join(" ")
+                    onSaved: (t) => { Settings.set("m3uUrls", t.split(/\s+/).filter(function(x) { return x.length > 0 })); Iptv.reload() }
+                }
+                TextRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.epgUrl
+                    hint: I18n.s.epgHint
+                    placeholder: "https://…/guide.xml.gz"
+                    value: Settings.values.epgUrl
+                    onSaved: (t) => { Settings.set("epgUrl", t.trim()); Iptv.reload() }
+                }
+                ActionRow { text: I18n.s.reloadLists; onClicked: { Iptv.reload(); Theme.nav.toast(I18n.s.loading) } }
+            }
+            Column {
+                readonly property string cat: "ai"
+                visible: page.cat === cat
+                width: col.width
+                spacing: Theme.px(6)
+                Header { text: I18n.s.metadata }
+                TextRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.tmdbKey
+                    hint: I18n.s.tmdbHint
+                    value: Settings.values.tmdbKey
+                    onSaved: (t) => Settings.set("tmdbKey", t.trim())
+                }
+
+                // ---------------------------------------------- AI assistant
+                Header { text: I18n.s.aiSection }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.aiProvider
+                    hint: I18n.s.aiProviderHint
+                    options: Ai.providers().map(function(p) { return { value: p.value, label: p.value === "off" ? I18n.s.off : p.label } })
+                    value: Settings.values.aiProvider
+                    onChosen: (v) => { Settings.set("aiProvider", v); Settings.set("aiModel", "") }
+                }
+                TextRow {
+                    objectName: "row"; width: col.width
+                    visible: page.aiInfo().needsKey === true
+                    label: I18n.s.aiKey
+                    hint: page.aiInfo().keyUrl ? I18n.s.aiKeyHint + " " + page.aiInfo().keyUrl : ""
+                    value: Settings.values.aiKey || ""
+                    onSaved: (t) => Settings.set("aiKey", t.trim())
+                }
+                TextRow {
+                    objectName: "row"; width: col.width
+                    visible: Settings.values.aiProvider === "custom"
+                    label: I18n.s.aiUrl
+                    placeholder: "https://…/v1/chat/completions"
+                    value: Settings.values.aiUrl || ""
+                    onSaved: (t) => Settings.set("aiUrl", t.trim())
+                }
+                TextRow {
+                    objectName: "row"; width: col.width
+                    visible: Settings.values.aiProvider !== "off"
+                    label: I18n.s.aiModel
+                    hint: I18n.s.aiModelHint
+                    placeholder: page.aiInfo().model || ""
+                    value: Settings.values.aiModel || ""
+                    onSaved: (t) => Settings.set("aiModel", t.trim())
+                }
+            }
+            Column {
+                readonly property string cat: "more"
+                visible: page.cat === cat
+                width: col.width
+                spacing: Theme.px(6)
+                Header { text: I18n.s.streaming }
+                TextRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.streamingServer
+                    hint: I18n.s.streamingHint
+                    value: Settings.values.streamingServer
+                    onSaved: (t) => Settings.set("streamingServer", t.trim())
+                }
+
+                Header { text: I18n.s.remote }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.remoteEnabled
+                    options: page.onOff()
+                    value: Settings.values.remoteEnabled
+                    onChosen: (v) => Settings.set("remoteEnabled", v)
+                }
+                Info {
+                    visible: Remote.running
+                    text: I18n.s.remoteHint + "\n" + Remote.addresses.join("   ") + "      " + I18n.s.pin + ": " + Settings.values.remotePin
+                    color: Theme.text
+                    font.pixelSize: Theme.fontNormal
+                }
+            }
+            Column {
+                readonly property string cat: "about"
+                visible: page.cat === cat
+                width: col.width
+                spacing: Theme.px(6)
+                Header { text: I18n.s.about }
+                Info { visible: System.temperature > 0
+                       text: I18n.s.boxTemp + ": " + System.temperature + " °C" + (System.hot ? "  ·  " + I18n.s.boxTempHot : "") }
+                Info { text: "JIMMY · " + I18n.s.version + " " + Qt.application.version + (Updater.version ? " (" + Updater.version + ")" : "") }
+                ActionRow {
+                    text: Updater.state === "checking" ? I18n.s.updateChecking
+                        : Updater.state === "available" ? "⬇  " + I18n.s.updateNow
+                        : Updater.state === "updating" ? I18n.s.updating + (Updater.progress >= 0 ? " " + Updater.progress + "%" : "")
+                        : I18n.s.updateCheck
+                    onClicked: {
+                        if (Updater.state === "available" || Updater.state === "updating" || Updater.state === "failed")
+                            Theme.nav.showUpdate()
+                        else
+                            Updater.check(true)
+                    }
+                }
+                Info {
+                    visible: text !== ""
+                    text: Updater.state === "latest" ? I18n.s.updateLatest
+                        : Updater.state === "available" ? (Updater.canUpdate ? I18n.s.updateAvailable : I18n.s.updateManual)
+                        : Updater.state === "error" ? (Updater.detail === "network" ? I18n.s.updateNoNet : I18n.s.updateNoGit)
+                        : ""
+                }
+                ActionRow {
+                    visible: Arcade.canSupport
+                    text: "♥  " + I18n.s.supportTitle
+                    onClicked: notice.show({
+                        title: I18n.s.supportTitle,
+                        body: page.esc(Arcade.config.supportText || I18n.s.supportTextDefault)
+                              + (Arcade.config.supportMbway ? "<br><br><b>MB WAY:</b>  " + page.esc(Arcade.config.supportMbway) : ""),
+                        note: I18n.s.supportDisclaimer,
+                        qrUrl: Arcade.config.supportUrl || "", qrCaption: I18n.s.qrScanSupport
+                    })
+                }
+                ActionRow {
+                    text: I18n.s.legalTitle
+                    onClicked: notice.show({ title: I18n.s.legalTitle, body: I18n.s.legalText.replace(/\n/g, "<br>") })
+                }
+                ActionRow { text: I18n.s.diagTitle; onClicked: diag.show() }
+                ActionRow { text: I18n.s.resetDefaults; onClicked: Settings.resetToDefaults() }
+                ActionRow { text: I18n.s.quit; onClicked: Qt.quit() }
+            }
         }
     }
 

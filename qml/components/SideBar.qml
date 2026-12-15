@@ -16,10 +16,10 @@ FocusScope {
     // Pesquisar first, then the rest.
     readonly property var sections: [
         { key: "search", icon: "search" },
-        { key: "calendar", icon: "calendar" },
         { key: "home", icon: "home" },
         { key: "movies", icon: "film" },
         { key: "series", icon: "stack" },
+        { key: "calendar", icon: "calendar" },
         { key: "tv", icon: "tv" },
         { key: "arcade", icon: "game" },
         { key: "addons", icon: "grid" },

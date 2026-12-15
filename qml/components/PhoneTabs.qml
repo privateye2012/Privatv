@@ -10,8 +10,8 @@ Rectangle {
     signal selected(string section)
 
     readonly property var sections: [
-        { key: "home", icon: "home" },
         { key: "search", icon: "search" },
+        { key: "home", icon: "home" },
         { key: "calendar", icon: "calendar" },
         { key: "profile", icon: "heart", label: "library" },
         { key: "addons", icon: "plus" },

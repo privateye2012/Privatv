@@ -693,5 +693,11 @@
  "whereHome": "At home:",
  "calendarCinema": "Cinema",
  "calendarAtHome": "At home (digital)",
- "calendarWhere": "WHERE TO WATCH"
+ "calendarWhere": "WHERE TO WATCH",
+ "subsAudio": "Subtitles & audio",
+ "settingsMore": "Advanced",
+ "searchBest": "Top rated",
+ "searchNew": "New",
+ "searchAllGenres": "All categories",
+ "jimmyUnderstood": "Got it:"
 }

@@ -16,8 +16,10 @@
 QList<AiAssistant::Provider> AiAssistant::all()
 {
     return {
-        {"free", "Grátis, sem chave (Pollinations)", "https://text.pollinations.ai/openai",
-         "openai", "", false},
+        // Pollinations stopped answering without a key (Dec 2026): "free" is now
+        // Jimmy's own understanding, in the app (genres, decades, films or
+        // series), with no outside service. See SearchPage.understand().
+        {"free", "Jimmy, sem chave (no aparelho)", "", "", "", false},
         {"gemini", "Google Gemini (grátis com chave)",
          "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
          "gemini-2.5-flash", "aistudio.google.com/apikey", true},
