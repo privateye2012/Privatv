@@ -116,6 +116,7 @@ qt_add_qml_module(privatv
         qml/pages/PlayerPage.qml
         qml/pages/TvPage.qml
         qml/pages/SearchPage.qml
+        qml/pages/CalendarPage.qml
         qml/pages/AddonsPage.qml
         qml/pages/ProfilePage.qml
         qml/pages/SettingsPage.qml

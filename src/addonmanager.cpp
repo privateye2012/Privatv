@@ -311,7 +311,13 @@ QVariantList AddonManager::addons() const
     QVariantList out;
     for (const Addon &a : m_addons) {
         const QJsonObject &m = a.manifest;
+        // Gives videos to play (not only catalogs, information or subtitles).
+        bool streams = false;
+        for (const QJsonValue &r : m["resources"].toArray())
+            streams = streams || r.toString() == QLatin1String("stream")
+                      || r.toObject()["name"].toString() == QLatin1String("stream");
         out.append(QVariantMap{
+            {"streams", streams},
             {"transportUrl", a.transportUrl},
             {"id", m["id"].toString()},
             {"name", m["name"].toString()},

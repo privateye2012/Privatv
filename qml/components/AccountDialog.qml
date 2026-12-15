@@ -114,6 +114,12 @@ FocusScope {
                         font.bold: true
                     }
                     Text {
+                        text: I18n.s.calendarTagline
+                        color: Theme.accent2
+                        font.pixelSize: Theme.fontNormal
+                        font.bold: true
+                    }
+                    Text {
                         width: parent.width
                         text: I18n.s.accountWhy
                         color: Theme.dim

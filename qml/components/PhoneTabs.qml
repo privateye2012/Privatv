@@ -12,6 +12,7 @@ Rectangle {
     readonly property var sections: [
         { key: "home", icon: "home" },
         { key: "search", icon: "search" },
+        { key: "calendar", icon: "calendar" },
         { key: "profile", icon: "heart", label: "library" },
         { key: "addons", icon: "plus" },
         { key: "settings", icon: "gear" }

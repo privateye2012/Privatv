@@ -13,6 +13,14 @@ ApplicationWindow {
     color: Theme.bg
 
     property string section: "home"
+    // Without add-ons that give videos, JIMMY is the calendar of series and
+    // films: it opens on the calendar. (WatchHub and YouTube, official and
+    // legal, do not count.)
+    readonly property bool calendarMode: !Addons.addons.some(function(a) {
+        return a.streams && a.id !== "org.stremio.watchhub" && a.id !== "com.linvo.stremiochannels"
+    })
+    readonly property string startSection: calendarMode ? "calendar" : "home"
+    property var calendarCache: null
     readonly property bool playing: stack.currentItem !== null && stack.currentItem.isPlayer === true
     // The whole screen: a film, or a game of the arcade.
     readonly property bool fullScreen: playing || (stack.currentItem !== null && stack.currentItem.fullScreen === true)
@@ -25,7 +33,10 @@ ApplicationWindow {
         property: "u"
         value: (Theme.phone ? win.width / 650 : Math.min(win.width / 1920, win.height / 1080)) * (Settings.values.uiScale || 1)
     }
-    Component.onCompleted: Theme.nav = win
+    Component.onCompleted: {
+        Theme.nav = win
+        if (calendarMode) selectSection("calendar", true)
+    }
     // Menu sounds stay quiet while a film or channel is on.
     Binding { target: NavSound; property: "suppressed"; value: win.fullScreen }
     // While a film is on, background network work waits (Playback.active).
@@ -43,6 +54,7 @@ ApplicationWindow {
         case "profile": return profilePage
         case "settings": return settingsPage
         case "arcade": return arcadePage
+        case "calendar": return calendarPage
         default: return homePage
         }
     }
@@ -96,12 +108,12 @@ ApplicationWindow {
 
     function goBack() {
         if (sidebar.activeFocus) {
-            if (section !== "home") selectSection("home", false)
+            if (section !== startSection) selectSection(startSection, false)
             sidebar.forceActiveFocus()
         } else if (stack.depth > 1) {
             stack.pop()
         } else if (Theme.phone) {
-            if (section !== "home") selectSection("home", true)
+            if (section !== startSection) selectSection(startSection, true)
             else Qt.quit()
         } else {
             focusSidebar()
@@ -260,6 +272,7 @@ ApplicationWindow {
     Component { id: profilePage; ProfilePage {} }
     Component { id: settingsPage; SettingsPage {} }
     Component { id: arcadePage; ArcadePage {} }
+    Component { id: calendarPage; CalendarPage {} }
     Component { id: gamePage; GamePage {} }
     Component { id: devicesPage; DevicesPage {} }
     Component { id: detailPage; DetailPage {} }

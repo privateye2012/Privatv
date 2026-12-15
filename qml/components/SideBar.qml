@@ -13,13 +13,15 @@ FocusScope {
     width: open ? Theme.px(300) : Theme.px(100)
     Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
 
+    // Pesquisar first, then the rest.
     readonly property var sections: [
+        { key: "search", icon: "search" },
+        { key: "calendar", icon: "calendar" },
         { key: "home", icon: "home" },
         { key: "movies", icon: "film" },
         { key: "series", icon: "stack" },
         { key: "tv", icon: "tv" },
         { key: "arcade", icon: "game" },
-        { key: "search", icon: "search" },
         { key: "addons", icon: "grid" },
         { key: "settings", icon: "gear" }
     ]
@@ -211,4 +213,5 @@ FocusScope {
         else menu.focus = true
     }
     onCurrentChanged: syncIndex()
+    Component.onCompleted: syncIndex()
 }

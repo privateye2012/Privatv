@@ -277,6 +277,10 @@ FocusScope {
     // or menu list that had focus, even hidden; this sink holds it instead.
     Item { id: keySink; focus: true }
     function toVideo() { keySink.forceActiveFocus() }
+    // The seek bar is "selected" when the arrows are on the video itself and
+    // the controls show: only then ← / → move the film. From the buttons or
+    // the episodes (even past their ends) the arrows never seek.
+    readonly property bool barFocused: !isLive && controlsVisible && keySink.activeFocus && !menuOpen
 
     function showControls() {
         if (gameOn) return          // the game has the screen and the arrows
@@ -789,9 +793,12 @@ FocusScope {
             Rectangle {
                 id: bar
                 anchors { left: posText.right; right: durText.left; margins: Theme.px(24); verticalCenter: parent.verticalCenter }
-                height: barMouse.containsMouse ? Theme.px(12) : Theme.px(8)
+                // Selected (← / → move the film): thicker, with a dot on the
+                // position, so it is clear the arrows are on it.
+                height: page.barFocused ? Theme.px(18) : barMouse.containsMouse ? Theme.px(12) : Theme.px(6)
+                Behavior on height { NumberAnimation { duration: Theme.fast } }
                 radius: height / 2
-                color: "#40ffffff"
+                color: page.barFocused ? "#60ffffff" : "#40ffffff"
                 // Already loaded: a lighter band ahead of the position.
                 Rectangle {
                     width: mpv.duration > 0 ? parent.width * Math.min(1, Math.max(mpv.position, mpv.cachedUntil) / mpv.duration) : 0
@@ -800,9 +807,17 @@ FocusScope {
                     Behavior on width { NumberAnimation { duration: 400 } }
                 }
                 Rectangle {
+                    id: playedPart
                     width: mpv.duration > 0 ? parent.width * Math.min(1, mpv.position / mpv.duration) : 0
                     height: parent.height; radius: height / 2
                     color: Theme.accent
+                }
+                Rectangle {
+                    visible: page.barFocused
+                    x: playedPart.width - width / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.px(30); height: width; radius: width / 2
+                    color: "white"
                 }
                 MouseArea {
                     id: barMouse
@@ -918,7 +933,7 @@ FocusScope {
             Keys.onDownPressed: if (episodesStrip.visible) epsList.forceActiveFocus()
         }
 
-        // Paused, in a series: the next episodes along the bottom.
+        // Paused, in a series: the episodes along the bottom.
         Item {
             id: episodesStrip
             visible: page.showEpisodes
@@ -940,20 +955,24 @@ FocusScope {
                 model: page.comingEpisodes
                 keyNavigationEnabled: true
                 highlightRangeMode: ListView.ApplyRange
-                preferredHighlightBegin: 0
+                preferredHighlightBegin: Theme.px(320)
                 preferredHighlightEnd: width - Theme.px(400)
                 highlightMoveDuration: Theme.normal
+                // Opens on the episode playing now: the earlier ones to the left.
+                onVisibleChanged: if (visible) { currentIndex = page.currentEpisodeIndex; positionViewAtIndex(currentIndex, ListView.Center) }
+                onCountChanged: if (visible) { currentIndex = page.currentEpisodeIndex; positionViewAtIndex(currentIndex, ListView.Center) }
                 delegate: Item {
                     required property var modelData
                     required property int index
                     readonly property bool lit: ListView.isCurrentItem && epsList.activeFocus
+                    readonly property bool playing: modelData.id === page.videoId
                     width: Theme.px(300); height: epsList.height
                     Rectangle {
                         id: epThumb
                         width: parent.width; height: width * 9 / 16
                         radius: Theme.px(10)
                         color: Theme.panel2
-                        border.color: parent.lit ? "white" : "transparent"
+                        border.color: parent.lit ? "white" : parent.playing ? Theme.accent : "transparent"
                         border.width: Theme.px(3)
                         scale: parent.lit ? 1.05 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.fast } }
@@ -968,8 +987,8 @@ FocusScope {
                     }
                     Text {
                         anchors { top: epThumb.bottom; topMargin: Theme.px(8); left: parent.left; right: parent.right }
-                        text: page.episodeLabel(modelData)
-                        color: parent.lit ? "white" : "#c8c8d6"
+                        text: (parent.playing ? "▶ " : "") + page.episodeLabel(modelData)
+                        color: parent.lit ? "white" : parent.playing ? Theme.accent2 : "#c8c8d6"
                         font.pixelSize: Theme.fontSmall; font.bold: parent.lit
                         elide: Text.ElideRight
                     }
@@ -1374,18 +1393,24 @@ FocusScope {
     }
 
     function goNextEpisode() { playEpisode(nextEpisode) }
-    // Paused, in a series: the episodes after this one (Down to them).
+    // Paused, in a series: every episode, the ones before this one too, with
+    // the list opening on the one playing now (Down to them).
     readonly property var comingEpisodes: {
         if (meta.type !== "series" || !meta.videos || isTrailer || isLive) return []
         var all = meta.videos.filter(function(v) { return (v.season || 0) > 0 }).slice()
         all.sort(function(a, b) { return (a.season - b.season) || ((a.episode || a.number || 0) - (b.episode || b.number || 0)) })
-        for (var i = 0; i < all.length; ++i)
-            if (all[i].id === videoId) return all.slice(i + 1, i + 13)
-        return []
+        return all.length > 1 ? all : []
+    }
+    readonly property int currentEpisodeIndex: {
+        for (var i = 0; i < comingEpisodes.length; ++i)
+            if (comingEpisodes[i].id === videoId) return i
+        return 0
     }
     readonly property bool showEpisodes: mpv.paused && started && comingEpisodes.length > 0 && !menuOpen
     function playEpisode(n) {
         if (!n) return
+        // The one already playing: just carry on.
+        if (n.id === videoId) { if (mpv.paused) mpv.togglePause(); toVideo(); return }
         upNextTimer.stop()
         if (mpv.duration > 0)
             Library.saveProgress(meta, videoId, videoTitle, mpv.duration, mpv.duration)
@@ -2009,10 +2034,19 @@ FocusScope {
             if (!page.controlsVisible) page.showControls()
             else { mpv.togglePause(); page.showControls() }
             break
-        case Qt.Key_Left: case Qt.Key_MediaPrevious: case Qt.Key_AudioRewind:
+        case Qt.Key_Left: case Qt.Key_Right:
+            // Only on the seek bar. With the controls hidden the first press
+            // shows them with the bar selected; the next ones move the film.
+            // Arrows left over from the buttons or the episodes do nothing.
+            if (keySink.activeFocus) {
+                if (page.barFocused) mpv.seekRelative((k === Qt.Key_Left ? -1 : 1) * (Settings.values.seekStep || 10))
+                page.showControls()
+            }
+            break
+        case Qt.Key_MediaPrevious: case Qt.Key_AudioRewind:
             if (!page.isLive) mpv.seekRelative(-(Settings.values.seekStep || 10))
             page.showControls(); break
-        case Qt.Key_Right: case Qt.Key_MediaNext: case Qt.Key_AudioForward:
+        case Qt.Key_MediaNext: case Qt.Key_AudioForward:
             if (!page.isLive) mpv.seekRelative(Settings.values.seekStep || 10)
             page.showControls(); break
         case Qt.Key_Up:

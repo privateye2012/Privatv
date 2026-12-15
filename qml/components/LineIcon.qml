@@ -79,6 +79,14 @@ Canvas {
                 c.moveTo(w * 0.75, fy); c.lineTo(w * 0.81, fy)
             }
             c.moveTo(w * 0.44, h * 0.38); c.lineTo(w * 0.58, h * 0.5); c.lineTo(w * 0.44, h * 0.62); c.closePath()
+        } else if (name === "calendar") {
+            c.rect(w * 0.14, h * 0.22, w * 0.72, h * 0.64)
+            c.moveTo(w * 0.14, h * 0.42); c.lineTo(w * 0.86, h * 0.42)
+            c.moveTo(w * 0.34, h * 0.12); c.lineTo(w * 0.34, h * 0.3)
+            c.moveTo(w * 0.66, h * 0.12); c.lineTo(w * 0.66, h * 0.3)
+            c.moveTo(w * 0.32, h * 0.6); c.lineTo(w * 0.42, h * 0.6)
+            c.moveTo(w * 0.58, h * 0.6); c.lineTo(w * 0.68, h * 0.6)
+            c.moveTo(w * 0.32, h * 0.74); c.lineTo(w * 0.42, h * 0.74)
         } else if (name === "clock") {
             c.arc(w * 0.5, h * 0.5, w * 0.36, 0, Math.PI * 2)
             c.moveTo(w * 0.5, h * 0.28); c.lineTo(w * 0.5, h * 0.5); c.lineTo(w * 0.66, h * 0.6)

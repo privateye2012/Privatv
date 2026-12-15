@@ -36,6 +36,9 @@ public:
     // YouTube video in the content language, or null when there is none.
     Q_INVOKABLE void trailer(const QString &type, const QString &id, const QString &name,
                              const QString &year, const QJSValue &callback);
+    // The original English trailer (for the picture behind a title): {key}
+    // or null. Only TMDB; the page falls back to the add-on's trailer.
+    Q_INVOKABLE void englishTrailer(const QString &type, const QString &id, const QJSValue &callback);
 
     // Calls back with a synopsis in the content language when the one the
     // item already has is not in that language (no TMDB key, or TMDB has no

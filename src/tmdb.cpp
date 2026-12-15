@@ -687,6 +687,41 @@ void Tmdb::trailer(const QString &type, const QString &id, const QString &name,
     }
 }
 
+void Tmdb::englishTrailer(const QString &type, const QString &id, const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    const QString ck = QStringLiteral("en-bg|") + id;
+    auto reply = [this, cb, ck](const QVariantMap &m, bool store) mutable {
+        if (store) {
+            m_trailers.insert(ck, m);
+            scheduleSave();
+        }
+        if (cb.isCallable() && m_engine)
+            cb.call({m.isEmpty() ? QJSValue(QJSValue::NullValue) : m_engine->toScriptValue(m)});
+    };
+    auto known = m_trailers.constFind(ck);
+    if (known != m_trailers.constEnd()) {
+        reply(*known, false);
+        return;
+    }
+    if (!enabled() || !supportedId(id)) {
+        reply({}, false);
+        return;
+    }
+    auto go = [this, id, reply]() mutable {
+        auto it = m_cache.constFind(cacheKey(id));
+        if (it == m_cache.constEnd() || it->miss || it->tmdbId == 0)
+            return reply({}, false);
+        findVideos(it->tmdbId, it->isTv, {QStringLiteral("en-US")}, [reply](const QVariantMap &m) mutable {
+            reply(m, true);
+        });
+    };
+    if (m_cache.contains(cacheKey(id)))
+        go();
+    else
+        lookup(id, type, go);
+}
+
 // Dubbed or subtitled, from the words in a video's title.
 static QString kindOf(const QString &p)
 {

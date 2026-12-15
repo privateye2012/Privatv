@@ -125,7 +125,7 @@ FocusScope {
     property var focused: null
     property var featured: []          // the slide show
     property int slide: 0
-    readonly property bool atTop: heroNav.activeFocus || topTabs.activeFocus
+    readonly property bool atTop: heroNav.activeFocus
     function setHero(item) {
         focused = item
         if (!hero) hero = item
@@ -194,12 +194,13 @@ FocusScope {
         }
         Timer {
             id: waitTimer
-            interval: 4500
+            interval: 2350      // + the 650 ms above: 3 s on a title
             onTriggered: {
                 var it = trailer.item
                 if (!it || it !== page.hero || !trailer.allowed) return
-                var year = String(it.releaseInfo || it.year || "").substring(0, 4)
-                Tmdb.trailer(it.type, it.id, it.name || "", year, function(t) {
+                // Always the original English trailer behind the title (the
+                // Trailer button on the title's page has the dubbed one).
+                Tmdb.englishTrailer(it.type, it.id, function(t) {
                     var key = t ? t.key : ""
                     if (!key && it.trailerStreams && it.trailerStreams.length) key = it.trailerStreams[0].ytId || ""
                     if (!key || it !== page.hero || !trailer.allowed) return
@@ -207,6 +208,42 @@ FocusScope {
                     videoLoader.active = true
                 })
             }
+        }
+    }
+
+    // The trailer: the whole screen, behind everything (the title's text and
+    // the rows stay on top of it).
+    Loader {
+        id: videoLoader
+        property string url: ""
+        active: false
+        anchors.fill: parent
+        visible: !Theme.phone
+        onActiveChanged: if (!active) trailer.playing = false
+        sourceComponent: MpvObject {
+            anchors.fill: parent
+            opacity: videoReady ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+            onVideoReadyChanged: if (videoReady) trailer.playing = true
+            onEndOfFile: trailer.stop()
+            onPlaybackError: trailer.stop()
+            Component.onCompleted: {
+                // Light for the box: 720p at most.
+                setProp("ytdl-format", "bestvideo[height<=720][vcodec!*=av01]+bestaudio/best[height<=720]")
+                setProp("volume", 70)
+                play(videoLoader.url)
+            }
+        }
+    }
+    // Over the trailer: darker towards the bottom, so the rows read well.
+    Rectangle {
+        anchors.fill: parent
+        visible: trailer.playing
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#000c0d13" }
+            GradientStop { position: 0.45; color: "#200c0d13" }
+            GradientStop { position: 0.7; color: "#b00c0d13" }
+            GradientStop { position: 1.0; color: "#f00c0d13" }
         }
     }
 
@@ -243,27 +280,6 @@ FocusScope {
             Behavior on opacity { NumberAnimation { duration: Theme.slow } }
             onStatusChanged: if (status === Image.Ready && String(source) === page.pendingBackdrop) page.front = 1
         }
-        Loader {
-            id: videoLoader
-            property string url: ""
-            active: false
-            anchors.fill: parent
-            onActiveChanged: if (!active) trailer.playing = false
-            sourceComponent: MpvObject {
-                anchors.fill: parent
-                opacity: videoReady ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: Theme.slow } }
-                onVideoReadyChanged: if (videoReady) trailer.playing = true
-                onEndOfFile: trailer.stop()
-                onPlaybackError: trailer.stop()
-                Component.onCompleted: {
-                    // Light for the box: 720p at most.
-                    setProp("ytdl-format", "bestvideo[height<=720][vcodec!*=av01]+bestaudio/best[height<=720]")
-                    setProp("volume", 70)
-                    play(videoLoader.url)
-                }
-            }
-        }
         // Fades so the text is readable and the picture melts into the page.
         Rectangle {
             anchors.fill: parent
@@ -278,6 +294,9 @@ FocusScope {
         Rectangle {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
             height: parent.height * 0.5
+            // Off while the trailer plays: it carries on under the rows.
+            opacity: trailer.playing ? 0 : 1
+            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "#000c0d13" }
                 GradientStop { position: 1.0; color: Theme.bg }
@@ -423,66 +442,11 @@ FocusScope {
             else event.accepted = false          // to the menu
         }
         Keys.onRightPressed: page.showSlide(page.slide + 1)
-        Keys.onUpPressed: topTabs.forceActiveFocus()
+        Keys.onUpPressed: if (bell.visible) bell.forceActiveFocus()
         Keys.onDownPressed: rowsView.forceActiveFocus()
         Keys.onReturnPressed: if (page.hero) Theme.nav.openItem(page.hero)
         Keys.onEnterPressed: if (page.hero) Theme.nav.openItem(page.hero)
         MouseArea { anchors.fill: parent; onClicked: if (page.hero) Theme.nav.openItem(page.hero) }
-    }
-
-    // Início, Filmes, Séries, TV, Jogos: words along the top.
-    FocusScope {
-        id: topTabs
-        visible: !Theme.phone
-        x: Theme.px(70); y: Theme.px(44)
-        width: tabRow.width; height: tabRow.height
-        property int current: Math.max(0, keys.indexOf(Theme.nav ? Theme.nav.section : "home"))
-        readonly property var keys: ["home", "movies", "series", "tv", "arcade"]
-        onActiveFocusChanged: if (activeFocus) current = Math.max(0, keys.indexOf(Theme.nav.section))
-        Row {
-            id: tabRow
-            spacing: Theme.px(44)
-            Repeater {
-                model: [I18n.s.home, I18n.s.movies, I18n.s.series, I18n.s.tv, I18n.s.arcade]
-                Item {
-                    required property string modelData
-                    required property int index
-                    readonly property bool open: topTabs.keys[index] === (Theme.nav ? Theme.nav.section : "home")
-                    readonly property bool lit: topTabs.activeFocus && topTabs.current === index
-                    width: tabText.implicitWidth; height: tabText.implicitHeight + Theme.px(14)
-                    Text {
-                        id: tabText
-                        text: modelData
-                        color: parent.lit || parent.open ? "white" : "#b0b0c0"
-                        font.pixelSize: Theme.fontNormal * 1.08
-                        font.bold: parent.open || parent.lit
-                        scale: parent.lit ? 1.08 : 1
-                        Behavior on scale { NumberAnimation { duration: Theme.fast } }
-                    }
-                    Rectangle {
-                        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
-                        width: parent.lit ? tabText.implicitWidth : parent.open ? Theme.px(22) : 0
-                        height: Theme.px(4); radius: height / 2
-                        color: parent.lit ? Theme.accent : "white"
-                        Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
-                    }
-                    MouseArea { anchors.fill: parent; onClicked: Theme.nav.selectSection(topTabs.keys[index], true) }
-                }
-            }
-        }
-        Keys.onLeftPressed: (event) => {
-            if (current > 0) current--
-            else event.accepted = false
-        }
-        Keys.onRightPressed: {
-            if (current < keys.length - 1) current++
-            else if (bell.visible) bell.forceActiveFocus()
-        }
-        Keys.onDownPressed: page.featured.length ? heroNav.forceActiveFocus() : rowsView.forceActiveFocus()
-        Keys.onReturnPressed: if (keys[current] !== Theme.nav.section) Theme.nav.selectSection(keys[current], true)
-                              else heroNav.forceActiveFocus()
-        Keys.onEnterPressed: if (keys[current] !== Theme.nav.section) Theme.nav.selectSection(keys[current], true)
-                             else heroNav.forceActiveFocus()
     }
 
     // ------------------------------------------------------------ rows
@@ -605,7 +569,7 @@ FocusScope {
             if (i >= 0) currentIndex = i
             else if (Theme.phone) event.accepted = false
             else if (page.featured.length) heroNav.forceActiveFocus()
-            else topTabs.forceActiveFocus()
+            else if (bell.visible) bell.forceActiveFocus()
         }
     }
 
@@ -699,8 +663,8 @@ FocusScope {
             color: Theme.accent
             Behavior on width { NumberAnimation { duration: Theme.fast * 2; easing.type: Easing.OutCubic } }
         }
-        Keys.onDownPressed: rowsView.forceActiveFocus()
-        Keys.onLeftPressed: topTabs.forceActiveFocus()
+        Keys.onDownPressed: page.featured.length ? heroNav.forceActiveFocus() : rowsView.forceActiveFocus()
+        Keys.onLeftPressed: (event) => { event.accepted = false }   // to the menu
         Keys.onReturnPressed: Theme.nav.selectSection("profile", true, { tab: "alerts" })
         Keys.onEnterPressed: Theme.nav.selectSection("profile", true, { tab: "alerts" })
     }

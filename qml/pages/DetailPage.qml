@@ -40,6 +40,7 @@ FocusScope {
             page.loaded = true
             page.buildSeasons()
             page.findTrailer()
+            page.findBackgroundTrailer()
             Tmdb.describe(page.meta.type, page.meta.id, page.meta.description || "", function(t) { if (t) page.localDescription = t })
         })
         playBtn.forceActiveFocus()
@@ -205,8 +206,52 @@ FocusScope {
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         sourceSize.width: 1280
-        opacity: status === Image.Ready ? 1 : 0
+        opacity: status === Image.Ready && !bgTrailer.playing ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+    }
+    // After 3 s on the page the original (English) trailer plays in the
+    // picture's place, behind everything. The Trailer symbol still plays the
+    // whole one, in the chosen language, in the player.
+    Loader {
+        id: bgTrailer
+        property string url: ""
+        property bool playing: false
+        readonly property bool allowed: !Theme.phone && Settings.values.heroTrailer !== false && page.visible
+                                        && !Theme.nav.playing && Qt.platform.os !== "android"
+        onAllowedChanged: if (!allowed) { active = false; bgWait.stop() } else if (url) bgWait.restart()
+        onActiveChanged: if (!active) playing = false
+        anchors.fill: backdrop
+        active: false
+        sourceComponent: MpvObject {
+            anchors.fill: parent
+            opacity: videoReady ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+            onVideoReadyChanged: if (videoReady) bgTrailer.playing = true
+            onEndOfFile: bgTrailer.active = false
+            onPlaybackError: bgTrailer.active = false
+            Component.onCompleted: {
+                setProp("ytdl-format", "bestvideo[height<=720][vcodec!*=av01]+bestaudio/best[height<=720]")
+                setProp("volume", 70)
+                play(bgTrailer.url)
+            }
+        }
+        Timer {
+            id: bgWait
+            interval: 3000
+            onTriggered: if (bgTrailer.allowed && bgTrailer.url) bgTrailer.active = true
+        }
+    }
+    function findBackgroundTrailer() {
+        if (Theme.phone || Qt.platform.os === "android") return
+        Tmdb.englishTrailer(meta.type, meta.id, function(t) {
+            var key = t ? t.key : ""
+            var ts = meta.trailerStreams || []
+            if (!key && ts.length) key = ts[0].ytId || ""
+            if (!key && meta.trailers && meta.trailers.length) key = meta.trailers[0].source || ""
+            if (!key) return
+            bgTrailer.url = "https://www.youtube.com/watch?v=" + key
+            if (bgTrailer.allowed) bgWait.restart()
+        })
     }
     Rectangle {
         anchors.fill: backdrop
