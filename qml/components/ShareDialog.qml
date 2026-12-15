@@ -106,7 +106,7 @@ FocusScope {
             }
             Text {
                 width: parent.width
-                visible: dlg.info.remoteOn
+                visible: !!dlg.info.remoteOn
                 text: I18n.s.shareSteps
                 color: Theme.text; font.pixelSize: Theme.fontSmall
                 wrapMode: Text.WordWrap
@@ -114,7 +114,7 @@ FocusScope {
             }
             // What goes: a tick per part, OK switches it.
             Column {
-                visible: dlg.info.remoteOn
+                visible: !!dlg.info.remoteOn
                 spacing: 0
                 Repeater {
                     id: parts
@@ -140,7 +140,7 @@ FocusScope {
             }
             Text {
                 width: parent.width
-                visible: dlg.info.remoteOn
+                visible: !!dlg.info.remoteOn
                 text: (dlg.info.shared || []).length
                       ? I18n.s.shareGoes.arg((dlg.info.shared || []).length) + "  " + (dlg.info.shared || []).join(" · ")
                       : I18n.s.shareNothing
@@ -158,7 +158,7 @@ FocusScope {
             }
             Text {
                 width: parent.width
-                visible: dlg.info.remoteOn
+                visible: !!dlg.info.remoteOn
                 text: I18n.s.shareKeepsAll
                 color: Theme.dim; font.pixelSize: Theme.px(17)
                 wrapMode: Text.WordWrap
