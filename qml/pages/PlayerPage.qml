@@ -352,6 +352,7 @@ FocusScope {
         subDelay = Math.round((subDelay + step) * 100) / 100
         mpv.setProp("sub-delay", subDelay)
         subsChanged()
+        voteLater(120)
     }
     function subSize(step) {
         var v = Math.round(((Settings.values.subScale || 1) + step) * 10) / 10
@@ -365,6 +366,8 @@ FocusScope {
         mpv.setProp("sub-speed", 1)
         communityApplied = false; shareDone = false
         subsChanged()
+        // Back to 0: also a vote ("this subtitle was right as it was").
+        voteLater(120)
     }
 
     // ------------------------------------------------ community subtitle fixes
@@ -379,7 +382,49 @@ FocusScope {
         try { f = decodeURIComponent(u.split("?")[0].split("/").pop() || "") } catch (e) { f = "" }
         return /\.(mkv|mp4|avi|m4v|webm)$/i.test(f) && f.length > 12 ? "file:" + f.toLowerCase() : ""
     }
-    property var community: ({ count: 0 })
+    property var community: ({ count: 0, agree: 0 })
+    // Applied by itself only when most agree; below that it is offered.
+    readonly property int communityMinAgree: 60
+    function communityText(r) {
+        return I18n.s.subCommunityStats.arg(r.count).arg(r.agree)
+    }
+
+    // ------------------------------------------------ votes, by themselves
+    // Your timing for this subtitle on this file counts as your vote once
+    // you have watched with it a while (2 min; 5 min when you only kept
+    // someone else's): no button. 0 counts too: "it was right already".
+    // Votes go with the account, or this device's anonymous identity.
+    property real votePlayed: 0
+    property real voteNeeded: 0
+    property string votedFor: ""         // what was sent, not to send it twice
+    function voteLater(secs) {
+        if (!videoKey || Settings.values.subCommunity === false || !Accounts.loginAvailable) return
+        votePlayed = 0
+        voteNeeded = secs
+    }
+    Timer {
+        interval: 1000; repeat: true
+        running: page.voteNeeded > 0 && !mpv.paused && !mpv.buffering && page.visible
+        onTriggered: {
+            page.votePlayed += 1
+            if (page.votePlayed < page.voteNeeded) return
+            page.voteNeeded = 0
+            page.sendVote()
+        }
+    }
+    function sendVote() {
+        var t = currentSub(), su = subUrlOf(t)
+        if (!su) return
+        var key = videoKey + "|" + su + "|" + subDelay.toFixed(2) + "|" + subSpeed.toFixed(4)
+        if (key === votedFor) return
+        // Already my vote: nothing to send.
+        if (community.mine && Math.abs(community.myDelay - subDelay) < 0.05 && Math.abs(community.mySpeed - subSpeed) < 0.0001) return
+        votedFor = key
+        Accounts.shareSubtitleFix(videoKey, su, subDelay, subSpeed, videoId || meta.id || "", (t && t.lang) || "", function(r) {
+            if (r.ok) page.shareDone = true
+            else page.votedFor = ""
+        })
+    }
     property bool communityApplied: false
     property bool shareDone: false
     property bool communityApply: false
@@ -398,14 +443,35 @@ FocusScope {
     }
     Timer { id: communityTimer; interval: 400; onTriggered: page.checkCommunity(page.communityApply) }
     function checkCommunity(apply) {
-        community = { count: 0 }; communityApplied = false; shareDone = false; communityApply = false
+        community = { count: 0, agree: 0 }; communityApplied = false; shareDone = false; communityApply = false
         var su = subUrlOf(currentSub())
-        if (!videoKey || !su || Settings.values.subCommunity === false) return
+        if (!videoKey || !su || Settings.values.subCommunity === false) {
+            if (apply && su) page.autoSyncSoon()
+            return
+        }
         Accounts.subtitleFixes(videoKey, su, function(r) {
             if (page.subUrlOf(page.currentSub()) !== su) return
             page.community = r
-            if (apply && r.count > 0 && (Math.abs(r.delay) >= 0.05 || Math.abs(r.speed - 1) > 0.0001)) page.useCommunity()
+            if (!apply) return
+            // My own vote from before wins (another box of mine, say).
+            if (r.mine) {
+                if (Math.abs(r.myDelay) >= 0.05 || Math.abs(r.mySpeed - 1) > 0.0001) page.useTiming(r.myDelay, r.mySpeed)
+                return
+            }
+            var differs = Math.abs(r.delay) >= 0.05 || Math.abs(r.speed - 1) > 0.0001
+            if (r.count > 0 && r.agree >= page.communityMinAgree) {
+                if (differs) page.useCommunity()
+                return
+            }
+            // Nobody (sure) yet: Jimmy listens and fixes it himself.
+            page.autoSyncSoon()
         })
+    }
+    function useTiming(d, sp) {
+        subDelay = d; subSpeed = sp
+        mpv.setProp("sub-speed", sp)
+        mpv.setProp("sub-delay", d)
+        subsChanged()
     }
     function useCommunity() {
         subDelay = community.delay; subSpeed = community.speed
@@ -413,7 +479,9 @@ FocusScope {
         mpv.setProp("sub-delay", subDelay)
         communityApplied = true
         subsChanged()
-        Theme.nav.toast(I18n.s.subCommunityApplied.arg(delayLabel()).arg(community.count))
+        Theme.nav.toast(I18n.s.subCommunityApplied2.arg(delayLabel()).arg(communityText(community)))
+        // Watched with it a while without changing it: it was right.
+        voteLater(300)
     }
     function shareFix() {
         var t = currentSub()
@@ -472,9 +540,28 @@ FocusScope {
             return
         }
         flushSubs()
+        voteLater(120)
         Theme.nav.toast(I18n.s.subSyncSaved.arg(delayLabel()))
     }
+    // Automatic: a few seconds after a subtitle is picked, when nobody fixed
+    // it yet. Quiet: only says something when it changes the timing.
+    property bool syncQuiet: false
+    Timer { id: autoSyncTimer; interval: 8000; onTriggered: page.autoSyncNow() }
+    function autoSyncSoon() {
+        if (Settings.values.subAutoSync === false || isLive || isTrailer) return
+        autoSyncTimer.restart()
+    }
+    function autoSyncNow() {
+        var t = syncBox.current
+        if (!page.visible || SubSync.running || !t || !t.external || !t["external-filename"]) return
+        // Someone (you) already moved it: leave it.
+        if (Math.abs(subDelay) >= 0.05 || Math.abs(subSpeed - 1) > 0.0001) return
+        syncQuiet = true
+        syncStart = Date.now(); syncElapsed = 0
+        SubSync.start(String(mpv.getProp("path") || page.url), t["external-filename"], mpv.position)
+    }
     function autoSync() {
+        syncQuiet = false
         if (SubSync.running) { SubSync.cancel(); return }
         var t = syncBox.current
         if (!t) return
@@ -487,6 +574,15 @@ FocusScope {
         target: SubSync
         function onFinished(ok, delay, speed, message) {
             if (!page.visible) return
+            if (page.syncQuiet) {
+                page.syncQuiet = false
+                // Quiet: only a sure answer that changes something.
+                if (!ok || (Math.abs(delay) < 0.1 && Math.abs(speed - 1) < 0.0001)) return
+                page.useTiming(delay, speed)
+                Theme.nav.toast(I18n.s.subSyncAutoDone.arg(page.delayLabel()))
+                page.voteLater(180)
+                return
+            }
             if (!ok) {
                 // Not sure: say so and leave it to −1 s / +1 s.
                 var why = { noSub: I18n.s.subSyncNoSub, noFfmpeg: I18n.s.subSyncNoFfmpeg }
@@ -499,6 +595,7 @@ FocusScope {
             mpv.setProp("sub-speed", speed)
             mpv.setProp("sub-delay", delay)
             page.subsChanged()
+            page.voteLater(120)
             // Got it: straight back to the film.
             page.closeMenu()
             page.controlsVisible = false
@@ -1863,7 +1960,7 @@ FocusScope {
             Text {
                 width: parent.width
                 text: !syncBox.usable ? I18n.s.subSyncPick
-                      : SubSync.running ? (SubSync.status === "matching" ? I18n.s.subSyncMatching : I18n.s.subSyncListening)
+                      : SubSync.running ? (SubSync.status === "matching" ? I18n.s.subSyncMatching : SubSync.status === "waiting" ? I18n.s.subSyncWaiting : I18n.s.subSyncListening)
                                           + "  " + Math.ceil(Math.max(0, 15 - page.syncElapsed)) + " s"
                       : I18n.s.subSync + "  ·  " + page.delayLabel()
                 color: SubSync.running ? Theme.accent2 : Theme.dim
@@ -1899,8 +1996,8 @@ FocusScope {
                 spacing: Theme.px(2)
                 Text {
                     visible: page.communityApplied || communityRow.canUse
-                    text: page.communityApplied ? "✓ " + I18n.s.subCommunityOn.arg(page.community.count)
-                                                : I18n.s.subCommunityHas.arg(page.community.count)
+                    text: page.communityApplied ? "✓ " + I18n.s.subCommunityOn2.arg(page.communityText(page.community))
+                                                : I18n.s.subCommunityHas2.arg(page.communityText(page.community))
                     color: Theme.accent2; font.pixelSize: Theme.fontSmall
                 }
                 Row {

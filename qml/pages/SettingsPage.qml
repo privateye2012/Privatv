@@ -504,6 +504,14 @@ FocusScope {
                 }
                 OptionRow {
                     objectName: "row"; width: col.width
+                    label: I18n.s.subAutoSyncSet
+                    hint: I18n.s.subAutoSyncSetHint
+                    options: page.onOff()
+                    value: Settings.values.subAutoSync !== false
+                    onChosen: (v) => Settings.set("subAutoSync", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
                     label: I18n.s.audioLang
                     options: [
                         { value: "por,pt,eng,en", label: "Português (Portugal)" },

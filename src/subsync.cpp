@@ -13,8 +13,9 @@ constexpr double kFrame = 0.01;      // 10 ms per voice-activity value
 constexpr double kBefore = 90;       // listen from 1.5 min before the current point…
 constexpr double kLength = 105;      // …to a little after (mostly downloaded already on torrents)
 constexpr double kMaxShift = 60;     // look for offsets up to ±60 s
-constexpr int kAudioDeadline = 12000; // ms: then go with the audio there is
-constexpr int kDeadline = 15000;     // ms: the whole attempt, answer or not
+constexpr int kAudioDeadline = 12000; // ms: then go with the audio there is, if enough…
+constexpr int kPatience = 60000;     // …else keep listening (slow torrents) up to 1 min
+constexpr int kDeadline = 65000;     // ms: the whole attempt, answer or not
 constexpr double kMinAudio = 40;     // seconds of audio needed to decide
 constexpr int kRate = 8000;
 
@@ -86,12 +87,30 @@ void SubSync::start(const QString &media, const QString &subtitle, double positi
     m_audio->start();
     m_sub->start();
 
-    // Answer within 15 s: at 12 s go on with the audio heard so far (the
-    // part around the current point is usually there by then).
+    // At 12 s go on with the audio heard so far (the part around the
+    // current point is usually there by then). On a slow torrent there may
+    // not be enough yet: keep listening, checking every 3 s, up to 1 min.
     const int run = ++m_run;
-    QTimer::singleShot(kAudioDeadline, this, [this, run] {
+    m_started.start();
+    QTimer::singleShot(kAudioDeadline, this, [this, run] { audioCheck(run); });
+    QTimer::singleShot(kDeadline, this, [this, run] {
+        if (m_running && run == m_run)
+            fail(QStringLiteral("timeout"));
+    });
+}
+
+void SubSync::audioCheck(int run)
+{
+    {
         if (!m_running || run != m_run || m_audioDone)
             return;
+        if (m_audio)
+            m_pcm += m_audio->readAllStandardOutput();
+        if (m_pcm.size() < kRate * 2 * kMinAudio && m_started.elapsed() < kPatience) {
+            setStatus(QStringLiteral("waiting"));
+            QTimer::singleShot(3000, this, [this, run] { audioCheck(run); });
+            return;
+        }
         if (m_audio) {
             m_pcm += m_audio->readAllStandardOutput();
             m_audio->disconnect(this);
@@ -101,11 +120,7 @@ void SubSync::start(const QString &media, const QString &subtitle, double positi
         }
         m_audioDone = true;
         tryFinish();
-    });
-    QTimer::singleShot(kDeadline, this, [this, run] {
-        if (m_running && run == m_run)
-            fail(QStringLiteral("timeout"));
-    });
+    }
 }
 
 void SubSync::cancel()

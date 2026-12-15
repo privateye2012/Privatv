@@ -58,6 +58,16 @@ ApplicationWindow {
         default: return homePage
         }
     }
+    // Screenshot tool (PRIVATV_SHOTS, see main.cpp): one step.
+    //   section:NAME · open:TYPE:ID · call:FUNCTION[:ARG...] (on the page
+    //   shown)
+    function devStep(step) {
+        var p = String(step).split(":")
+        if (p[0] === "section") selectSection(p[1], true)
+        else if (p[0] === "open") openItem({ type: p[1], id: p.slice(2).join(":") })
+        else if (p[0] === "call" && stack.currentItem && typeof stack.currentItem[p[1]] === "function")
+            stack.currentItem[p[1]].apply(stack.currentItem, p.slice(2))
+    }
     function selectSection(s, giveFocus, props) {
         section = s
         stack.clear(StackView.Immediate)

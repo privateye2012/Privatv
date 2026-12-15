@@ -149,6 +149,7 @@ QVariantMap Settings::defaults()
         {"subStyle", "outline"},        // outline or strong (thicker, with shadow)
         {"passthrough", false},         // Dolby/DTS straight to a soundbar
         {"subCommunity", true},
+        {"subAutoSync", true},
         {"introAuto", false},
         // Alerts: which kinds, and where they show.
         {"alertEpisodes", true},        // a new episode of a series you follow

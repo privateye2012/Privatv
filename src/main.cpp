@@ -13,6 +13,8 @@
 #include <QDir>
 #include <QStorageInfo>
 #include <clocale>
+#include <functional>
+#include <memory>
 #if defined(__GLIBC__)
 #include <malloc.h>
 #endif
@@ -65,10 +67,48 @@ public:
 };
 } // namespace
 
+static void runShots(QQmlApplicationEngine &engine, const QString &plan, const QString &dir)
+{
+    QQuickWindow *w = nullptr;
+    for (QObject *o : engine.rootObjects())
+        if ((w = qobject_cast<QQuickWindow *>(o)))
+            break;
+    if (!w)
+        return;
+    QStringList steps = plan.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    const QStringList size = steps.isEmpty() ? QStringList() : steps.first().split(QLatin1Char('x'));
+    if (size.size() == 2) {
+        w->setVisibility(QWindow::Windowed);
+        w->resize(size[0].toInt(), size[1].toInt());
+        steps.removeFirst();
+    }
+    QDir().mkpath(dir);
+    auto next = std::make_shared<std::function<void(int)>>();
+    *next = [w, steps, dir, next](int i) {
+        if (i >= steps.size()) {
+            QCoreApplication::quit();
+            return;
+        }
+        QMetaObject::invokeMethod(w, "devStep", Q_ARG(QVariant, steps[i]));
+        // Pictures and catalogs need a moment to arrive.
+        QTimer::singleShot(9000, w, [w, i, dir, next] {
+            w->grabWindow().save(dir + QStringLiteral("/%1.png").arg(i + 1, 2, 10, QLatin1Char('0')));
+            (*next)(i + 1);
+        });
+    };
+    QTimer::singleShot(6000, w, [next] { (*next)(0); });
+}
+
 int main(int argc, char *argv[])
 {
+    // Screenshots for checking layouts (no screen needed), e.g. a phone:
+    //   QT_QPA_PLATFORM=offscreen PRIVATV_SHOTS='540x1170;section:search;open:movie:tt0099785'
+    //   PRIVATV_SHOTDIR=/tmp/shots privatv
+    // Each step is handed to Main.qml's devStep(), then the window is saved
+    // as NN.png; the app quits after the last one. Drawn in software.
+    const QString shots = qEnvironmentVariable("PRIVATV_SHOTS");
     // mpv draws through OpenGL inside the Qt Quick scene.
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    QQuickWindow::setGraphicsApi(shots.isEmpty() ? QSGRendererInterface::OpenGL : QSGRendererInterface::Software);
     Diagnostics::install();
 
     QGuiApplication app(argc, argv);
@@ -186,7 +226,10 @@ int main(int argc, char *argv[])
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImageProvider(QStringLiteral("qr"), new QrImageProvider);
+    engine.rootContext()->setContextProperty(QStringLiteral("devShots"), !shots.isEmpty());
     engine.load(QUrl(QStringLiteral("qrc:/PrivaTV/qml/Main.qml")));
+    if (!shots.isEmpty())
+        runShots(engine, shots, qEnvironmentVariable("PRIVATV_SHOTDIR", QStringLiteral("/tmp/shots")));
 
     addons->refreshManifests();
     iptv->reload();

@@ -107,6 +107,14 @@ private:
     QString fixesUrl(const QString &videoKey, const QString &subUrl) const;
     void post(const QString &url, const QJsonObject &body, std::function<void(int, QJsonObject)> done);
     void withToken(std::function<void(bool)> done);
+    // Who votes on subtitle fixes: the signed-in account, or else this
+    // device's own anonymous identity (Firebase anonymous sign-in), so a
+    // fix is shared without anyone making an account. done(uid, token);
+    // both empty when it cannot (no network, anonymous sign-in off).
+    void withVoter(std::function<void(QString, QString)> done);
+    QString voterUid() const { return m_uid.isEmpty() ? m_anonUid : m_uid; }
+    void loadAnon();
+    void saveAnon() const;
     void fetchDoc(std::function<void(int, QJsonObject)> done);
     void sync(std::function<void(bool)> done = nullptr);
     QJsonObject sectionValue(int s) const;
@@ -124,6 +132,9 @@ private:
     QString m_uid, m_email, m_refreshToken, m_idToken;
     qint64 m_tokenExpiry = 0;
     bool m_guestChosen = false;
+    // This device's anonymous identity (votes only; never the library).
+    QString m_anonUid, m_anonRefresh, m_anonToken;
+    qint64 m_anonExpiry = 0;
 
     qint64 m_ts[SectionCount] = {0, 0, 0};
     bool m_dirty[SectionCount] = {false, false, false};

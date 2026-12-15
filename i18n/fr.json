@@ -370,7 +370,7 @@
  "subShareSignIn": "Connecte-toi (Profil) pour partager",
  "subShareFailed": "Partage impossible pour l'instant",
  "subCommunitySetting": "Réglages de sous-titres de la communauté",
- "subCommunityHint": "Si quelqu'un a recalé le sous-titre choisi pour le même fichier vidéo, le réglage s'applique tout seul. Tu peux partager le tien dans Sous-titres.",
+ "subCommunityHint": "Les calages vont avec le fichier et le sous-titre : qui ouvre le même les reçoit aussitôt, avec le pourcentage d'accord (appliqués seuls dès 60 %). Le tien, à la main, à la voix ou à 0, compte comme vote après 2 minutes.",
  "voice": "Voix plus claires",
  "voiceHint": "Met les dialogues en avant et équilibre le son : on entend mieux sans monter le volume. « Nuit » adoucit aussi les explosions et la musique forte.",
  "voiceClear": "Claires",
@@ -684,7 +684,7 @@
  "calendarGoDay": "Voir dans le calendrier",
  "calendarOpen": "Ouvrir",
  "calendarSigned": "Jimmy",
- "calendarKeys": "◀ ▶ ▲ ▼ jours  ·  CH+/CH− mois",
+ "calendarKeys": "◀ ▶ ▲ ▼ jours  ·  ▲ en haut : mois  ·  CH+/CH− mois",
  "monthNames": "Janvier,Février,Mars,Avril,Mai,Juin,Juillet,Août,Septembre,Octobre,Novembre,Décembre",
  "weekdayNames": "Lun,Mar,Mer,Jeu,Ven,Sam,Dim",
  "platformCinema": "Cinéma",
@@ -699,5 +699,14 @@
  "searchBest": "Les mieux notés",
  "searchNew": "Nouveautés",
  "searchAllGenres": "Toutes les catégories",
- "jimmyUnderstood": "Compris :"
+ "jimmyUnderstood": "Compris :",
+ "calendarMonthKeys": "◀ ▶ changer de mois  ·  OK aujourd'hui  ·  ▼ jours",
+ "subCommunityStats": "%1 personnes · %2% d'accord",
+ "subCommunityApplied2": "Calage de la communauté : %1 (%2). S'il est faux, corrige-le ou mets 0 : ton vote compte aussi",
+ "subCommunityOn2": "Calage de la communauté · %1",
+ "subCommunityHas2": "Il y a un calage de la communauté · %1",
+ "subSyncAutoDone": "Jimmy a calé le sous-titre à la voix : %1",
+ "subSyncWaiting": "En attente du son de la vidéo…",
+ "subAutoSyncSet": "Caler les sous-titres tout seul (à la voix)",
+ "subAutoSyncSetHint": "Quand personne n'a encore calé le sous-titre choisi, Jimmy écoute le film et le cale."
 }

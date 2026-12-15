@@ -370,7 +370,7 @@
  "subShareSignIn": "Inicia sesión (Perfil) para compartir ajustes",
  "subShareFailed": "No se pudo compartir ahora",
  "subCommunitySetting": "Ajustes de subtítulos de la comunidad",
- "subCommunityHint": "Si alguien ajustó el subtítulo que eliges para el mismo archivo de vídeo, el ajuste se aplica solo. El tuyo lo puedes compartir en Subtítulos.",
+ "subCommunityHint": "Los ajustes van con el archivo y el subtítulo: quien abra el mismo los recibe al momento, con el porcentaje de acuerdo (se aplican solos desde el 60%). El tuyo, a mano, por la voz o a 0, cuenta como voto tras 2 minutos viendo.",
  "voice": "Voces más claras",
  "voiceHint": "Realza los diálogos y equilibra el sonido: se oye mejor a quien habla sin subir el volumen. \"Noche\" también baja explosiones y música alta.",
  "voiceClear": "Claras",
@@ -684,7 +684,7 @@
  "calendarGoDay": "Ver en el calendario",
  "calendarOpen": "Abrir",
  "calendarSigned": "Jimmy",
- "calendarKeys": "◀ ▶ ▲ ▼ días  ·  CH+/CH− meses",
+ "calendarKeys": "◀ ▶ ▲ ▼ días  ·  ▲ arriba: meses  ·  CH+/CH− meses",
  "monthNames": "Enero,Febrero,Marzo,Abril,Mayo,Junio,Julio,Agosto,Septiembre,Octubre,Noviembre,Diciembre",
  "weekdayNames": "Lun,Mar,Mié,Jue,Vie,Sáb,Dom",
  "platformCinema": "Cine",
@@ -699,5 +699,14 @@
  "searchBest": "Mejor valorados",
  "searchNew": "Novedades",
  "searchAllGenres": "Todas las categorías",
- "jimmyUnderstood": "Entendido:"
+ "jimmyUnderstood": "Entendido:",
+ "calendarMonthKeys": "◀ ▶ cambiar de mes  ·  OK hoy  ·  ▼ días",
+ "subCommunityStats": "%1 personas · %2% de acuerdo",
+ "subCommunityApplied2": "Ajuste de la comunidad: %1 (%2). Si no está bien, ajústalo o ponlo a 0: tu voto también cuenta",
+ "subCommunityOn2": "Ajuste de la comunidad · %1",
+ "subCommunityHas2": "Hay un ajuste de la comunidad · %1",
+ "subSyncAutoDone": "Jimmy ajustó el subtítulo por la voz: %1",
+ "subSyncWaiting": "Esperando el sonido del vídeo…",
+ "subAutoSyncSet": "Ajustar subtítulos solo (por la voz)",
+ "subAutoSyncSetHint": "Cuando nadie ha ajustado aún el subtítulo que eliges, Jimmy escucha la película y lo ajusta."
 }

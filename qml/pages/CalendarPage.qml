@@ -152,6 +152,11 @@ FocusScope {
     function moveDays(n) {
         selected = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate() + n)
     }
+    // OK: on the month bar, back to today; on a day, into its list.
+    function gridOk() {
+        if (grid.onMonthBar) { selected = new Date(today.getFullYear(), today.getMonth(), today.getDate()); grid.onMonthBar = false }
+        else if (agenda.count) agenda.forceActiveFocus()
+    }
     function moveMonths(n) {
         var d = new Date(selected.getFullYear(), selected.getMonth() + n, 1)
         var last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
@@ -271,7 +276,7 @@ FocusScope {
         }
         Keys.onRightPressed: if (current < 3) { current++; filterRep.itemAt(current).forceActiveFocus() }
         Keys.onUpPressed: field.forceActiveFocus()
-        Keys.onDownPressed: grid.forceActiveFocus()
+        Keys.onDownPressed: { grid.forceActiveFocus(); grid.onMonthBar = true }
     }
 
     // ------------------------------------------------------------ grid
@@ -281,20 +286,35 @@ FocusScope {
         anchors { left: head.left; top: filters.bottom; topMargin: Theme.px(22); bottom: parent.bottom; bottomMargin: Theme.phone ? parent.height * 0.36 : Theme.px(36) }
         width: Theme.phone ? parent.width - Theme.px(48) : parent.width * 0.6
         focus: true
+        // On the month bar (‹ Dezembro 2026 ›) instead of on a day.
+        property bool onMonthBar: false
+        onActiveFocusChanged: if (!activeFocus) onMonthBar = false
 
         // Month and year, with the arrows to change it.
         Item {
             id: monthBar
             width: parent.width; height: Theme.px(56)
+            readonly property bool lit: grid.activeFocus && grid.onMonthBar
+            // Lit: a pill around the month, with the arrows bright.
+            Rectangle {
+                anchors { left: parent.left; leftMargin: -Theme.px(14); verticalCenter: parent.verticalCenter }
+                width: monthLabel.x + monthLabel.width + Theme.px(70)
+                height: parent.height
+                radius: height / 2
+                color: monthBar.lit ? "#2d2650" : "transparent"
+                border.width: Theme.px(3)
+                border.color: monthBar.lit ? Theme.focus : "transparent"
+            }
             Text {
                 id: prevMonth
                 anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 text: "‹"
-                color: prevMouse.containsMouse ? Theme.text : Theme.dim
+                color: prevMouse.containsMouse || monthBar.lit ? Theme.text : Theme.dim
                 font.pixelSize: Theme.fontLarge * 1.3
                 MouseArea { id: prevMouse; anchors.fill: parent; anchors.margins: -Theme.px(12); hoverEnabled: true; onClicked: page.moveMonths(-1) }
             }
             Text {
+                id: monthLabel
                 anchors { left: prevMonth.right; leftMargin: Theme.px(22); verticalCenter: parent.verticalCenter }
                 text: (page.monthNames[page.month] || "") + "  " + page.year
                 color: Theme.text
@@ -304,7 +324,7 @@ FocusScope {
                 Text {
                     anchors { left: parent.right; leftMargin: Theme.px(22); verticalCenter: parent.verticalCenter }
                     text: "›"
-                    color: nextMouse.containsMouse ? Theme.text : Theme.dim
+                    color: nextMouse.containsMouse || monthBar.lit ? Theme.text : Theme.dim
                     font.pixelSize: Theme.fontLarge * 1.3
                     MouseArea { id: nextMouse; anchors.fill: parent; anchors.margins: -Theme.px(12); hoverEnabled: true; onClicked: page.moveMonths(1) }
                 }
@@ -312,7 +332,7 @@ FocusScope {
             Text {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 visible: !Theme.phone
-                text: I18n.s.calendarKeys
+                text: monthBar.lit ? I18n.s.calendarMonthKeys : I18n.s.calendarKeys
                 color: Theme.dim
                 font.pixelSize: Theme.px(16)
             }
@@ -356,10 +376,10 @@ FocusScope {
                     Rectangle {
                         anchors { fill: parent; margins: Theme.px(4) }
                         radius: Theme.px(14)
-                        color: cell.isSel && grid.activeFocus ? "#2d2650" : cell.list.length ? Theme.panel : "#10121a"
+                        color: cell.isSel && grid.activeFocus && !grid.onMonthBar ? "#2d2650" : cell.list.length ? Theme.panel : "#10121a"
                         opacity: cell.inMonth ? 1 : 0.4
                         border.width: cell.isSel ? Theme.px(3) : cell.isToday ? Theme.px(2) : 0
-                        border.color: cell.isSel ? (grid.activeFocus ? Theme.focus : Theme.accent2) : Theme.accent
+                        border.color: cell.isSel ? (grid.activeFocus && !grid.onMonthBar ? Theme.focus : Theme.accent2) : Theme.accent
                         Text {
                             x: Theme.px(12); y: Theme.px(8)
                             text: cell.d.getDate()
@@ -417,22 +437,29 @@ FocusScope {
             }
         }
         Keys.onLeftPressed: (event) => {
+            if (onMonthBar) { page.moveMonths(-1); return }
             // From Monday: to the menu.
             if ((page.selected.getDay() + 6) % 7 === 0) { event.accepted = false; return }
             page.moveDays(-1)
         }
         Keys.onRightPressed: {
+            if (onMonthBar) { page.moveMonths(1); return }
             if ((page.selected.getDay() + 6) % 7 === 6 && agenda.count && !Theme.phone) { agenda.forceActiveFocus(); return }
             page.moveDays(1)
         }
+        // ↑ from the first week: the month bar (◀ ▶ months); ↑ again: filters.
         Keys.onUpPressed: {
+            if (onMonthBar) { onMonthBar = false; filters.forceActiveFocus(); return }
             var row = Math.floor((page.offset + page.selected.getDate() - 1) / 7)
-            if (row === 0) filters.forceActiveFocus()
+            if (row === 0) onMonthBar = true
             else page.moveDays(-7)
         }
-        Keys.onDownPressed: page.moveDays(7)
-        Keys.onReturnPressed: if (agenda.count) agenda.forceActiveFocus()
-        Keys.onEnterPressed: if (agenda.count) agenda.forceActiveFocus()
+        Keys.onDownPressed: {
+            if (onMonthBar) { onMonthBar = false; return }
+            page.moveDays(7)
+        }
+        Keys.onReturnPressed: page.gridOk()
+        Keys.onEnterPressed: page.gridOk()
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_PageUp || event.key === Qt.Key_ChannelUp) { page.moveMonths(-1); event.accepted = true }
             else if (event.key === Qt.Key_PageDown || event.key === Qt.Key_ChannelDown) { page.moveMonths(1); event.accepted = true }

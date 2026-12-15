@@ -110,6 +110,7 @@ FocusScope {
         Keys.onDownPressed: urlField.forceActiveFocus()
     }
     ShareDialog { id: shareDialog }
+    function devShare() { shareDialog.open() }
 
     Text {
         id: hint

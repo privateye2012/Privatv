@@ -16,10 +16,12 @@
 #include <QNetworkReply>
 #include <QUrlQuery>
 #include <algorithm>
+#include <cmath>
 #include <memory>
 
 static qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
 static QString accountFile() { return Paths::dataDir() + QStringLiteral("/account.json"); }
+static QString anonFile() { return Paths::dataDir() + QStringLiteral("/voter.json"); }
 static QString syncFile() { return Paths::profileDir() + QStringLiteral("/sync.json"); }
 
 const char *Accounts::sectionName(int s)
@@ -125,6 +127,77 @@ void Accounts::loadAccountFile()
     m_email = o["email"].toString();
     m_refreshToken = o["refreshToken"].toString();
     m_guestChosen = o["welcomeDone"].toBool();
+}
+
+void Accounts::loadAnon()
+{
+    if (!m_anonUid.isEmpty())
+        return;
+    QFile f(anonFile());
+    if (!f.open(QIODevice::ReadOnly))
+        return;
+    const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+    m_anonUid = o["uid"].toString();
+    m_anonRefresh = o["refreshToken"].toString();
+}
+
+void Accounts::saveAnon() const
+{
+    QFile f(anonFile());
+    if (!f.open(QIODevice::WriteOnly))
+        return;
+    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    f.write(QJsonDocument(QJsonObject{{"uid", m_anonUid}, {"refreshToken", m_anonRefresh}}).toJson(QJsonDocument::Compact));
+}
+
+void Accounts::withVoter(std::function<void(QString, QString)> done)
+{
+    if (!m_uid.isEmpty()) {
+        withToken([this, done](bool ok) { done(ok ? m_uid : QString(), ok ? m_idToken : QString()); });
+        return;
+    }
+    loadAnon();
+    if (!m_anonToken.isEmpty() && nowMs() < m_anonExpiry) {
+        done(m_anonUid, m_anonToken);
+        return;
+    }
+    auto took = [this, done](const QString &uid, const QString &token, const QString &refresh, qint64 secs) {
+        m_anonUid = uid;
+        m_anonToken = token;
+        m_anonRefresh = refresh;
+        m_anonExpiry = nowMs() + (secs - 120) * 1000;
+        saveAnon();
+        done(m_anonUid, m_anonToken);
+    };
+    // A new anonymous identity (once per device).
+    auto signUp = [this, took, done] {
+        post(authUrl(QStringLiteral("signUp")), {{"returnSecureToken", true}},
+             [took, done](int status, const QJsonObject &o) {
+            if (status != 200) {
+                qWarning("Accounts: anonymous sign-in failed (%d) %s", status,
+                         qPrintable(o["error"].toObject()["message"].toString()));
+                done(QString(), QString());
+                return;
+            }
+            took(o["localId"].toString(), o["idToken"].toString(), o["refreshToken"].toString(),
+                 o["expiresIn"].toString().toLongLong());
+        });
+    };
+    if (m_anonRefresh.isEmpty()) {
+        signUp();
+        return;
+    }
+    post(tokenUrl(), {{"grant_type", "refresh_token"}, {"refresh_token", m_anonRefresh}},
+         [this, took, signUp](int status, const QJsonObject &o) {
+        if (status != 200) {
+            // The identity was removed: make a new one.
+            m_anonUid.clear(); m_anonRefresh.clear();
+            signUp();
+            return;
+        }
+        took(o["user_id"].toString().isEmpty() ? m_anonUid : o["user_id"].toString(),
+             o["id_token"].toString(), o["refresh_token"].toString(), o["expires_in"].toString().toLongLong());
+    });
 }
 
 void Accounts::saveAccountFile() const
@@ -591,14 +664,19 @@ static double numberOf(const QJsonObject &field)
 void Accounts::subtitleFixes(const QString &videoKey, const QString &subUrl, const QJSValue &callback)
 {
     QJSValue cb = callback;
-    auto reply = [this, cb](int count, double delay, double speed) mutable {
+    // {count, delay, speed, agree (0-100: how many are within half a
+    // second of the delay given), mine (bool), myDelay, mySpeed}.
+    auto reply = [this, cb](QVariantMap m) mutable {
         if (cb.isCallable() && m_engine)
-            cb.call({m_engine->toScriptValue(QVariantMap{{"count", count}, {"delay", delay}, {"speed", speed}})});
+            cb.call({m_engine->toScriptValue(m)});
     };
+    const QVariantMap none{{"count", 0}, {"delay", 0.0}, {"speed", 1.0}, {"agree", 0}, {"mine", false}};
     if (!loginAvailable() || videoKey.isEmpty() || subUrl.isEmpty()) {
-        reply(0, 0, 1);
+        reply(none);
         return;
     }
+    loadAnon();
+    const QString me = voterUid();
     QUrl url(fixesUrl(videoKey, subUrl));
     QUrlQuery q;
     q.addQueryItem(QStringLiteral("pageSize"), QStringLiteral("100"));
@@ -608,17 +686,26 @@ void Accounts::subtitleFixes(const QString &videoKey, const QString &subUrl, con
     QNetworkRequest req(url);
     req.setTransferTimeout(10000);
     QNetworkReply *r = m_nam->get(req);
-    connect(r, &QNetworkReply::finished, this, [r, reply]() mutable {
+    connect(r, &QNetworkReply::finished, this, [r, reply, none, me]() mutable {
         r->deleteLater();
         QVector<double> delays, speeds;
+        QVariantMap mine;
         for (const QJsonValue &v : QJsonDocument::fromJson(r->readAll()).object()["documents"].toArray()) {
             const QJsonObject f = v.toObject()["fields"].toObject();
+            if (!me.isEmpty() && v.toObject()["name"].toString().endsWith(QLatin1Char('/') + me)) {
+                mine["mine"] = true;
+                mine["myDelay"] = numberOf(f["delay"].toObject());
+                const double ms = numberOf(f["speed"].toObject());
+                mine["mySpeed"] = ms > 0 ? ms : 1.0;
+            }
             delays << numberOf(f["delay"].toObject());
             const double sp = numberOf(f["speed"].toObject());
             speeds << (sp > 0 ? sp : 1.0);
         }
         if (delays.isEmpty()) {
-            reply(0, 0, 1);
+            QVariantMap m = none;
+            m.insert(mine);
+            reply(m);
             return;
         }
         // The middle value: one wrong fix does not spoil it for everyone.
@@ -627,7 +714,16 @@ void Accounts::subtitleFixes(const QString &videoKey, const QString &subUrl, con
             const int n = v.size();
             return n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
         };
-        reply(delays.size(), median(delays), median(speeds));
+        const double d = median(delays), sp = median(speeds);
+        // Agreement: the share of votes that give (nearly) the same timing.
+        int agree = 0;
+        for (int i = 0; i < delays.size(); ++i)
+            if (std::abs(delays[i] - d) <= 0.5 && std::abs(speeds[i] - sp) < 0.002)
+                ++agree;
+        QVariantMap m{{"count", int(delays.size())}, {"delay", d}, {"speed", sp},
+                      {"agree", int(std::lround(100.0 * agree / delays.size()))}, {"mine", false}};
+        m.insert(mine);
+        reply(m);
     });
 }
 
@@ -643,16 +739,12 @@ void Accounts::shareSubtitleFix(const QString &videoKey, const QString &subUrl, 
         reply(false, QStringLiteral("off"));
         return;
     }
-    if (m_uid.isEmpty()) {
-        reply(false, QStringLiteral("signin"));
-        return;
-    }
     if (std::abs(delay) > 600 || speed < 0.8 || speed > 1.25) {
         reply(false, QStringLiteral("off"));
         return;
     }
-    withToken([this, videoKey, subUrl, delay, speed, videoId, lang, reply](bool ok) mutable {
-        if (!ok) {
+    withVoter([this, videoKey, subUrl, delay, speed, videoId, lang, reply](QString uid, QString token) mutable {
+        if (uid.isEmpty()) {
             reply(false, QStringLiteral("network"));
             return;
         }
@@ -662,8 +754,8 @@ void Accounts::shareSubtitleFix(const QString &videoKey, const QString &subUrl, 
             {"at", QJsonObject{{"integerValue", QString::number(nowMs())}}},
             {"videoId", QJsonObject{{"stringValue", videoId.left(120)}}},
             {"lang", QJsonObject{{"stringValue", lang.left(12)}}}};
-        QNetworkRequest req{QUrl(fixesUrl(videoKey, subUrl) + QLatin1Char('/') + m_uid)};
-        req.setRawHeader("Authorization", "Bearer " + m_idToken.toUtf8());
+        QNetworkRequest req{QUrl(fixesUrl(videoKey, subUrl) + QLatin1Char('/') + uid)};
+        req.setRawHeader("Authorization", "Bearer " + token.toUtf8());
         req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
         req.setTransferTimeout(15000);
         QNetworkReply *r = m_nam->sendCustomRequest(req, "PATCH",

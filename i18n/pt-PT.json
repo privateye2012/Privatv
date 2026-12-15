@@ -370,7 +370,7 @@
  "subShareSignIn": "Inicia sessão (Perfil) para partilhar acertos",
  "subShareFailed": "Não foi possível partilhar agora",
  "subCommunitySetting": "Acertos de legendas da comunidade",
- "subCommunityHint": "Quando alguém acertou a legenda que escolhes para o mesmo ficheiro de vídeo, o acerto entra sozinho. O teu, acertado à mão ou pela voz, podes partilhar em Legendas.",
+ "subCommunityHint": "Os acertos ficam ligados ao ficheiro e à legenda: quem abrir o mesmo recebe-os logo, com a percentagem de pessoas que concordam (entram sozinhos a partir de 60%). O teu acerto, à mão, pela voz ou a 0, conta como voto ao fim de 2 minutos a ver.",
  "voice": "Vozes mais claras",
  "voiceHint": "Realça as falas e equilibra o som: ouve-se melhor quem fala sem ter de subir o volume. \"Noite\" também baixa explosões e música alta.",
  "voiceClear": "Claras",
@@ -684,7 +684,7 @@
  "calendarGoDay": "Ver no calendário",
  "calendarOpen": "Abrir",
  "calendarSigned": "o Jimmy",
- "calendarKeys": "◀ ▶ ▲ ▼ dias  ·  CH+/CH− meses",
+ "calendarKeys": "◀ ▶ ▲ ▼ dias  ·  ▲ no topo: meses  ·  CH+/CH− meses",
  "monthNames": "Janeiro,Fevereiro,Março,Abril,Maio,Junho,Julho,Agosto,Setembro,Outubro,Novembro,Dezembro",
  "weekdayNames": "Seg,Ter,Qua,Qui,Sex,Sáb,Dom",
  "platformCinema": "Cinema",
@@ -699,5 +699,14 @@
  "searchBest": "Melhor avaliados",
  "searchNew": "Novidades",
  "searchAllGenres": "Todas as categorias",
- "jimmyUnderstood": "Percebi:"
+ "jimmyUnderstood": "Percebi:",
+ "calendarMonthKeys": "◀ ▶ mudar de mês  ·  OK hoje  ·  ▼ dias",
+ "subCommunityStats": "%1 pessoas · %2% concordam",
+ "subCommunityApplied2": "Acerto da comunidade: %1 (%2). Se não estiver certo, acerta ou põe a 0: o teu voto também conta",
+ "subCommunityOn2": "Acerto da comunidade · %1",
+ "subCommunityHas2": "Há um acerto da comunidade · %1",
+ "subSyncAutoDone": "O Jimmy acertou a legenda pela voz: %1",
+ "subSyncWaiting": "A esperar pelo som do vídeo…",
+ "subAutoSyncSet": "Acertar legendas sozinho (pela voz)",
+ "subAutoSyncSetHint": "Quando ninguém acertou ainda a legenda que escolhes, o Jimmy ouve o filme e acerta-a sozinho."
 }

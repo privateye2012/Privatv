@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
+#include <QElapsedTimer>
 #include <QVector>
 
 // Automatic subtitle sync by voice.
@@ -47,6 +48,7 @@ private:
     void setStatus(const QString &s);
     void fail(const QString &message);
     void tryFinish();
+    void audioCheck(int run);
     QProcess *ffmpeg(const QStringList &args);
 
     bool m_running = false;
@@ -59,4 +61,5 @@ private:
     bool m_subDone = false;
     double m_windowStart = 0;
     int m_run = 0;
+    QElapsedTimer m_started;
 };
