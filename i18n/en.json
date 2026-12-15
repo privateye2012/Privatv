@@ -686,5 +686,12 @@
  "calendarSigned": "Jimmy",
  "calendarKeys": "◀ ▶ ▲ ▼ days  ·  CH+/CH− months",
  "monthNames": "January,February,March,April,May,June,July,August,September,October,November,December",
- "weekdayNames": "Mon,Tue,Wed,Thu,Fri,Sat,Sun"
+ "weekdayNames": "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
+ "platformCinema": "Cinema",
+ "whereCinema": "In cinemas:",
+ "whereCinemaSoon": "In cinemas from:",
+ "whereHome": "At home:",
+ "calendarCinema": "Cinema",
+ "calendarAtHome": "At home (digital)",
+ "calendarWhere": "WHERE TO WATCH"
 }

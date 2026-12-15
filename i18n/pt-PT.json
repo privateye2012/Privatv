@@ -686,5 +686,12 @@
  "calendarSigned": "o Jimmy",
  "calendarKeys": "◀ ▶ ▲ ▼ dias  ·  CH+/CH− meses",
  "monthNames": "Janeiro,Fevereiro,Março,Abril,Maio,Junho,Julho,Agosto,Setembro,Outubro,Novembro,Dezembro",
- "weekdayNames": "Seg,Ter,Qua,Qui,Sex,Sáb,Dom"
+ "weekdayNames": "Seg,Ter,Qua,Qui,Sex,Sáb,Dom",
+ "platformCinema": "Cinema",
+ "whereCinema": "No cinema:",
+ "whereCinemaSoon": "Estreia no cinema:",
+ "whereHome": "Em casa:",
+ "calendarCinema": "Cinema",
+ "calendarAtHome": "Em casa (digital)",
+ "calendarWhere": "ONDE VER"
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include <QJSValue>
 #include <QJsonArray>
+#include <QHash>
 #include <QJsonObject>
 #include <QObject>
 #include <QTimer>
@@ -55,6 +56,10 @@ public:
     // calls back with their metas plus newEpisode {id, season, episode,
     // released}, newest first. Remembered for 6 hours.
     Q_INVOKABLE void newEpisodes(const QVariantList &series, const QJSValue &callback);
+    // Where a film or series can be watched legally (WatchHub, the official
+    // Stremio add-on): calls back with [{name, kind, url}], one per
+    // platform (Netflix, Prime Video...), [] when none. Remembered a day.
+    Q_INVOKABLE void whereToWatch(const QString &type, const QString &id, const QJSValue &callback);
     // "Because you watched X": titles of X's genre from the first catalog
     // that offers it, without the ids in `exclude`. Calls back with
     // {genre, items}.
@@ -111,6 +116,8 @@ private:
     QVariantList m_newEpisodes;
     QString m_newEpisodesKey;
     qint64 m_newEpisodesAt = 0;
+    struct Where { QVariantList list; qint64 at = 0; };
+    QHash<QString, Where> m_where;
     QTimer m_rowSave;
     void saveRowCache();
     QVariantList markInstalled(const QJsonArray &collection) const;

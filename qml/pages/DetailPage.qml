@@ -21,6 +21,14 @@ FocusScope {
     }
     property bool loaded: false
     property var trailer: null          // {key, language, kind, subs}
+    property var where: []              // [{name, kind, url}]: Netflix, Prime Video...
+    // A date as "21 jul 2023" (the month in the chosen language).
+    function dateText(iso) {
+        var d = new Date(iso)
+        if (isNaN(d.getTime())) return ""
+        var months = String(I18n.s.monthNames || "").split(",")
+        return d.getDate() + " " + (months[d.getMonth()] || "").substring(0, 3).toLowerCase() + " " + d.getFullYear()
+    }
     property string localDescription: ""  // synopsis in the chosen language
     property var seasons: []
     property int seasonIndex: 0
@@ -41,6 +49,7 @@ FocusScope {
             page.buildSeasons()
             page.findTrailer()
             page.findBackgroundTrailer()
+            Addons.whereToWatch(page.meta.type, page.meta.id, function(list) { page.where = list || [] })
             Tmdb.describe(page.meta.type, page.meta.id, page.meta.description || "", function(t) { if (t) page.localDescription = t })
         })
         playBtn.forceActiveFocus()
@@ -319,6 +328,44 @@ FocusScope {
             }
             color: Theme.accent2
             font.pixelSize: Theme.fontNormal
+        }
+        // Where it is (Netflix, Prime Video...) and, for films, when it is
+        // in cinemas and when at home.
+        Flow {
+            width: parent.width
+            spacing: Theme.px(10)
+            visible: page.where.length > 0 || (!page.isSeries && !!page.meta.released)
+            readonly property bool soon: !!page.meta.released && new Date(page.meta.released).getTime() > Date.now()
+            Repeater {
+                model: page.where
+                PlatformBadge {
+                    required property var modelData
+                    name: modelData.name
+                    size: Theme.px(32)
+                }
+            }
+            // Films: in cinemas, and when it reaches home (digital / DVD).
+            PlatformBadge {
+                // In cinemas: out (or coming) in the last 4 months and not yet at home.
+                visible: !page.isSeries && !!page.meta.released
+                         && Date.now() - new Date(page.meta.released).getTime() < 120 * 86400000
+                         && (!page.meta.dvdRelease || new Date(page.meta.dvdRelease).getTime() > Date.now())
+                name: "cinema"
+                size: Theme.px(32)
+            }
+            Text {
+                visible: !page.isSeries && !!page.meta.released
+                height: Theme.px(32)
+                verticalAlignment: Text.AlignVCenter
+                text: {
+                    var t = (parent.soon ? I18n.s.whereCinemaSoon : I18n.s.whereCinema) + " " + page.dateText(page.meta.released)
+                    if (page.meta.dvdRelease && page.meta.dvdRelease !== page.meta.released)
+                        t += "   ·   " + I18n.s.whereHome + " " + page.dateText(page.meta.dvdRelease)
+                    return t
+                }
+                color: Theme.dim
+                font.pixelSize: Theme.fontSmall
+            }
         }
         // "Saiu um episódio novo: T2 E8" — what brought you here.
         Repeater {

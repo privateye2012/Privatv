@@ -4,6 +4,7 @@
 #include "tmdb.h"
 
 #include <QFile>
+#include <QSet>
 #include <QJSEngine>
 #include <QDateTime>
 #include <QJsonDocument>
@@ -741,6 +742,42 @@ void AddonManager::newEpisodes(const QVariantList &series, const QJSValue &callb
             call(cb, {QVariant(out)});
         }));
     }
+}
+
+void AddonManager::whereToWatch(const QString &type, const QString &id, const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    const bool series = type == QLatin1String("series");
+    if (!id.startsWith(QLatin1String("tt")) || (!series && type != QLatin1String("movie"))) {
+        call(cb, {QVariant(QVariantList())});
+        return;
+    }
+    const QString key = type + QLatin1Char('|') + id;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    auto known = m_where.constFind(key);
+    if (known != m_where.constEnd() && now - known->at < 24 * 3600 * 1000) {
+        call(cb, {QVariant(known->list)});
+        return;
+    }
+    // A series is asked about its first episode: WatchHub answers per video.
+    const QString url = QStringLiteral("https://watchhub.strem.io/stream/%1/%2.json")
+                            .arg(type, series ? id + QStringLiteral(":1:1") : id);
+    getJson(url, [this, cb, key](QJsonObject o, QString err) mutable {
+        QVariantList out;
+        QSet<QString> seen;
+        for (const QJsonValue &v : o["streams"].toArray()) {
+            const QJsonObject s = v.toObject();
+            const QString name = s["name"].toString().trimmed();
+            if (name.isEmpty() || seen.contains(name.toLower()))
+                continue;
+            seen.insert(name.toLower());
+            out << QVariantMap{{"name", name}, {"kind", s["title"].toString()},
+                               {"url", s["externalUrl"].toString()}};
+        }
+        if (err.isEmpty())
+            m_where.insert(key, Where{out, QDateTime::currentMSecsSinceEpoch()});
+        call(cb, {QVariant(out)});
+    });
 }
 
 void AddonManager::recommendFor(const QString &type, const QString &id, const QStringList &exclude,

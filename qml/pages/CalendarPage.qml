@@ -23,6 +23,14 @@ FocusScope {
     property var entries: []          // {key, ms, kind, type, id, name, poster, label, title, followed}
     property var metas: ({})          // id -> meta (with its videos)
     property bool loading: false
+    property var where: ({})          // id -> [{name, kind, url}] (WatchHub)
+    function needWhere(id, type) {
+        if (!id || where[id] !== undefined) return
+        var w = where; w[id] = []; where = w
+        Addons.whereToWatch(type, id, function(list) {
+            var x = page.where; x[id] = list || []; page.where = x
+        })
+    }
     property string filter: "all"     // all, series, movie, mine
     property date selected: new Date()
     readonly property date today: new Date()
@@ -62,8 +70,10 @@ FocusScope {
                 if (/^(episode|episódio|episodio|épisode)\s*\d+$/i.test(n)) n = ""
                 add(v.released, "episode", "T" + v.season + "E" + (v.episode || v.number || 0), n, v.id)
             }
-        } else if (meta.released) {
-            add(meta.released, "movie", I18n.s.calendarPremiere, "", meta.id)
+        } else {
+            if (meta.released) add(meta.released, "movie", "🎬 " + I18n.s.calendarCinema, "", meta.id)
+            if (meta.dvdRelease && dayKey(new Date(meta.dvdRelease)) !== dayKey(new Date(meta.released || 0)))
+                add(meta.dvdRelease, "movie", "🏠 " + I18n.s.calendarAtHome, "", meta.id)
         }
         return out
     }
@@ -490,7 +500,7 @@ FocusScope {
                     }
                 }
                 Column {
-                    anchors { left: thumb.right; leftMargin: Theme.px(18); right: badge.left; rightMargin: Theme.px(12); verticalCenter: parent.verticalCenter }
+                    anchors { left: thumb.right; leftMargin: Theme.px(18); right: plats.left; rightMargin: Theme.px(12); verticalCenter: parent.verticalCenter }
                     spacing: Theme.px(6)
                     Text {
                         width: parent.width
@@ -506,6 +516,20 @@ FocusScope {
                         color: row.modelData.kind === "movie" ? "#fbbf24" : Theme.accent2
                         font.pixelSize: Theme.fontSmall
                         elide: Text.ElideRight
+                    }
+                }
+                Component.onCompleted: page.needWhere(row.modelData.id, row.modelData.type)
+                Row {
+                    id: plats
+                    anchors { right: badge.left; rightMargin: Theme.px(10); verticalCenter: parent.verticalCenter }
+                    spacing: Theme.px(6)
+                    Repeater {
+                        model: (page.where[row.modelData.id] || []).slice(0, 2)
+                        PlatformBadge {
+                            required property var modelData
+                            name: modelData.name
+                            size: Theme.px(26)
+                        }
                     }
                 }
                 Rectangle {
@@ -613,6 +637,7 @@ FocusScope {
         letterFrom = Window.activeFocusItem
         letterMeta = preview || page.metas[id] || { id: id, type: type }
         letterInfo = infoOf(page.metas[id] || null)
+        needWhere(id, type)
         letter.open()
         if (!page.metas[id] || !(page.metas[id].videos || page.metas[id].released))
             Addons.loadMeta(type, id, function(m) {
@@ -641,6 +666,7 @@ FocusScope {
             }
         } else if (m.released) {
             out.release = new Date(m.released).getTime()
+            if (m.dvdRelease && m.dvdRelease !== m.released) out.home = new Date(m.dvdRelease).getTime()
         }
         return out
     }
@@ -652,7 +678,8 @@ FocusScope {
     }
     // The big date on the stamp: the next episode, or the film's premiere.
     readonly property double stampMs: letterInfo.next ? new Date(letterInfo.next.released).getTime()
-                                      : letterInfo.release ? letterInfo.release
+                                      : (letterInfo.release > Date.now() || !letterInfo.home) && letterInfo.release ? letterInfo.release
+                                      : letterInfo.home ? letterInfo.home
                                       : letterInfo.last ? new Date(letterInfo.last.released).getTime() : 0
     function daysTo(ms) {
         var t = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()
@@ -870,7 +897,7 @@ FocusScope {
                     }
                     LetterLine {
                         visible: (page.letterInfo.release || 0) > 0
-                        head: page.letterInfo.release > Date.now() ? I18n.s.calendarPremiere : I18n.s.calendarReleased
+                        head: (page.letterInfo.release > Date.now() ? I18n.s.calendarPremiere : I18n.s.calendarReleased) + " · " + I18n.s.calendarCinema.toUpperCase()
                         body: page.letterInfo.release ? page.shortDate(page.letterInfo.release) : ""
                         when: page.letterInfo.release ? page.whenText(page.letterInfo.release) : ""
                     }
@@ -881,6 +908,34 @@ FocusScope {
                         color: "#6b6385"
                         font.pixelSize: Theme.fontNormal
                         wrapMode: Text.WordWrap
+                    }
+                    LetterLine {
+                        visible: (page.letterInfo.home || 0) > 0
+                        head: I18n.s.calendarAtHome.toUpperCase()
+                        body: page.letterInfo.home ? page.shortDate(page.letterInfo.home) : ""
+                        when: page.letterInfo.home ? page.whenText(page.letterInfo.home) : ""
+                    }
+                    // Where to watch it: the platforms' badges.
+                    Column {
+                        visible: !!page.letterMeta && (page.where[page.letterMeta.id] || []).length > 0
+                        spacing: Theme.px(6)
+                        Text {
+                            text: I18n.s.calendarWhere
+                            color: "#8a7fb0"
+                            font.pixelSize: Theme.px(16); font.bold: true
+                            font.letterSpacing: Theme.px(2)
+                        }
+                        Row {
+                            spacing: Theme.px(8)
+                            Repeater {
+                                model: page.letterMeta ? (page.where[page.letterMeta.id] || []).slice(0, 4) : []
+                                PlatformBadge {
+                                    required property var modelData
+                                    name: modelData.name
+                                    size: Theme.px(34)
+                                }
+                            }
+                        }
                     }
                     Text {
                         visible: (page.letterInfo.upcoming || 0) > 1

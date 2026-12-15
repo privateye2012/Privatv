@@ -81,6 +81,7 @@ qt_add_qml_module(privatv
         qml/Main.qml
         qml/Theme.qml
         qml/components/PosterCard.qml
+        qml/components/PlatformBadge.qml
         qml/components/SourceRow.qml
         qml/components/CatalogRow.qml
         qml/components/SideBar.qml
