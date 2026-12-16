@@ -207,8 +207,152 @@ FocusScope {
         onTriggered: if (page.aiAsked === q && page.thinking) { page.thinking = false; page.aiError = I18n.s.aiError_none }
     }
 
+    // Subjects Jimmy knows without an AI ("filme de cães", "séries de
+    // piratas"): the words to look for in titles, in English (the catalogs'
+    // titles) and Portuguese, and for the subjects asked most, well-known
+    // titles about it (they come first: a word in a title can mislead, as
+    // "Wag the Dog"). The first subject that fits the request wins.
+    readonly property var topics: [
+        [/\b(caes?|cao|caezinhos?|cachorr|perros?|chiens?|dogs?|puppy|puppies|lassie|beethoven)/, ["dog", "dogs", "puppy", "cão"], ["Hachi: A Dog's Tale", "Marley & Me", "A Dog's Purpose", "A Dog's Journey", "A Dog's Way Home", "Beethoven", "Lassie", "Bolt", "Togo", "Balto", "Eight Below", "Turner & Hooch", "101 Dalmatians", "Lady and the Tramp", "The Call of the Wild", "Hotel for Dogs", "Snow Dogs", "Air Bud", "Isle of Dogs", "Red Dog", "The Art of Racing in the Rain", "Cats & Dogs", "Scooby-Doo", "Clifford"]],
+        [/\b(gat[oa]s?|gatinh|gatos?|chats?|cats?|kitten)/, ["cat", "cats", "kitten"], ["Garfield", "Puss in Boots", "The Aristocats", "A Street Cat Named Bob", "Kedi", "Cats & Dogs", "The Cat in the Hat", "Flow"]],
+        [/\b(cavalos?|caballos?|chevaux|horses?|ponei|pony)/, ["horse", "pony", "stallion"], ["Seabiscuit", "War Horse", "Spirit", "Black Beauty", "Secretariat", "Dreamer", "Hidalgo", "The Black Stallion", "The Horse Whisperer"]],
+        [/\b(tubar|sharks?|tiburon|requin)/, ["shark"], ["Jaws", "The Meg", "The Shallows", "47 Meters Down", "Deep Blue Sea", "Sharknado", "Under Paris"]],
+        [/\b(dinossaur|dinosaur|dinosaurio|jurassic)/, ["dinosaur", "dino"], ["Jurassic Park", "Jurassic World", "The Land Before Time", "The Good Dinosaur", "Walking with Dinosaurs", "Prehistoric Planet"]],
+        [/\b(animais|animal|bichos|selva|zoo)/, ["animal", "jungle", "zoo", "wild"]],
+        [/\b(urso|bears?|oso)/, ["bear", "paddington"]],
+        [/\b(leao|leoes|lions?|leon)/, ["lion"]],
+        [/\b(macaco|gorila|apes?|monkey|kong)/, ["ape", "apes", "kong", "monkey"]],
+        [/\b(baleia|golfinho|whale|dolphin|pinguim|penguin)/, ["whale", "dolphin", "penguin"]],
+        [/\b(lobo|lobos|wolf|wolves|lobisomem|werewolf)/, ["wolf", "werewolf"]],
+        [/\b(natal|natalic|pai natal|christmas|navidad|noel)/, ["christmas", "santa", "natal"], ["Home Alone", "Elf", "The Grinch", "Love Actually", "The Polar Express", "Klaus", "The Holiday", "Arthur Christmas", "The Santa Clause", "A Christmas Carol", "Jingle All the Way", "Last Christmas", "Red One"]],
+        [/\b(halloween|dia das bruxas)/, ["halloween"]],
+        [/\b(vampir|dracula)/, ["vampire", "dracula", "twilight"]],
+        [/\b(zombi|mortos.vivos|walking dead)/, ["zombie", "dead", "zombieland"]],
+        [/\b(piratas?|pirates?)/, ["pirate", "pirates"]],
+        [/\b(super.?heroi|superheroi|super.?hero|marvel|dc comics)/, ["avengers", "spider-man", "batman", "superman", "x-men", "iron man", "captain"]],
+        [/\b(espia|espiao|espioes|agente secreto|spy|spies|007|james bond)/, ["spy", "bond", "mission: impossible", "agent", "kingsman"]],
+        [/\b(carros?\b|corridas?\b|cars?\b|racing|formula ?1\b|f1\b)/, ["cars", "racing", "race", "fast", "drive", "rush"]],
+        [/\b(robos?|robots?|androide|cyborg)/, ["robot", "robots", "terminator", "android"]],
+        [/\b(extraterrest|alien|ovni|ufo|marcianos?)/, ["alien", "aliens", "invasion", "e.t."]],
+        [/\b(fantasmas?|assombrad|ghosts?|haunted|espiritos?)/, ["ghost", "haunted", "haunting", "conjuring"]],
+        [/\b(bruxas?|feitic|witch)/, ["witch", "witches"]],
+        [/\b(prisao|cadeia|prisioneir|prison|carcel)/, ["prison", "escape", "jail"]],
+        [/\b(escola|liceu|colegio|universidade|school|college)/, ["school", "high school", "college", "academy"]],
+        [/\b(futebol|football|soccer)/, ["football", "soccer", "goal"]],
+        [/\b(boxe|boxing|lutas?|luta livre|artes marciais|karate|kung.?fu)/, ["boxing", "fight", "rocky", "karate", "kung fu"]],
+        [/\b(basquete|basket)/, ["basketball", "basket"]],
+        [/\b(musica|musical|cantor|cantora|bandas?|rock|concerto)/, ["music", "musical", "band", "rock", "singer"]],
+        [/\b(danca|dancar|dance|ballet|bailarin)/, ["dance", "dancing", "ballet", "step up"]],
+        [/\b(comida|cozinh|chef|restaurante|food)/, ["chef", "food", "kitchen", "cook"]],
+        [/\b(viage(m|ns) no tempo|time travel)/, ["time", "back to the future", "looper"]],
+        [/\b(ilha|ilhas|island|naufrag)/, ["island", "cast away", "lost"]],
+        [/\b(mar|oceano|submarin|ocean|sea)\b/, ["ocean", "sea", "submarine", "titanic"]],
+        [/\b(avi(ao|oes)|pilotos?|aviacao|plane|airplane|flight)/, ["plane", "flight", "pilot", "top gun"]],
+        [/\b(comboios?|trains?|tren)\b/, ["train", "express"]],
+        [/\b(policias?|detetives?|cops?|police)/, ["cop", "police", "detective"]],
+        [/\b(advogad|tribunal|julgamento|lawyer|courtroom)/, ["lawyer", "court", "trial", "justice"]],
+        [/\b(medic[oa]s?|hospital|doctors?|enfermeir)/, ["doctor", "hospital", "nurse"]],
+        [/\b(casamento|noiva|wedding)/, ["wedding", "bride"]],
+        [/\b(bebes?|baby|babies|gravidez)/, ["baby", "babies"]],
+        [/\b(princesas?|princess|reis?|rainhas?|queen|king)/, ["princess", "queen", "king", "crown"]],
+        [/\b(cavaleiros?|medieval|knights?|castelos?)/, ["knight", "kingdom", "castle", "king arthur"]],
+        [/\b(samurai|ninja)/, ["samurai", "ninja"]],
+        [/\b(cowboys?|velho oeste|faroeste)/, ["west", "cowboy", "gun"]],
+        [/\b(apocalips|fim do mundo|pos.apocal|apocalypse)/, ["apocalypse", "end of the world", "last", "survivor"]],
+        [/\b(catastrofe|desastre|terramoto|tornado|vulcao|disaster)/, ["disaster", "earthquake", "tornado", "volcano", "twister"]],
+        [/\b(montanha|alpinis|everest|escalada)/, ["mountain", "everest", "climb"]],
+        [/\b(roubos?|assaltos?|golpe|heist)/, ["heist", "robbery", "ocean's", "money heist"]]
+    ]
+    function topicOf(q) {
+        var words = q.split(/\s+/)
+        for (var i = 0; i < topics.length; ++i) {
+            var t = q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+            if (!topics[i][0].test(t)) continue
+            // The user's own word for it, for the list's name.
+            var word = ""
+            for (var w = 0; w < words.length && !word; ++w) {
+                var n = words[w].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "")
+                if (n.length > 2 && topics[i][0].test(n)) word = words[w].replace(/[?!.,«»"]+/g, "")
+            }
+            return { terms: topics[i][1], titles: topics[i][2] || [], word: word }
+        }
+        return null
+    }
+    // A subject: titles that have it in their name, from every add-on's
+    // search, kept to the type and the years asked.
+    function topicSuggest(q, r, topic, auto) {
+        var types = r.type ? [r.type] : ["movie", "series"]
+        var label = topic.word ? topic.word.charAt(0).toUpperCase() + topic.word.slice(1) : ""
+        var rest = understoodText({ type: r.type, from: r.from, to: r.to })
+        understood = [label, rest].filter(function(x) { return x }).join(" · ")
+        // Known titles first (each its own search), then the words.
+        var queries = topic.titles.map(function(x) { return { q: x, known: true } })
+                      .concat(topic.terms.map(function(x) { return { q: x, known: false } }))
+        var buckets = queries.map(function() { return [] })
+        var seen = {}
+        function plain(x) { return String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim() }
+        function inRange(m) {
+            if (!r.from) return true
+            var y = parseInt(String(m.releaseInfo || m.year || "").substring(0, 4))
+            return y >= r.from && y <= r.to
+        }
+        queries.forEach(function(qq, k) {
+            var want = plain(qq.q)
+            // "Hachi: A Dog's Tale": searched as "Hachi", matched whole.
+            Addons.search(qq.known ? qq.q.split(":")[0] : qq.q, function(g) {
+                if (page.aiAsked !== q || !g.items) return
+                g.items.forEach(function(m) {
+                    if (!m || !m.id || seen[m.id] || types.indexOf(m.type) < 0 || !inRange(m)) return
+                    // Only what really has it in its name (searches are loose);
+                    // a known title: its first match only (not every sequel).
+                    var name = plain(m.name)
+                    if (qq.known ? (name + " ").indexOf(want + " ") !== 0 || buckets[k].length >= 2
+                                 : (" " + name + " ").indexOf(" " + want) < 0) return
+                    seen[m.id] = true
+                    buckets[k].push(m)
+                })
+                topicWait.restart()
+            })
+        })
+        topicWait.q = q
+        var finished = false
+        topicWait.done = function() {
+            if (page.aiAsked !== q || finished) return
+            finished = true
+            page.thinking = false
+            // Known titles in their order, then the rest best rated first.
+            var items = [], rest = []
+            buckets.forEach(function(b, k) {
+                if (queries[k].known) items = items.concat(b)
+                else rest = rest.concat(b)
+            })
+            rest.sort(function(a, c) { return (parseFloat(c.imdbRating) || 0) - (parseFloat(a.imdbRating) || 0) })
+            items = items.concat(rest)
+            if (!items.length) { page.aiError = I18n.s.aiError_none; return }
+            page.showPicks(page.understood, items.slice(0, 60), auto)
+        }
+        topicWait.restart()
+        topicCap.restart()
+        return true
+    }
+    Timer {
+        id: topicWait
+        property string q: ""
+        property var done: null
+        interval: 1800     // the add-ons answer one by one: a pause means they are done
+        onTriggered: { topicCap.stop(); if (done) done() }
+    }
+    Timer {
+        id: topicCap
+        interval: 9000
+        onTriggered: { topicWait.stop(); if (topicWait.done) topicWait.done() }
+    }
+
     function localSuggest(q, auto) {
         var r = understand(q)
+        var topic = topicOf(q)
+        if (topic && !/(?:parecid[oa]s?|semelhantes?|similar|ao estilo|like)\s/i.test(q))
+            return topicSuggest(q, r, topic, auto)
         if (!r.genre && !r.from && !r.sort) {
             if (likeSuggest(q, auto)) return true
             // Not understood: say what Jimmy without an AI can do.

@@ -291,15 +291,38 @@ FocusScope {
     function search() {
         var q = field.text.trim()
         found = []
+        all = []
         if (q.length < 2) return
         Addons.search(q, function(g) {
             if (field.text.trim() !== q || !g.items) return
             var add = g.items.filter(function(m) { return m.type === "series" || m.type === "movie" })
             var seen = {}
             page.found.forEach(function(m) { seen[m.id] = true })
-            page.found = page.found.concat(add.filter(function(m) { return !seen[m.id] })).slice(0, 8)
+            // Every add-on's films and series answer one after the other:
+            // the best ones of all of them, not just the first to answer
+            // (films used to fill the list and hide the series).
+            var all = page.all.concat(add.filter(function(m) { return !seen[m.id] }))
+            var ids = {}
+            all = all.filter(function(m) { if (ids[m.id]) return false; ids[m.id] = true; return true })
+            page.all = all
+            var want = page.plainName(q)
+            function score(m) {
+                var n = page.plainName(m.name)
+                var s = n === want ? 100 : n.indexOf(want) === 0 ? 60 : n.indexOf(want) >= 0 ? 30 : 0
+                if (m.type === "series") s += 5           // the calendar is mostly for series
+                var y = parseInt(String(m.releaseInfo || m.year || "").substring(0, 4)) || 0
+                if (y >= new Date().getFullYear() - 3) s += 4   // new, so has dates
+                return s + Math.min(3, (parseFloat(m.imdbRating) || 0) / 3)
+            }
+            var ranked = all.map(function(m, i) { return { m: m, s: score(m), i: i } })
+            // Titles with the words typed in them, when there are any.
+            if (ranked.some(function(o) { return o.s >= 30 })) ranked = ranked.filter(function(o) { return o.s >= 30 })
+            page.found = ranked.sort(function(a, b) { return (b.s - a.s) || (a.i - b.i) })
+                            .slice(0, 8).map(function(o) { return o.m })
         })
     }
+    property var all: []
+    function plainName(x) { return String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim() }
 
     // Filters: everything, series, films, the ones I follow.
     FocusScope {
