@@ -274,6 +274,13 @@ ApplicationWindow {
                 win.openFriends()
         }
     }
+    // Someone asks to be my friend: "Aceitar?" (not during a film, nor on
+    // the Friends page, where the request is in the list).
+    FriendRequestNotice {
+        id: requestNotice
+        held: win.playing || (!!stack.currentItem && stack.currentItem.objectName === "friendsPage")
+              || accountDialog.visible || offerDialog.visible || updateDialog.visible
+    }
     function showAccount() { accountDialog.open(false) }
     // First start: sign in, create an account or carry on as a guest.
     Timer {

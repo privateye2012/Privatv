@@ -380,14 +380,15 @@ Sem isto configurado, o JIMMY funciona como sempre, só em modo convidado.
 
 Com conta, no menu **Amigos** (no telemóvel, o balão de conversa no topo do Início):
 
-- **Convidar**: cada conta tem um código de 8 letras e o QR dele. O amigo lê o QR com a câmara do telemóvel (abre o JIMMY e adiciona logo) ou escreve o código em Amigos → Adicionar amigo. No Android há também **Ler QR**. Só se fica amigo de alguém com o código dessa pessoa; **Novo código** faz o antigo (e o QR) deixar de funcionar.
+- **Convidar**: cada conta tem um código de 8 letras e o QR dele. O amigo lê o QR com a câmara do telemóvel (abre o JIMMY em Amigos) ou escreve o código em Amigos → Adicionar amigo. No Android há também **Ler QR**. A app pergunta **"Adicionar X como amigo?"** e, com **Enviar pedido**, a outra pessoa recebe um aviso **"X quer ser teu amigo. Aceitar?"** com **Aceitar**, **Recusar**, **Bloquear** ou **Mais tarde** (o pedido fica em Amigos → Amigos, com uma bolinha vermelha). Só ficam amigos quando ela aceita. **Novo código** faz o antigo (e o QR) deixar de funcionar.
+- **Bloquear**: num pedido, na lista de amigos ou no topo da conversa. A pessoa deixa de ser amiga e não pode enviar pedidos, mensagens nem recomendações. Em Amigos → **Bloqueados** há **Desbloquear** (volta a poder enviar pedidos; para voltarem a ser amigos é preciso um pedido novo).
 - **Conversas** a dois ou em **grupo** (até 8 pessoas, só com amigos de quem cria o grupo). Uma bolinha vermelha mostra o que há de novo.
 - **Partilhar** um filme ou série (na página do título, ao lado de Favorito e Mais tarde): **Na conversa** (aparece como um cartão que abre o título) ou **Na lista** do amigo, que o vê em Amigos → Aconselhados e na fila **Aconselhado pelos amigos** do Início.
 - Os nomes mostrados são os que cada um escolhe (Mudar nome); o e-mail nunca aparece aos outros.
 
 O Firestore não avisa sozinho, por isso a app vai ver as novidades de 2 em 2 minutos enquanto alguém a usa (e de 5 em 5 segundos com uma conversa aberta); parada há mais de 20 minutos, não gasta leituras.
 
-> Quem já tinha a conta configurada: volta a colar `config/firestore.rules` em Firestore → Regras e publica (há regras novas: `people`, `codes`, `friendships`, `chats`, `recs`).
+> Quem já tinha a conta configurada: volta a colar `config/firestore.rules` em Firestore → Regras e publica (há regras novas: `people`, `codes`, `requests`, `blocks`, `friendships`, `chats`, `recs`).
 
 ## Motor de torrents
 

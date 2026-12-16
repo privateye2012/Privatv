@@ -119,9 +119,9 @@ service cloud.firestore {
     }
     // ---------------------------------------------------------- friends
     // Friends, chats and titles recommended between friends. Someone
-    // becomes a friend only with their invite code (the QR on their
-    // Friends screen): friendships/<a>_<b> (the two uids in order) names
-    // the code used, and the code must belong to the other person.
+    // asks to be a friend with the other's invite code (the QR on their
+    // Friends screen); the other accepts: friendships/<a>_<b> (the two
+    // uids in order).
     // Anonymous sign-ins (subtitle votes) take no part.
     function member() {
       return request.auth != null
@@ -161,19 +161,43 @@ service cloud.firestore {
         && shortText(request.resource.data.name, 40);
       allow delete: if member() && resource.data.uid == request.auth.uid;
     }
+    // A friend request: requests/<to>/items/<from>, made by "from" with
+    // the code of "to", and never by someone "to" has blocked. "to" sees
+    // it as a notification and accepts, declines or blocks.
+    match /requests/{to}/items/{from} {
+      allow read: if member() && (request.auth.uid == to || request.auth.uid == from);
+      allow delete: if member() && (request.auth.uid == to || request.auth.uid == from);
+      allow create: if member() && request.auth.uid == from && from != to
+        && request.resource.data.keys().hasOnly(['name', 'via', 'at'])
+        && shortText(request.resource.data.name, 40)
+        && request.resource.data.via is string && request.resource.data.via.size() == 8
+        && get(/databases/$(database)/documents/codes/$(request.resource.data.via)).data.uid == to
+        && !exists(/databases/$(database)/documents/blocks/$(to)/items/$(from))
+        && request.resource.data.at == request.time;
+    }
+    // Who each person blocked: only they see and change it.
+    match /blocks/{owner}/items/{other} {
+      allow read, delete: if member() && request.auth.uid == owner;
+      allow create, update: if member() && request.auth.uid == owner && other != owner
+        && request.resource.data.keys().hasOnly(['name', 'at'])
+        && shortText(request.resource.data.name, 40)
+        && request.resource.data.at == request.time;
+    }
+    // A friendship is made by accepting a request the other person sent
+    // (and not if they have blocked us since).
     match /friendships/{id} {
-      allow read, delete: if member() && request.auth.uid in resource.data.members;
+      allow read: if member() && request.auth.uid in resource.data.members;
+      allow delete: if member() && request.auth.uid in id.split('_');
       allow create: if member()
-        && request.resource.data.keys().hasOnly(['members', 'names', 'via', 'at'])
+        && request.resource.data.keys().hasOnly(['members', 'names', 'at'])
         && request.resource.data.members.size() == 2
         && request.resource.data.members[0] != request.resource.data.members[1]
         && request.auth.uid in request.resource.data.members
         && id == pairOf(request.resource.data.members[0], request.resource.data.members[1])
-        && request.resource.data.via is string && request.resource.data.via.size() == 8
-        && get(/databases/$(database)/documents/codes/$(request.resource.data.via)).data.uid
-             in request.resource.data.members
-        && get(/databases/$(database)/documents/codes/$(request.resource.data.via)).data.uid
-             != request.auth.uid
+        && exists(/databases/$(database)/documents/requests/$(request.auth.uid)/items/$(
+             request.resource.data.members.removeAll([request.auth.uid])[0]))
+        && !exists(/databases/$(database)/documents/blocks/$(
+             request.resource.data.members.removeAll([request.auth.uid])[0])/items/$(request.auth.uid))
         && request.resource.data.at == request.time;
     }
     // A chat between two friends (d_<a>_<b>) or a group. Members can

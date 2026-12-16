@@ -158,6 +158,9 @@ void Social::reset()
     m_friends.clear();
     m_chats.clear();
     m_recs.clear();
+    m_requests.clear();
+    m_blocked.clear();
+    m_dismissed.clear();
     m_messages.clear();
     m_open.clear();
     m_msgCursor.clear();
@@ -168,6 +171,8 @@ void Social::reset()
     emit friendsChanged();
     emit chatsChanged();
     emit recsChanged();
+    emit requestsChanged();
+    emit blockedChanged();
     emit messagesChanged();
     emit openChatChanged();
     emit unreadChanged();
@@ -183,6 +188,7 @@ void Social::loadSeen()
 {
     m_seen.clear();
     m_recsSeen = 0;
+    m_sent.clear();
     if (uid().isEmpty())
         return;
     QFile f(seenFile(uid()));
@@ -193,6 +199,10 @@ void Social::loadSeen()
     for (auto it = chats.begin(); it != chats.end(); ++it)
         m_seen[it.key()] = qint64(it.value().toDouble());
     m_recsSeen = qint64(o["recs"].toDouble());
+    // Requests I sent, until answered (Firestore cannot list them for me).
+    for (const QJsonValue &v : o["sent"].toArray())
+        if (nowMs() - qint64(v.toObject()["at"].toDouble()) < 60LL * 24 * 3600 * 1000)
+            m_sent << v.toObject().toVariantMap();
 }
 
 void Social::saveSeen() const
@@ -204,7 +214,9 @@ void Social::saveSeen() const
         chats[it.key()] = double(it.value());
     QFile f(seenFile(uid()));
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        f.write(QJsonDocument(QJsonObject{{"chats", chats}, {"recs", double(m_recsSeen)}}).toJson(QJsonDocument::Compact));
+        f.write(QJsonDocument(QJsonObject{{"chats", chats}, {"recs", double(m_recsSeen)},
+                                          {"sent", QJsonArray::fromVariantList(m_sent)}})
+                    .toJson(QJsonDocument::Compact));
 }
 
 int Social::unreadChats() const
@@ -411,6 +423,8 @@ void Social::refresh()
         return;
     if (!m_meLoaded)
         loadMe();
+    loadBlocked();
+    loadRequests();
     loadFriends();
     loadChats();
     loadRecs();
@@ -506,7 +520,7 @@ QString Social::codeFrom(const QString &text)
     return t;
 }
 
-void Social::addFriend(const QString &text, const QJSValue &callback)
+void Social::lookupCode(const QString &text, const QJSValue &callback)
 {
     if (!available()) {
         call(callback, QVariantMap{{"ok", false}, {"error", cloud() ? "signin" : "off"}});
@@ -524,38 +538,266 @@ void Social::addFriend(const QString &text, const QJSValue &callback)
     const QString me = uid();
     setBusy(true);
     request("GET", root() + QStringLiteral("/codes/") + code, nullptr, [=](int status, const QJsonDocument &d) {
+        setBusy(false);
         if (status != 200) {
-            setBusy(false);
             call(callback, QVariantMap{{"ok", false}, {"error", status == 404 ? "code" : "network"}});
             return;
         }
         const QVariantMap c = decodeFields(d.object()["fields"].toObject());
         const QString other = c.value("uid").toString();
         const QString name = c.value("name").toString();
-        if (other == me) {
-            setBusy(false);
-            call(callback, QVariantMap{{"ok", false}, {"error", "self"}});
+        QString error;
+        if (other == me)
+            error = QStringLiteral("self");
+        for (const QVariant &f : m_friends)
+            if (f.toMap().value("uid") == other)
+                error = QStringLiteral("already");
+        call(callback, QVariantMap{{"ok", error.isEmpty()}, {"error", error}, {"uid", other}, {"name", name},
+                                   {"code", code}, {"blocked", isBlocked(other)}});
+    });
+}
+
+void Social::sendRequest(const QString &other, const QString &name, const QString &code, const QJSValue &callback)
+{
+    if (!available() || other.isEmpty()) {
+        call(callback, QVariantMap{{"ok", false}, {"error", "network"}});
+        return;
+    }
+    // They asked first: that is a yes from both.
+    for (const QVariant &r : m_requests) {
+        if (r.toMap().value("uid") == other) {
+            accept(other, callback);
             return;
         }
-        for (const QVariant &f : m_friends) {
-            if (f.toMap().value("uid") == other) {
-                setBusy(false);
-                call(callback, QVariantMap{{"ok", true}, {"error", "already"}, {"name", name}, {"uid", other}});
-                return;
-            }
-        }
-        const QVariantMap fields{{"members", QVariantList{me, other}},
-                                 {"names", QVariantMap{{me, myName()}, {other, name}}},
-                                 {"via", code}};
-        commit(QJsonArray{createWrite(docName(QStringLiteral("friendships/") + pairOf(me, other)), encodeFields(fields))},
+    }
+    const QString me = uid();
+    const auto sendIt = [=] {
+        setBusy(true);
+        commit(QJsonArray{createWrite(docName(QStringLiteral("requests/%1/items/%2").arg(other, me)),
+                                      encodeFields({{"name", myName()}, {"via", codeFrom(code)}}))},
                [=](bool ok, int st) {
             setBusy(false);
-            // 409: we were friends already (made from the other side).
-            const bool already = !ok && (st == 409 || st == 400);
-            call(callback, QVariantMap{{"ok", ok || already}, {"error", ok ? "" : already ? "already" : "network"},
-                                       {"name", name}, {"uid", other}});
-            loadFriends();
+            const bool again = !ok && st == 409;   // asked before, no answer yet
+            if (ok || again) {
+                bool have = false;
+                for (const QVariant &x : m_sent)
+                    have = have || x.toMap().value("uid") == other;
+                if (!have) {
+                    m_sent << QVariantMap{{"uid", other}, {"name", name}, {"at", nowMs()}};
+                    saveSeen();
+                    emit requestsChanged();
+                }
+            }
+            // 403: refused by the rules (the code changed, or they blocked us).
+            call(callback, QVariantMap{{"ok", ok || again}, {"accepted", false},
+                                       {"error", ok ? "" : again ? "sent" : st == 403 ? "refused" : "network"}});
         });
+    };
+    // Someone I had blocked: asking them again unblocks them.
+    if (isBlocked(other))
+        unblock(other, QJSValue());
+    sendIt();
+}
+
+void Social::cancelRequest(const QString &other)
+{
+    for (int i = 0; i < m_sent.size(); ++i)
+        if (m_sent[i].toMap().value("uid") == other)
+            m_sent.removeAt(i--);
+    saveSeen();
+    emit requestsChanged();
+    if (available())
+        commit(QJsonArray{QJsonObject{{"delete", docName(QStringLiteral("requests/%1/items/%2").arg(other, uid()))}}},
+               [](bool, int) {});
+}
+
+void Social::loadRequests()
+{
+    const QString me = uid();
+    const QJsonObject q{{"from", QJsonArray{QJsonObject{{"collectionId", "items"}}}}, {"limit", 50}};
+    query(root() + QStringLiteral("/requests/") + me, q, [this, me](bool ok, const QVariantList &rows) {
+        if (!ok || me != uid())
+            return;
+        QVariantList list;
+        for (const QVariant &v : rows) {
+            const QVariantMap m = v.toMap();
+            const QString from = m.value("docId").toString();
+            if (isBlocked(from))
+                continue;
+            list << QVariantMap{{"uid", from}, {"name", m.value("name")}, {"at", m.value("at")}};
+        }
+        std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
+            return a.toMap().value("at").toLongLong() > b.toMap().value("at").toLongLong();
+        });
+        if (list != m_requests) {
+            m_requests = list;
+            emit requestsChanged();
+            emit unreadChanged();
+        }
+    });
+}
+
+QVariantMap Social::notice() const
+{
+    for (const QVariant &r : m_requests)
+        if (!m_dismissed.contains(r.toMap().value("uid").toString()))
+            return r.toMap();
+    return {};
+}
+
+void Social::dismissNotice(const QString &other)
+{
+    m_dismissed.insert(other);
+    emit requestsChanged();
+}
+
+static void removeUid(QVariantList &list, const QString &uid)
+{
+    for (int i = 0; i < list.size(); ++i)
+        if (list[i].toMap().value("uid") == uid)
+            list.removeAt(i--);
+}
+
+void Social::accept(const QString &other, const QJSValue &callback)
+{
+    if (!available()) {
+        call(callback, QVariantMap{{"ok", false}});
+        return;
+    }
+    const QString me = uid();
+    QString name;
+    for (const QVariant &r : m_requests)
+        if (r.toMap().value("uid") == other)
+            name = r.toMap().value("name").toString();
+    const QVariantMap fields{{"members", QVariantList{me, other}},
+                             {"names", QVariantMap{{me, myName()}, {other, name}}}};
+    // The friendship and, in the same go, the request is answered.
+    const QJsonArray writes{
+        createWrite(docName(QStringLiteral("friendships/") + pairOf(me, other)), encodeFields(fields)),
+        QJsonObject{{"delete", docName(QStringLiteral("requests/%1/items/%2").arg(me, other))}}};
+    setBusy(true);
+    commit(writes, [=](bool ok, int st) {
+        setBusy(false);
+        const bool already = !ok && st == 409;
+        if (ok || already) {
+            removeUid(m_requests, other);
+            removeUid(m_sent, other);
+            saveSeen();
+            m_friends << QVariantMap{{"uid", other}, {"name", name}, {"since", nowMs()}};
+            emit friendsChanged();
+            emit requestsChanged();
+            emit unreadChanged();
+            loadFriends();
+        }
+        call(callback, QVariantMap{{"ok", ok || already}, {"accepted", true}, {"name", name},
+                                   {"error", ok || already ? "" : "network"}});
+    });
+}
+
+void Social::decline(const QString &other)
+{
+    removeUid(m_requests, other);
+    emit requestsChanged();
+    emit unreadChanged();
+    if (available())
+        commit(QJsonArray{QJsonObject{{"delete", docName(QStringLiteral("requests/%1/items/%2").arg(uid(), other))}}},
+               [](bool, int) {});
+}
+
+// ------------------------------------------------------------ blocking
+
+bool Social::isBlocked(const QString &other) const
+{
+    for (const QVariant &b : m_blocked)
+        if (b.toMap().value("uid") == other)
+            return true;
+    return false;
+}
+
+void Social::loadBlocked()
+{
+    const QString me = uid();
+    const QJsonObject q{{"from", QJsonArray{QJsonObject{{"collectionId", "items"}}}}, {"limit", 300}};
+    query(root() + QStringLiteral("/blocks/") + me, q, [this, me](bool ok, const QVariantList &rows) {
+        if (!ok || me != uid())
+            return;
+        QVariantList list;
+        for (const QVariant &v : rows) {
+            const QVariantMap m = v.toMap();
+            list << QVariantMap{{"uid", m.value("docId")}, {"name", m.value("name")}, {"at", m.value("at")}};
+        }
+        if (list != m_blocked) {
+            m_blocked = list;
+            emit blockedChanged();
+            for (const QVariant &b : m_blocked)
+                dropFrom(b.toMap().value("uid").toString());
+        }
+    });
+}
+
+void Social::dropFrom(const QString &other)
+{
+    const int requests = m_requests.size(), friends = m_friends.size(), recs = m_recs.size(), chats = m_chats.size();
+    removeUid(m_requests, other);
+    removeUid(m_friends, other);
+    for (int i = 0; i < m_recs.size(); ++i)
+        if (m_recs[i].toMap().value("from") == other)
+            m_recs.removeAt(i--);
+    for (int i = 0; i < m_chats.size(); ++i)
+        if (m_chats[i].toMap().value("other") == other)
+            m_chats.removeAt(i--);
+    if (requests != m_requests.size()) emit requestsChanged();
+    if (friends != m_friends.size()) emit friendsChanged();
+    if (recs != m_recs.size()) emit recsChanged();
+    if (chats != m_chats.size()) emit chatsChanged();
+    emit unreadChanged();
+}
+
+void Social::block(const QString &other, const QString &name, const QJSValue &callback)
+{
+    if (!available() || other.isEmpty() || other == uid()) {
+        call(callback, QVariantMap{{"ok", false}});
+        return;
+    }
+    const QString me = uid();
+    // Blocked, no longer friends, and their request (if any) gone: one go.
+    const QJsonArray writes{
+        QJsonObject{{"update", QJsonObject{{"name", docName(QStringLiteral("blocks/%1/items/%2").arg(me, other))},
+                                           {"fields", encodeFields({{"name", name.left(40)}})}}},
+                    {"updateTransforms", QJsonArray{serverTime()}}},
+        QJsonObject{{"delete", docName(QStringLiteral("friendships/") + pairOf(me, other))}},
+        QJsonObject{{"delete", docName(QStringLiteral("requests/%1/items/%2").arg(me, other))}}};
+    setBusy(true);
+    commit(writes, [=](bool ok, int) {
+        setBusy(false);
+        if (ok) {
+            removeUid(m_blocked, other);
+            m_blocked << QVariantMap{{"uid", other}, {"name", name}, {"at", nowMs()}};
+            removeUid(m_sent, other);
+            saveSeen();
+            emit blockedChanged();
+            dropFrom(other);
+            if (!m_open.isEmpty() && chat(m_open).isEmpty())
+                close();
+        }
+        call(callback, QVariantMap{{"ok", ok}});
+    });
+}
+
+void Social::unblock(const QString &other, const QJSValue &callback)
+{
+    if (!available()) {
+        call(callback, QVariantMap{{"ok", false}});
+        return;
+    }
+    commit(QJsonArray{QJsonObject{{"delete", docName(QStringLiteral("blocks/%1/items/%2").arg(uid(), other))}}},
+           [=](bool ok, int) {
+        if (ok) {
+            removeUid(m_blocked, other);
+            emit blockedChanged();
+            loadChats();
+        }
+        call(callback, QVariantMap{{"ok", ok}});
     });
 }
 
@@ -597,7 +839,7 @@ void Social::loadFriends()
             for (const QVariant &u : m.value("members").toList())
                 if (u.toString() != me)
                     other = u.toString();
-            if (other.isEmpty())
+            if (other.isEmpty() || isBlocked(other))
                 continue;
             list << QVariantMap{{"uid", other}, {"name", m.value("names").toMap().value(other).toString()},
                                 {"since", m.value("at")}};
@@ -605,6 +847,18 @@ void Social::loadFriends()
         std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
             return a.toMap().value("name").toString().localeAwareCompare(b.toMap().value("name").toString()) < 0;
         });
+        // Requests I sent that were accepted.
+        bool pruned = false;
+        for (const QVariant &f : list)
+            for (int i = 0; i < m_sent.size(); ++i)
+                if (m_sent[i].toMap().value("uid") == f.toMap().value("uid")) {
+                    m_sent.removeAt(i--);
+                    pruned = true;
+                }
+        if (pruned) {
+            saveSeen();
+            emit requestsChanged();
+        }
         if (list != m_friends) {
             m_friends = list;
             emit friendsChanged();
@@ -643,6 +897,8 @@ void Social::loadChats()
                 const QString n = friendName(m_friends, other);
                 others << (n.isEmpty() ? names.value(other).toString() : n);
             }
+            if (!group && isBlocked(other))
+                continue;
             m["id"] = id;
             m["other"] = group ? QString() : other;
             m["people"] = others.join(QStringLiteral(", "));
@@ -837,6 +1093,10 @@ void Social::loadMessages()
         }
         for (QVariant r : rows) {
             QVariantMap m = r.toMap();
+            if (m.value("atRaw").toString() > m_msgCursor)
+                m_msgCursor = m.value("atRaw").toString();
+            if (isBlocked(m.value("from").toString()))   // in a group with someone blocked
+                continue;
             m["mine"] = m.value("from") == me;
             m_messages << m;
             changed = true;
@@ -984,6 +1244,10 @@ void Social::loadRecs()
             for (const QVariant &x : list)
                 have = have || x.toMap().value("docId") == m.value("docId");
             if (have)
+                continue;
+            if (m.value("atRaw").toString() > m_recCursor)
+                m_recCursor = m.value("atRaw").toString();
+            if (isBlocked(m.value("from").toString()))
                 continue;
             const QString name = friendName(m_friends, m.value("from").toString());
             if (!name.isEmpty())

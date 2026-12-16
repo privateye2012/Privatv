@@ -80,16 +80,27 @@ FocusScope {
                 }
             }
         }
+        // A group: leave it. A friend: block them (no more friend, chat or
+        // recommendations; "Amigos" → "Bloqueados" undoes it).
         TvButton {
             id: leaveBtn
-            visible: !!page.chat.group
+            visible: !!page.chat.group || !!page.chat.other
             property bool armed: false
             anchors { right: parent.right; rightMargin: page.mx; verticalCenter: parent.verticalCenter }
-            text: armed ? I18n.s.confirmAsk : I18n.s.leaveGroup
+            text: armed ? I18n.s.confirmAsk : page.chat.group ? I18n.s.leaveGroup : I18n.s.block
             onActiveFocusChanged: if (!activeFocus) armed = false
             onClicked: {
                 if (!armed) { armed = true; return }
-                Social.leaveGroup(page.chatId, function(r) { if (r.ok) Theme.nav.goBack() })
+                armed = false
+                if (page.chat.group) {
+                    Social.leaveGroup(page.chatId, function(r) { if (r.ok) Theme.nav.goBack() })
+                } else {
+                    var name = page.chat.title
+                    Social.block(page.chat.other, name, function(r) {
+                        Theme.nav.toast(r.ok ? I18n.s.blockedDone.replace("%1", name) : I18n.s.friendErr_network)
+                    })
+                    Theme.nav.goBack()
+                }
             }
             Keys.onDownPressed: msgs.enter()
         }

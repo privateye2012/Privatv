@@ -3,9 +3,10 @@ import QtQuick.Controls.Basic
 import PrivaTV
 import PrivaTV.Core
 
-// Amigos: my invite (a QR and a code), adding a friend by their code (or
-// reading their QR with the phone), then three lists: the chats (with a
-// friend or a group), the friends, and the titles friends recommended.
+// Amigos: my invite (a QR and a code), asking someone to be a friend by
+// their code (or reading their QR with the phone), then the lists: the
+// chats (with a friend or a group), the friends (with the requests to
+// answer), the titles friends recommended, and who is blocked.
 FocusScope {
     id: page
     objectName: "friendsPage"
@@ -14,20 +15,36 @@ FocusScope {
     property string inviteCode: ""          // from a jimmytv://amigo link
     property bool picking: false            // choosing the friends of a new group
     property var picked: ({})
+    property var asking: null               // {uid, name, code, blocked}: "Adicionar X como amigo?"
 
     readonly property real mx: Theme.px(Theme.phone ? 24 : 60)
     // A fixed list (the counts are read by each tab): a new count must not
     // rebuild the tabs, which would take the focus away.
-    readonly property var tabs: ["chats", "friends", "recs"]
-    function tabLabel(k) { return k === "chats" ? I18n.s.chats : k === "friends" ? I18n.s.friendsList : I18n.s.recsTab }
-    function tabCount(k) { return k === "chats" ? Social.chats.length : k === "friends" ? Social.friends.length : Social.recs.length }
-    function tabBadge(k) { return k === "chats" ? Social.unreadChats : k === "recs" ? Social.newRecs : 0 }
-    readonly property var rows: tab === "chats" ? Social.chats : tab === "friends" ? Social.friends : Social.recs
+    readonly property var tabs: ["chats", "friends", "recs", "blocked"]
+    function tabLabel(k) {
+        return k === "chats" ? I18n.s.chats : k === "friends" ? I18n.s.friendsList
+             : k === "recs" ? I18n.s.recsTab : I18n.s.blockedTab
+    }
+    function tabCount(k) {
+        return k === "chats" ? Social.chats.length : k === "friends" ? Social.friends.length
+             : k === "recs" ? Social.recs.length : Social.blocked.length
+    }
+    function tabBadge(k) {
+        return k === "chats" ? Social.unreadChats : k === "recs" ? Social.newRecs
+             : k === "friends" ? Social.requests.length : 0
+    }
+    function tagged(list, kind) { return list.map(function(x) { return Object.assign({ kind: kind }, x) }) }
+    // Amigos: the requests to answer first, then the ones sent, then the friends.
+    readonly property var rows: tab === "chats" ? tagged(Social.chats, "chat")
+                              : tab === "friends" ? tagged(Social.requests, "in").concat(tagged(Social.sent, "out"))
+                                                                              .concat(tagged(Social.friends, "friend"))
+                              : tab === "recs" ? tagged(Social.recs, "rec") : tagged(Social.blocked, "blocked")
 
     Component.onCompleted: {
         Social.refresh()
         // Chats first, unless the only news is a recommendation.
-        tab = Social.newRecs > 0 && Social.unreadChats === 0 ? "recs" : "chats"
+        tab = Social.requests.length > 0 ? "friends"
+            : Social.newRecs > 0 && Social.unreadChats === 0 ? "recs" : "chats"
         if (Social.pendingCode) inviteCode = Social.pendingCode
         Qt.callLater(function() {
             if (!Social.available) offBtn.forceActiveFocus()
@@ -49,20 +66,69 @@ FocusScope {
         codeField.text = code
         add()
     }
+    // A code (typed, from a QR or a link): whose it is, then "Adicionar X
+    // como amigo?"; yes sends them a request, which they accept.
     function add() {
         var code = codeField.text
         if (!code.trim()) { codeField.forceActiveFocus(); return }
-        Social.addFriend(code, function(r) {
+        Social.lookupCode(code, function(r) {
             Social.clearPending()
             page.inviteCode = ""
             if (r.ok) {
-                codeField.text = ""
-                Theme.nav.toast((r.error === "already" ? I18n.s.friendAlready : I18n.s.friendAdded).replace("%1", r.name))
-                page.tab = "friends"
+                page.asking = r
+                Qt.callLater(function() { askYes.forceActiveFocus() })
+            } else if (r.error === "already") {
+                Theme.nav.toast(I18n.s.friendAlready.replace("%1", r.name))
             } else {
                 Theme.nav.toast(I18n.s["friendErr_" + r.error] || I18n.s.friendErr_network)
             }
         })
+    }
+    function sendAsk() {
+        var a = page.asking
+        page.asking = null
+        addBtn.forceActiveFocus()
+        Social.sendRequest(a.uid, a.name, a.code, function(r) {
+            if (r.ok) {
+                codeField.text = ""
+                page.tab = "friends"
+                Theme.nav.toast((r.accepted ? I18n.s.friendAdded : I18n.s.requestSent).replace("%1", a.name))
+            } else {
+                Theme.nav.toast(r.error === "sent" ? I18n.s.requestAlready.replace("%1", a.name)
+                               : r.error === "refused" ? I18n.s.requestRefused : I18n.s.friendErr_network)
+            }
+        })
+    }
+    function answer(kind, d, key) {
+        if (key === "talk") page.talkTo(d.uid)
+        else if (key === "watch") Theme.nav.openItem({ type: d.type, id: d.id, name: d.name, poster: d.poster })
+        else if (key === "dismiss") Social.removeRec(d.docId)
+        else if (key === "remove") Social.removeFriend(d.uid, function() {})
+        else if (key === "accept") Social.accept(d.uid, function(r) {
+            Theme.nav.toast(r.ok ? I18n.s.friendAdded.replace("%1", d.name) : I18n.s.friendErr_network)
+        })
+        else if (key === "decline") Social.decline(d.uid)
+        else if (key === "cancel") Social.cancelRequest(d.uid)
+        else if (key === "block") Social.block(d.uid, d.name, function(r) {
+            Theme.nav.toast(r.ok ? I18n.s.blockedDone.replace("%1", d.name) : I18n.s.friendErr_network)
+        })
+        else if (key === "unblock") Social.unblock(d.uid, function(r) {
+            Theme.nav.toast(r.ok ? I18n.s.unblockedDone.replace("%1", d.name) : I18n.s.friendErr_network)
+        })
+    }
+    // What each kind of line offers (→ from the line). The ones marked
+    // "confirm" ask "Tens a certeza?" first.
+    function actionsFor(kind) {
+        switch (kind) {
+        case "rec": return [{ key: "watch", label: I18n.s.watchNow, tv: true }, { key: "dismiss", label: I18n.s.dismiss }]
+        case "in": return [{ key: "accept", label: I18n.s.accept, strong: true }, { key: "decline", label: I18n.s.decline },
+                           { key: "block", label: I18n.s.block, confirm: true }]
+        case "out": return [{ key: "cancel", label: I18n.s.cancelRequest }]
+        case "friend": return [{ key: "talk", label: I18n.s.talk, tv: true }, { key: "remove", label: I18n.s.remove, confirm: true },
+                               { key: "block", label: I18n.s.block, confirm: true }]
+        case "blocked": return [{ key: "unblock", label: I18n.s.unblock }]
+        }
+        return []
     }
     function openChat(id) { Theme.nav.openChat(id) }
     function talkTo(uid) {
@@ -459,7 +525,7 @@ FocusScope {
             Text {
                 visible: Social.available && page.rows.length === 0
                 width: col.width
-                text: page.tab === "chats" ? I18n.s.noChats : page.tab === "friends" ? I18n.s.noFriends : I18n.s.noRecs
+                text: page.tab === "chats" ? I18n.s.noChats : page.tab === "friends" ? I18n.s.noFriends : page.tab === "recs" ? I18n.s.noRecs : I18n.s.noBlocked
                 color: Theme.dim
                 font.pixelSize: Theme.fontNormal
                 wrapMode: Text.WordWrap
@@ -490,24 +556,31 @@ FocusScope {
                     id: row
                     required property var modelData
                     required property int index
+                    readonly property var d: modelData
+                    readonly property string kind: d.kind
+                    readonly property string name: kind === "chat" ? d.title : d.name
+                    // On a phone a tap on the line talks / opens: no button for it.
+                    readonly property var acts: page.actionsFor(kind).filter(function(a) { return !(Theme.phone && a.tv) })
+                    readonly property bool below: Theme.phone && acts.length > 0     // phone: the buttons under the name
                     width: list.width
-                    height: Theme.px(page.tab === "recs" ? (Theme.phone ? 170 : 150) : (Theme.phone ? 104 : 96))
+                    height: Math.max(Theme.px(kind === "rec" ? (Theme.phone ? 170 : 150) : (Theme.phone ? 104 : 96)),
+                                     info.height + Theme.px(28) + (below ? actRow.height : 0))
                     focus: ListView.isCurrentItem
                     readonly property bool lit: activeFocus
-                    readonly property var d: modelData
-                    readonly property string name: page.tab === "chats" ? d.title : page.tab === "friends" ? d.name : d.name
 
                     function activate() {
-                        if (page.tab === "chats") page.openChat(d.id)
-                        else if (page.tab === "friends") page.talkTo(d.uid)
-                        else Theme.nav.openItem({ type: d.type, id: d.id, name: d.name, poster: d.poster })
+                        if (kind === "chat") page.openChat(d.id)
+                        else if (kind === "friend") page.talkTo(d.uid)
+                        else if (kind === "rec") page.answer(kind, d, "watch")
+                        else if (acts.length) actRep.itemAt(0).forceActiveFocus()
                     }
+                    function actionAt(i) { return i >= 0 && i < actRep.count ? actRep.itemAt(i) : null }
 
                     Rectangle {
                         anchors.fill: parent
                         radius: Theme.px(18)
                         color: row.lit ? Theme.panel2 : Theme.panel
-                        border.color: row.lit && !firstAct.activeFocus && !secondAct.activeFocus ? Theme.focus : "transparent"
+                        border.color: row.activeFocus && !actRow.anyFocus ? Theme.focus : "transparent"
                         border.width: Theme.px(3)
                     }
                     MouseArea { anchors.fill: parent; onClicked: { list.currentIndex = row.index; row.activate() } }
@@ -516,11 +589,11 @@ FocusScope {
                     // a recommendation: the poster.
                     Rectangle {
                         id: mark
-                        visible: page.tab !== "recs"
+                        visible: row.kind !== "rec"
                         x: Theme.px(18)
-                        anchors.verticalCenter: parent.verticalCenter
+                        y: row.below ? Theme.px(16) : (row.height - height) / 2
                         width: Theme.px(Theme.phone ? 64 : 60); height: width; radius: width / 2
-                        color: page.avatarColor(row.d.uid || row.d.other || row.d.id)
+                        color: row.kind === "blocked" ? "#4a4d5e" : page.avatarColor(row.d.uid || row.d.other || row.d.id)
                         Text {
                             anchors.centerIn: parent
                             visible: !row.d.group
@@ -538,10 +611,10 @@ FocusScope {
                     }
                     Image {
                         id: poster
-                        visible: page.tab === "recs"
+                        visible: row.kind === "rec"
                         x: Theme.px(14)
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: parent.height - Theme.px(24); width: height * 2 / 3
+                        y: Theme.px(12)
+                        height: Theme.px(Theme.phone ? 146 : 126); width: height * 2 / 3
                         source: visible ? (row.d.poster || "") : ""
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
@@ -549,11 +622,12 @@ FocusScope {
                     }
 
                     Column {
+                        id: info
                         anchors {
-                            left: page.tab === "recs" ? poster.right : mark.right; leftMargin: Theme.px(18)
-                            right: actions.left; rightMargin: Theme.px(12)
-                            verticalCenter: parent.verticalCenter
+                            left: row.kind === "rec" ? poster.right : mark.right; leftMargin: Theme.px(18)
+                            right: row.below ? parent.right : actRow.left; rightMargin: Theme.px(12)
                         }
+                        y: row.below ? Theme.px(14) : (row.height - height) / 2
                         spacing: Theme.px(4)
                         Row {
                             width: parent.width
@@ -563,21 +637,21 @@ FocusScope {
                                 width: Math.min(implicitWidth, parent.width - (timeText.visible ? timeText.width + Theme.px(10) : 0)
                                                                 - (dot.visible ? dot.width + Theme.px(10) : 0))
                                 text: row.name || "?"
-                                color: Theme.text
-                                font.pixelSize: Theme.px(Theme.phone ? 26 : 26)
-                                font.bold: !!row.d.unread
+                                color: row.kind === "blocked" ? Theme.dim : Theme.text
+                                font.pixelSize: Theme.px(26)
+                                font.bold: !!row.d.unread || row.kind === "in"
                                 elide: Text.ElideRight
                             }
                             Rectangle {
                                 id: dot
-                                visible: !!row.d.unread
+                                visible: !!row.d.unread || row.kind === "in"
                                 anchors.verticalCenter: nameText.verticalCenter
                                 width: Theme.px(14); height: width; radius: width / 2
                                 color: Theme.danger
                             }
                             Text {
                                 id: timeText
-                                visible: page.tab !== "friends" && !!row.d.at
+                                visible: (row.kind === "chat" || row.kind === "rec" || row.kind === "in") && !!row.d.at
                                 anchors.verticalCenter: nameText.verticalCenter
                                 text: page.when(row.d.at)
                                 color: Theme.dim
@@ -587,20 +661,24 @@ FocusScope {
                         Text {
                             width: parent.width
                             visible: text !== ""
-                            text: page.tab === "chats"
+                            text: row.kind === "chat"
                                   ? (row.d.last ? (row.d.lastFrom === Accounts.current.id ? I18n.s.you + ": " : "") + row.d.last
                                                 : (row.d.group ? row.d.people : ""))
-                                  : page.tab === "recs" ? I18n.s.fromFriend.replace("%1", row.d.fromName || "?")
-                                                          + (row.d.year ? "  ·  " + row.d.year : "")
+                                  : row.kind === "rec" ? I18n.s.fromFriend.replace("%1", row.d.fromName || "?")
+                                                         + (row.d.year ? "  ·  " + row.d.year : "")
+                                  : row.kind === "in" ? I18n.s.requestIn
+                                  : row.kind === "out" ? I18n.s.requestOut
+                                  : row.kind === "blocked" ? I18n.s.blockedHint
                                   : ""
-                            color: row.d.unread ? Theme.text : Theme.dim
-                            font.pixelSize: Theme.px(Theme.phone ? 20 : 20)
+                            color: row.d.unread || row.kind === "in" ? Theme.text : Theme.dim
+                            font.pixelSize: Theme.px(20)
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 2
                             elide: Text.ElideRight
-                            maximumLineCount: 1
                         }
                         Text {
                             width: parent.width
-                            visible: page.tab === "recs" && !!row.d.note
+                            visible: row.kind === "rec" && !!row.d.note
                             text: "“" + (row.d.note || "") + "”"
                             color: Theme.text
                             font.pixelSize: Theme.px(20)
@@ -611,39 +689,118 @@ FocusScope {
                         }
                     }
 
-                    // The row's own actions (→ from the row): talk / remove a
-                    // friend; watch / take away a recommendation.
+                    // The line's own actions: → from the line, ← back to it.
                     Row {
-                        id: actions
-                        anchors { right: parent.right; rightMargin: Theme.px(10); verticalCenter: parent.verticalCenter }
-                        spacing: Theme.px(4)
-                        visible: page.tab !== "chats"
-                        TvButton {
-                            id: firstAct
-                            visible: !Theme.phone
-                            text: page.tab === "friends" ? I18n.s.talk : I18n.s.watchNow
-                            onClicked: row.activate()
-                            Keys.onLeftPressed: row.forceActiveFocus()
-                            KeyNavigation.right: secondAct
+                        id: actRow
+                        readonly property bool anyFocus: {
+                            for (var i = 0; i < actRep.count; ++i)
+                                if (actRep.itemAt(i) && actRep.itemAt(i).activeFocus) return true
+                            return false
                         }
-                        TvButton {
-                            id: secondAct
-                            property bool armed: false
-                            text: armed ? I18n.s.confirmAsk : (page.tab === "friends" ? I18n.s.remove : I18n.s.dismiss)
-                            onActiveFocusChanged: if (!activeFocus) armed = false
-                            onClicked: {
-                                if (page.tab === "friends" && !armed) { armed = true; return }
-                                armed = false
-                                if (page.tab === "friends") Social.removeFriend(row.d.uid, function() {})
-                                else Social.removeRec(row.d.docId)
-                                list.forceActiveFocus()
+                        anchors { right: parent.right; rightMargin: Theme.px(10) }
+                        y: row.below ? row.height - height - Theme.px(6) : (row.height - height) / 2
+                        spacing: Theme.px(4)
+                        Repeater {
+                            id: actRep
+                            model: row.acts
+                            TvButton {
+                                required property var modelData
+                                required property int index
+                                property bool armed: false
+                                height: Theme.px(Theme.phone ? 60 : 64)
+                                primary: !!modelData.strong
+                                text: armed ? I18n.s.confirmAsk : modelData.label
+                                onActiveFocusChanged: if (!activeFocus) armed = false
+                                onClicked: {
+                                    if (modelData.confirm && !armed) { armed = true; return }
+                                    armed = false
+                                    list.forceActiveFocus()
+                                    page.answer(row.kind, row.d, modelData.key)
+                                }
+                                Keys.onLeftPressed: (row.actionAt(index - 1) || row).forceActiveFocus()
+                                Keys.onRightPressed: { var n = row.actionAt(index + 1); if (n) n.forceActiveFocus() }
                             }
-                            Keys.onLeftPressed: Theme.phone ? row.forceActiveFocus() : firstAct.forceActiveFocus()
                         }
                     }
                     Keys.onReturnPressed: activate()
                     Keys.onEnterPressed: activate()
-                    Keys.onRightPressed: if (actions.visible) (Theme.phone ? secondAct : firstAct).forceActiveFocus()
+                    Keys.onRightPressed: if (actRep.count) actRep.itemAt(0).forceActiveFocus()
+                }
+            }
+        }
+    }
+
+    // -------------------------------------------------------- "Adicionar X como amigo?"
+    FocusScope {
+        id: askDlg
+        anchors.fill: parent
+        visible: page.asking !== null
+        z: 60
+        function no() { page.asking = null; addBtn.forceActiveFocus() }
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.78 }
+        MouseArea { anchors.fill: parent; onClicked: askDlg.no() }
+        Keys.onEscapePressed: no()
+        Keys.onBackPressed: no()
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - Theme.px(32), Theme.px(820))
+            height: askCol.height + Theme.px(64)
+            radius: Theme.px(26)
+            color: Theme.panel
+            border.color: Theme.accent
+            border.width: Theme.px(2)
+            MouseArea { anchors.fill: parent }
+            Column {
+                id: askCol
+                x: Theme.px(32); y: Theme.px(32)
+                width: parent.width - Theme.px(64)
+                spacing: Theme.px(16)
+                Row {
+                    spacing: Theme.px(18)
+                    Rectangle {
+                        width: Theme.px(72); height: width; radius: width / 2
+                        color: page.avatarColor(page.asking ? page.asking.uid : "")
+                        Text {
+                            anchors.centerIn: parent
+                            text: page.initials(page.asking ? page.asking.name : "")
+                            color: "white"
+                            font.pixelSize: Theme.px(28)
+                            font.bold: true
+                        }
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: askCol.width - Theme.px(90)
+                        text: I18n.s.askAdd.replace("%1", page.asking ? page.asking.name : "")
+                        color: Theme.text
+                        font.pixelSize: Theme.fontLarge
+                        font.bold: true
+                        wrapMode: Text.WordWrap
+                    }
+                }
+                Text {
+                    width: parent.width
+                    text: I18n.s.askAddHint.replace("%1", page.asking ? page.asking.name : "")
+                          + (page.asking && page.asking.blocked ? " " + I18n.s.askAddBlocked : "")
+                    color: Theme.dim
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.WordWrap
+                }
+                Row {
+                    spacing: Theme.px(10)
+                    TvButton {
+                        id: askYes
+                        primary: true
+                        text: I18n.s.sendRequest
+                        onClicked: page.sendAsk()
+                        KeyNavigation.right: askNo
+                    }
+                    TvButton {
+                        id: askNo
+                        text: I18n.s.cancel
+                        onClicked: askDlg.no()
+                        KeyNavigation.left: askYes
+                    }
                 }
             }
         }
