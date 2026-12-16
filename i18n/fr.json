@@ -714,5 +714,7 @@
  "gamesChoose": "▶ Choisir un jeu",
  "gamesTitle": "Les jeux de Jimmy",
  "seeAllShort": "Tout voir",
- "seeDetails": "Voir les détails"
+ "seeDetails": "Voir les détails",
+ "jimmyLike": "Comme %1",
+ "jimmyFreeHint": "Sans IA, Jimmy comprend les genres, les décennies, « les meilleurs », « les plus vus » et « comme… ». Pour des demandes libres, active une IA gratuite dans Réglages → Assistant IA (Gemini ou Groq)."
 }

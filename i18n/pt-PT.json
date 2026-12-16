@@ -714,5 +714,7 @@
  "gamesChoose": "▶ Escolher jogo",
  "gamesTitle": "Jogos do Jimmy",
  "seeAllShort": "Ver tudo",
- "seeDetails": "Ver detalhes"
+ "seeDetails": "Ver detalhes",
+ "jimmyLike": "Parecidos com %1",
+ "jimmyFreeHint": "Sem IA, o Jimmy percebe géneros, décadas, «os melhores», «mais vistos» e «parecido com…». Para pedidos livres, liga uma IA grátis em Definições → Assistente IA (Gemini ou Groq)."
 }

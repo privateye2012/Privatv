@@ -44,6 +44,7 @@ qt_standard_project_setup()
 
 qt_add_executable(privatv
     src/main.cpp
+    src/swipeback.h src/swipeback.cpp
     src/paths.h
     src/settings.h src/settings.cpp
     src/i18n.h src/i18n.cpp

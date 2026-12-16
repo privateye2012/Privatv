@@ -714,5 +714,7 @@
  "gamesChoose": "▶ Choose a game",
  "gamesTitle": "Jimmy's games",
  "seeAllShort": "See all",
- "seeDetails": "See details"
+ "seeDetails": "See details",
+ "jimmyLike": "Like %1",
+ "jimmyFreeHint": "Without an AI, Jimmy understands genres, decades, “the best”, “most watched” and “like…”. For free-form requests, turn on a free AI in Settings → AI assistant (Gemini or Groq)."
 }

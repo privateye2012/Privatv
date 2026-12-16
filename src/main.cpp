@@ -19,6 +19,7 @@
 #include <malloc.h>
 #endif
 
+#include "swipeback.h"
 #include "accounts.h"
 #include "addonmanager.h"
 #include "i18n.h"
@@ -187,6 +188,8 @@ int main(int argc, char *argv[])
     remote->setLibrary(library);
 
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Settings", settings);
+    auto *swipeBack = new SwipeBack(&app);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "SwipeBack", swipeBack);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "I18n", i18n);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Addons", addons);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Iptv", iptv);
@@ -228,6 +231,9 @@ int main(int argc, char *argv[])
     engine.addImageProvider(QStringLiteral("qr"), new QrImageProvider);
     engine.rootContext()->setContextProperty(QStringLiteral("devShots"), !shots.isEmpty());
     engine.load(QUrl(QStringLiteral("qrc:/PrivaTV/qml/Main.qml")));
+    for (QObject *o : engine.rootObjects())
+        if (auto *w = qobject_cast<QQuickWindow *>(o))
+            w->installEventFilter(swipeBack);
     if (!shots.isEmpty())
         runShots(engine, shots, qEnvironmentVariable("PRIVATV_SHOTDIR", QStringLiteral("/tmp/shots")));
 

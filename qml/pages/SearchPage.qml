@@ -172,9 +172,50 @@ FocusScope {
     }
     // Jimmy's picks without the AI: Cinemeta's catalogs, filtered by what
     // the request says. False when nothing was understood.
+    // "Parecido com Inception", "como o Breaking Bad", "tipo Shrek": the
+    // title named, then titles of its kind. False when no title is named.
+    function likeSuggest(q, auto) {
+        var m = q.match(/(?:parecid[oa]s?|semelhantes?|similar(?:es)?|ao estilo|estilo|tipo|como)\s+(?:a|ao|com|de|do|da|o|a|os|as|the|to|a)?\s*(.{2,})$/i)
+                || q.match(/(?:like|similar to)\s+(.{2,})$/i)
+        if (!m) return false
+        var name = m[1].replace(/[?!.«»"]+/g, "").trim()
+        if (name.length < 2) return false
+        var done = false
+        Addons.search(name, function(g) {
+            if (done || page.aiAsked !== q || !g.items) return
+            var hit = g.items.filter(function(x) { return x.type === "movie" || x.type === "series" })[0]
+            if (!hit) return
+            done = true
+            page.understood = I18n.s.jimmyLike.replace("%1", hit.name)
+            Addons.recommendFor(hit.type, hit.id, [hit.id], function(rec) {
+                if (page.aiAsked !== q) return
+                page.thinking = false
+                var items = (rec && rec.items || []).slice(0, 40)
+                if (!items.length) { page.aiError = I18n.s.aiError_none; return }
+                page.showPicks(page.understood, [hit].concat(items), auto)
+            })
+        })
+        // No answer at all after a while: say so.
+        likeTimeout.q = q
+        likeTimeout.restart()
+        return true
+    }
+    Timer {
+        id: likeTimeout
+        property string q: ""
+        interval: 12000
+        onTriggered: if (page.aiAsked === q && page.thinking) { page.thinking = false; page.aiError = I18n.s.aiError_none }
+    }
+
     function localSuggest(q, auto) {
         var r = understand(q)
-        if (!r.genre && !r.from && !r.sort) { thinking = false; return false }
+        if (!r.genre && !r.from && !r.sort) {
+            if (likeSuggest(q, auto)) return true
+            // Not understood: say what Jimmy without an AI can do.
+            thinking = false
+            if (!auto || page.jimmy) aiError = I18n.s.jimmyFreeHint
+            return false
+        }
         understood = understoodText(r)
         var types = r.type ? [r.type] : ["movie", "series"]
         var jobs = []
@@ -227,7 +268,7 @@ FocusScope {
     Timer {
         id: aiTimer
         interval: 1500   // once the typing (or dictation) stops
-        onTriggered: if (page.looksLikeRequest(field.text)) page.askAi(true)
+        onTriggered: if (page.jimmy ? field.text.trim().length >= 3 : page.looksLikeRequest(field.text)) page.askAi(true)
     }
     // The 🔍 key (or "Falar e procurar" on the phone): start over.
     Keys.onPressed: (event) => {
@@ -303,10 +344,12 @@ FocusScope {
             }
         }
         onTextChanged: {
-            if (!page.jimmy) { debounce.restart(); aiTimer.restart() }
+            aiTimer.restart()
+            if (!page.jimmy) debounce.restart()
             if (text.trim() === "") { page.aiAsked = ""; page.thinking = false; page.understood = ""; page.groups = [] }
         }
-        Keys.onReturnPressed: {
+        // OK on the remote, or the keyboard's Enter / Go (phones send it this way).
+        onAccepted: {
             aiTimer.stop()
             if (page.jimmy) { page.aiAsked = ""; page.askAi(false); return }
             debounce.stop(); page.run()
@@ -352,13 +395,18 @@ FocusScope {
     }
     Text {
         id: aiHint
-        anchors { left: askJimmy.right; leftMargin: Theme.px(24); verticalCenter: askJimmy.verticalCenter; right: field.right }
+        // Phone: under the button, on up to three lines (it is cut short otherwise).
+        x: Theme.phone ? field.x + Theme.px(8) : askJimmy.x + askJimmy.width + Theme.px(24)
+        y: Theme.phone ? askJimmy.y + askJimmy.height + Theme.px(8) : askJimmy.y + (askJimmy.height - height) / 2
+        width: Theme.phone ? field.width - Theme.px(16) : field.x + field.width - x
+        wrapMode: Theme.phone ? Text.WordWrap : Text.NoWrap
+        maximumLineCount: Theme.phone ? 3 : 1
         visible: page.jimmy || page.aiError !== "" || page.understood !== ""
         text: page.aiError !== "" ? "⚠ " + page.aiError
             : page.understood !== "" ? I18n.s.jimmyUnderstood + " " + page.understood
             : I18n.s.jimmyHint
         color: page.aiError !== "" ? Theme.accent2 : Theme.dim
-        font.pixelSize: Theme.px(17)
+        font.pixelSize: Theme.px(Theme.phone ? 22 : 17)
         elide: Text.ElideRight
     }
 
@@ -367,18 +415,30 @@ FocusScope {
     // Line 2: the categories, sliding along.
     FocusScope {
         id: filters
-        anchors { left: field.left; top: askJimmy.bottom; topMargin: Theme.px(18); right: field.right }
-        height: line1.height + Theme.px(12) + genres.height
+        // Phone: both lines run to the screen's edge and slide sideways.
+        anchors { left: field.left; top: Theme.phone && aiHint.visible ? aiHint.bottom : askJimmy.bottom; topMargin: Theme.px(18)
+                  right: Theme.phone ? page.right : field.right }
+        height: line1Flick.height + Theme.px(12) + genres.height
         property int col1: 0
         function focusFirst() { var b = chips1.itemAt(col1); if (b) b.forceActiveFocus() }
         readonly property var opts1: [
             { k: "type", v: "", label: I18n.s.calendarAll },
             { k: "type", v: "movie", label: I18n.s.movies },
             { k: "type", v: "series", label: I18n.s.series },
-            { k: "sort", v: "top", label: "🔥 " + I18n.s.cat_top },
+            // (Phones may have no 🔥 ✨: a blank gap instead.)
+            { k: "sort", v: "top", label: (Theme.phone ? "" : "🔥 ") + I18n.s.cat_top },
             { k: "sort", v: "imdbRating", label: "★ " + I18n.s.searchBest },
-            { k: "sort", v: "year", label: "✨ " + I18n.s.searchNew }
+            { k: "sort", v: "year", label: (Theme.phone ? "" : "✨ ") + I18n.s.searchNew }
         ]
+        Flickable {
+            id: line1Flick
+            width: parent.width
+            height: line1.height
+            contentWidth: line1.width + Theme.px(24)
+            interactive: contentWidth > width
+            flickableDirection: Flickable.HorizontalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
         Row {
             id: line1
             spacing: Theme.px(10)
@@ -391,7 +451,13 @@ FocusScope {
                     text: modelData.label
                     selected: page[modelData.k] === modelData.v
                     onClicked: page[modelData.k] = modelData.v
-                    onActiveFocusChanged: if (activeFocus) filters.col1 = index
+                    onActiveFocusChanged: if (activeFocus) {
+                        filters.col1 = index
+                        // Keep the one with focus in view.
+                        if (x < line1Flick.contentX) line1Flick.contentX = x
+                        else if (x + width > line1Flick.contentX + line1Flick.width)
+                            line1Flick.contentX = Math.min(line1Flick.contentWidth - line1Flick.width, x + width - line1Flick.width + Theme.px(24))
+                    }
                     Keys.onLeftPressed: (event) => {
                         if (index > 0) chips1.itemAt(index - 1).forceActiveFocus()
                         else event.accepted = false
@@ -402,17 +468,21 @@ FocusScope {
                 }
             }
         }
+        }
         // The categories: OK picks one (again: all of them).
         ListView {
             id: genres
-            anchors { top: line1.bottom; topMargin: Theme.px(12); left: parent.left; right: parent.right }
+            anchors { top: line1Flick.bottom; topMargin: Theme.px(12); left: parent.left; right: parent.right }
             height: Theme.px(56)
+            rightMargin: Theme.px(24)
+            boundsBehavior: Flickable.StopAtBounds
             orientation: ListView.Horizontal
             spacing: Theme.px(8)
             clip: true
             opacity: page.sort === "year" ? 0.4 : 1
             model: [""].concat(page.genreList)
-            highlightRangeMode: ListView.ApplyRange
+            // Phone: the finger moves it (no pulling back to the current one).
+            highlightRangeMode: Theme.phone ? ListView.NoHighlightRange : ListView.ApplyRange
             preferredHighlightBegin: Theme.px(200)
             preferredHighlightEnd: width - Theme.px(200)
             highlightMoveDuration: Theme.normal
@@ -474,6 +544,9 @@ FocusScope {
 
     Text {
         anchors.centerIn: results
+        width: results.width - Theme.px(60)
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
         visible: page.thinking || (page.shownGroups.length === 0 && page.typing && !page.jimmy)
         text: page.thinking ? I18n.s.jimmyThinking : page.searching ? I18n.s.loading : I18n.s.noResults
         color: Theme.dim

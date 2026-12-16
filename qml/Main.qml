@@ -131,6 +131,21 @@ ApplicationWindow {
         }
     }
     function toast(message) { toastBox.show(message) }
+    // Is there a list under (x, y) that would scroll that way (dir 1: the
+    // finger to the right)? Then the slide is the list's, not "back".
+    function scrollsSideways(x, y, dir) {
+        var it = win.contentItem
+        for (var depth = 0; it && depth < 60; ++depth) {
+            var p = it.mapFromItem(null, x, y)
+            var c = it.childAt(p.x, p.y)
+            if (!c) break
+            if (c.contentWidth !== undefined && c.flickableDirection !== undefined && c.contentWidth > c.width + 2
+                && c.interactive !== false && (dir > 0 ? !c.atXBeginning : !c.atXEnd))
+                return true
+            it = c
+        }
+        return false
+    }
 
     // ------------------------------------------------------------ layout
 
@@ -156,40 +171,43 @@ ApplicationWindow {
 
             onCurrentItemChanged: if (currentItem && !sidebar.activeFocus) currentItem.forceActiveFocus()
 
-            // Phone: slide a page (a film, a series, a list) sideways with
-            // the finger and let go: back to where you were. Lists that
-            // scroll sideways keep their own swipes.
-            DragHandler {
-                id: swipeBack
-                target: null
-                enabled: Theme.phone && stack.depth > 1 && !win.fullScreen
-                xAxis.enabled: true
-                yAxis.enabled: false
-                dragThreshold: 28
-                onTranslationChanged: if (active && stack.currentItem) stack.currentItem.x = translation.x
-                onActiveChanged: {
-                    var it = stack.currentItem
-                    if (active || !it) return
-                    if (Math.abs(translation.x) > stack.width * 0.25) {
-                        slideAway.target = it
-                        slideAway.to = translation.x > 0 ? stack.width : -stack.width
-                        slideAway.start()
-                    } else {
-                        slideHome.target = it
-                        slideHome.start()
-                    }
-                }
-            }
-            NumberAnimation {
-                id: slideAway
-                property: "x"; duration: 160; easing.type: Easing.OutCubic
-                onFinished: { var it = target; win.goBack(); if (it) it.x = 0 }
-            }
-            NumberAnimation { id: slideHome; property: "x"; to: 0; duration: 180; easing.type: Easing.OutCubic }
 
             // Left that no page used opens the menu.
             Keys.onLeftPressed: win.focusSidebar()
         }
+
+        // Phone: slide a page (a film, a series, a list) sideways with the
+        // finger and let go: back to where you were (SwipeBack watches the
+        // touches; here, whether this page may go back from that spot).
+        Connections {
+            target: SwipeBack
+            function onWants(x, y, dir) {
+                if (Theme.phone && stack.depth > 1 && !win.fullScreen && !win.scrollsSideways(x, y, dir))
+                    SwipeBack.accept()
+            }
+            function onMoved(dx) {
+                slideHome.stop()
+                if (stack.currentItem) stack.currentItem.x = dx
+            }
+            function onFinished(dx) {
+                var it = stack.currentItem
+                if (!it) return
+                if (Math.abs(dx) > stack.width * 0.25) {
+                    slideAway.target = it
+                    slideAway.to = dx > 0 ? stack.width : -stack.width
+                    slideAway.start()
+                } else {
+                    slideHome.target = it
+                    slideHome.start()
+                }
+            }
+        }
+        NumberAnimation {
+            id: slideAway
+            property: "x"; duration: 160; easing.type: Easing.OutCubic
+            onFinished: { var it = target; win.goBack(); if (it) it.x = 0 }
+        }
+        NumberAnimation { id: slideHome; property: "x"; to: 0; duration: 180; easing.type: Easing.OutCubic }
 
         SideBar {
             id: sidebar
