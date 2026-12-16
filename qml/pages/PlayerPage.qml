@@ -44,12 +44,19 @@ FocusScope {
     // on a phone held sideways (where the TV layout would be tiny) and to
     // read them from the sofa on a TV.
     readonly property bool touch: System.touchScreen
-    readonly property real cu: touch ? Math.max(Theme.u, Math.min(width, height) / 500 * (Settings.values.uiScale || 1))
-                                     : Theme.u * 1.25
+    readonly property real cu: touch ? Math.max(Theme.u, Math.min(width, height) / 580 * (Settings.values.uiScale || 1))
+                                     : Theme.u * 1.15
     function cp(v) { return Math.round(v * cu) }
     readonly property int fSmall: cp(20)
     readonly property int fNormal: cp(24)
     readonly property int fLarge: cp(32)
+    // The side menu (subtitles, audio...) a little smaller still: it holds
+    // more and must leave the film in sight.
+    readonly property real mu: touch ? Math.max(Theme.u, cu * 0.78) : Theme.u
+    function mp(v) { return Math.round(v * mu) }
+    readonly property int mSmall: mp(20)
+    readonly property int mNormal: mp(24)
+    readonly property int mLarge: mp(32)
     property string errorText: ""
     property bool subtitlesLoaded: false
     property int volume: 100
@@ -295,6 +302,11 @@ FocusScope {
     // the episodes (even past their ends) the arrows never seek.
     readonly property bool barFocused: !isLive && controlsVisible && keySink.activeFocus && !menuOpen
 
+    function hideControls() {
+        hideTimer.stop()
+        controlsVisible = false
+        toVideo()
+    }
     function showControls() {
         if (gameOn) return          // the game has the screen and the arrows
         controlsVisible = true
@@ -766,7 +778,7 @@ FocusScope {
     }
     Timer {
         id: hideTimer
-        interval: 4000
+        interval: page.touch ? 2500 : 4000
         onTriggered: if (!mpv.paused && !page.menuOpen && page.errorText === "") {
             page.controlsVisible = false
             // Hidden buttons keep no focus: the arrows go back to seeking.
@@ -780,8 +792,10 @@ FocusScope {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: page.controlsVisible ? Qt.ArrowCursor : Qt.BlankCursor
-        onPositionChanged: page.showControls()
-        // Touch (Android): the first tap shows the controls, the next pauses.
+        // (A finger moving on a touch screen is no reason to show them.)
+        onPositionChanged: if (!page.touch) page.showControls()
+        // Touch: a tap shows the controls, the next hides them all at once
+        // (nothing on the film); pausing is the ▶ button.
         // Two quick taps on the left or right side go back or forward 10 s
         // (and each tap after that, 10 s more), as in other players.
         property real tapX: 0
@@ -789,13 +803,13 @@ FocusScope {
         function side(x) { return x < width * 0.35 ? -1 : x > width * 0.65 ? 1 : 0 }
         function singleTap() {
             if (!page.controlsVisible) { page.showControls(); return }
-            page.toVideo(); mpv.togglePause(); page.showControls()
+            page.hideControls()
         }
         onClicked: (m) => {
             // A menu open (subtitles, audio, quality...): a tap anywhere
             // else just closes it.
             if (page.menuOpen) { page.closeMenu(); return }
-            var touch = Qt.platform.os === "android"
+            var touch = page.touch
             if (!touch) { page.toVideo(); mpv.togglePause(); page.showControls(); return }
             var sd = side(m.x)
             if (sd !== 0 && !page.isLive && (tapWait.running || seeking) && side(tapX) === sd) {
@@ -1948,7 +1962,7 @@ FocusScope {
         id: menu
         visible: page.menuOpen
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-        width: Math.min(parent.width, page.cp(660))
+        width: Math.min(parent.width, page.mp(660))
         color: "#f0101119"
         readonly property bool subs: page.menuMode === "subs"
         onVisibleChanged: if (visible) { page.syncMsg = ""; (subs ? subList : page.menuMode === "quality" ? qualityList : page.menuMode === "sleep" ? sleepList : audioList).forceActiveFocus() }
@@ -1959,11 +1973,11 @@ FocusScope {
         // ✕ for fingers (on a TV, Back closes it).
         Text {
             visible: page.touch
-            anchors { right: parent.right; top: parent.top; margins: page.cp(26) }
+            anchors { right: parent.right; top: parent.top; margins: page.mp(26) }
             text: "✕"
             color: closeMouse.pressed ? "white" : Theme.dim
-            font.pixelSize: page.fLarge
-            MouseArea { id: closeMouse; anchors.fill: parent; anchors.margins: -page.cp(20); onClicked: page.closeMenu() }
+            font.pixelSize: page.mLarge
+            MouseArea { id: closeMouse; anchors.fill: parent; anchors.margins: -page.mp(20); onClicked: page.closeMenu() }
         }
 
         readonly property var audioTracks: mpv.tracks.filter(function(t) { return t.type === "audio" })
@@ -1996,37 +2010,37 @@ FocusScope {
         }
 
         Text {
-            x: page.cp(40); y: page.cp(40)
+            x: page.mp(40); y: page.mp(40)
             text: menu.subs ? I18n.s.subtitles : page.menuMode === "quality" ? I18n.s.quality : page.menuMode === "sleep" ? I18n.s.sleepTimer : I18n.s.audio
-            color: Theme.text; font.pixelSize: page.fLarge; font.bold: true
+            color: Theme.text; font.pixelSize: page.mLarge; font.bold: true
         }
         TrackList {
             id: audioList
             visible: page.menuMode === "audio"
             kind: "aid"
             model: menu.audioTracks
-            height: voiceBox.y - y - page.cp(20)
+            height: voiceBox.y - y - page.mp(20)
             downTarget: voiceRow.children[0]
         }
         // Clearer voices, changed at once and kept (Definições › Vozes mais claras).
         Column {
             id: voiceBox
             visible: page.menuMode === "audio"
-            x: page.cp(40)
-            width: menu.width - page.cp(80)
-            anchors { bottom: parent.bottom; bottomMargin: page.cp(36) }
-            spacing: page.cp(14)
+            x: page.mp(40)
+            width: menu.width - page.mp(80)
+            anchors { bottom: parent.bottom; bottomMargin: page.mp(36) }
+            spacing: page.mp(14)
             Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
             Text {
                 text: I18n.s.voice
-                color: Theme.text; font.pixelSize: page.fNormal; font.bold: true
+                color: Theme.text; font.pixelSize: page.mNormal; font.bold: true
             }
             Row {
                 id: voiceRow
-                spacing: page.cp(18)
+                spacing: page.mp(18)
                 Repeater {
                     model: [{ v: "off", t: I18n.s.off }, { v: "clear", t: I18n.s.voiceClear }, { v: "night", t: I18n.s.voiceNight }]
-                    TvButton { unit: page.cu;
+                    TvButton { unit: page.mu;
                         required property var modelData
                         required property int index
                         text: ((Settings.values.voice || "off") === modelData.v ? "● " : "") + modelData.t
@@ -2040,7 +2054,7 @@ FocusScope {
             Text {
                 width: parent.width
                 text: I18n.s.voiceHint
-                color: Theme.dim; font.pixelSize: page.fSmall
+                color: Theme.dim; font.pixelSize: page.mSmall
                 wrapMode: Text.WordWrap
             }
         }
@@ -2069,8 +2083,8 @@ FocusScope {
             visible: menu.subs
             kind: "sid"
             model: menu.subTracks
-            y: syncBox.y + syncBox.height + page.cp(10)
-            height: menu.height - y - page.cp(24)
+            y: syncBox.y + syncBox.height + page.mp(10)
+            height: menu.height - y - page.mp(24)
             upTarget: syncBox.below === subList ? syncManual : syncBox.below
         }
 
@@ -2080,32 +2094,32 @@ FocusScope {
         Column {
             id: syncBox
             visible: menu.subs
-            x: page.cp(40); y: page.cp(104)
-            width: menu.width - page.cp(80)
-            spacing: page.cp(10)
+            x: page.mp(40); y: page.mp(104)
+            width: menu.width - page.mp(80)
+            spacing: page.mp(10)
             readonly property var current: mpv.tracks.filter(function(t) { return t.type === "sub" && t.selected })[0]
             readonly property bool usable: !!current
             readonly property Item below: communityRow.visible ? communityRow.first : subList
 
             Row {
-                spacing: page.cp(6)
-                TvButton { unit: page.cu; id: sizeMinus; text: "A−"; onClicked: page.subSize(-0.1)
+                spacing: page.mp(6)
+                TvButton { unit: page.mu; id: sizeMinus; text: "A−"; onClicked: page.subSize(-0.1)
                            enabled: (Settings.values.subScale || 1) > 0.51
                            KeyNavigation.right: sizePlus; KeyNavigation.down: syncBox.below }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Math.round((Settings.values.subScale || 1) * 100) + "%"
-                    color: Theme.dim; font.pixelSize: page.fSmall
+                    color: Theme.dim; font.pixelSize: page.mSmall
                 }
-                TvButton { unit: page.cu; id: sizePlus; text: "A+"; onClicked: page.subSize(0.1)
+                TvButton { unit: page.mu; id: sizePlus; text: "A+"; onClicked: page.subSize(0.1)
                            enabled: (Settings.values.subScale || 1) < 2.49
                            KeyNavigation.left: sizeMinus; KeyNavigation.right: syncManual; KeyNavigation.down: syncBox.below }
-                Item { width: page.cp(14); height: 1 }
-                TvButton { unit: page.cu; id: syncManual; text: "⇄  " + I18n.s.subSyncManual; enabled: syncBox.usable
+                Item { width: page.mp(14); height: 1 }
+                TvButton { unit: page.mu; id: syncManual; text: "⇄  " + I18n.s.subSyncManual; enabled: syncBox.usable
                            opacity: enabled ? 1 : 0.4
                            onClicked: page.startManualSync()
                            KeyNavigation.left: sizePlus; KeyNavigation.right: syncAuto; KeyNavigation.down: syncBox.below }
-                TvButton { unit: page.cu; id: syncAuto; text: SubSync.running ? I18n.s.subSyncCancel : I18n.s.subSyncAutoShort
+                TvButton { unit: page.mu; id: syncAuto; text: SubSync.running ? I18n.s.subSyncCancel : I18n.s.subSyncAutoShort
                            enabled: syncBox.usable; opacity: enabled ? 1 : 0.4
                            onClicked: page.autoSync()
                            KeyNavigation.left: syncManual; KeyNavigation.down: syncBox.below }
@@ -2117,12 +2131,12 @@ FocusScope {
                                           + "  " + Math.ceil(Math.max(0, 15 - page.syncElapsed)) + " s"
                       : I18n.s.subSync + "  ·  " + page.delayLabel()
                 color: SubSync.running ? Theme.accent2 : Theme.dim
-                font.pixelSize: page.fSmall
+                font.pixelSize: page.mSmall
                 wrapMode: Text.WordWrap
             }
             Rectangle {
                 visible: SubSync.running
-                width: parent.width; height: page.cp(6); radius: height / 2
+                width: parent.width; height: page.mp(6); radius: height / 2
                 color: Theme.panel2
                 Rectangle {
                     width: parent.width * Math.min(1, page.syncElapsed / 15)
@@ -2135,7 +2149,7 @@ FocusScope {
                 visible: page.syncMsg !== "" && !SubSync.running
                 width: parent.width
                 text: "⚠ " + page.syncMsg
-                color: "#fbbf24"; font.pixelSize: page.fSmall
+                color: "#fbbf24"; font.pixelSize: page.mSmall
                 wrapMode: Text.WordWrap
             }
             // The community: a fix others found for this subtitle on this
@@ -2146,28 +2160,28 @@ FocusScope {
                 readonly property bool canShare: page.canShareFix || page.shareDone
                 readonly property Item first: canUse ? useBtn : shareBtn
                 visible: canUse || canShare || page.communityApplied
-                spacing: page.cp(2)
+                spacing: page.mp(2)
                 Text {
                     visible: page.communityApplied || communityRow.canUse
                     text: page.communityApplied ? "✓ " + I18n.s.subCommunityOn2.arg(page.communityText(page.community))
                                                 : I18n.s.subCommunityHas2.arg(page.communityText(page.community))
-                    color: Theme.accent2; font.pixelSize: page.fSmall
+                    color: Theme.accent2; font.pixelSize: page.mSmall
                 }
                 Row {
-                    spacing: page.cp(12)
-                    TvButton { unit: page.cu;
+                    spacing: page.mp(12)
+                    TvButton { unit: page.mu;
                         id: useBtn
                         visible: communityRow.canUse
-                        height: page.cp(52)
+                        height: page.mp(52)
                         text: I18n.s.subCommunityUse
                         onClicked: { page.useCommunity(); (shareBtn.visible ? shareBtn : syncManual).forceActiveFocus() }
                         KeyNavigation.up: syncManual; KeyNavigation.down: subList
                         KeyNavigation.right: communityRow.canShare ? shareBtn : null
                     }
-                    TvButton { unit: page.cu;
+                    TvButton { unit: page.mu;
                         id: shareBtn
                         visible: communityRow.canShare
-                        height: page.cp(52)
+                        height: page.mp(52)
                         text: page.shareDone ? "✓ " + I18n.s.subSharedShort : "⇪  " + I18n.s.subShare
                         onClicked: if (!page.shareDone) page.shareFix()
                         KeyNavigation.up: syncManual; KeyNavigation.down: subList
@@ -2192,25 +2206,25 @@ FocusScope {
             if (currentIndex < count - 1) incrementCurrentIndex()
             else if (downTarget && downTarget.enabled) downTarget.forceActiveFocus()
         }
-        x: page.cp(30)
-        y: page.cp(110)
-        width: menu.width - page.cp(60)
-        height: menu.height - page.cp(150)
+        x: page.mp(30)
+        y: page.mp(110)
+        width: menu.width - page.mp(60)
+        height: menu.height - page.mp(150)
         clip: true
-        spacing: page.cp(6)
+        spacing: page.mp(6)
         keyNavigationEnabled: true
         delegate: Component {
             Rectangle {
                 width: tl.width
-                height: page.cp(70)
-                radius: page.cp(12)
+                height: page.mp(70)
+                radius: page.mp(12)
                 readonly property bool sel: ListView.isCurrentItem && tl.activeFocus
                 color: sel ? Theme.focus : (tm.containsMouse ? Theme.panel2 : "transparent")
                 Text {
-                    anchors { left: parent.left; right: parent.right; leftMargin: page.cp(16); rightMargin: page.cp(16); verticalCenter: parent.verticalCenter }
+                    anchors { left: parent.left; right: parent.right; leftMargin: page.mp(16); rightMargin: page.mp(16); verticalCenter: parent.verticalCenter }
                     text: (modelData.selected ? "✓  " : "     ") + menu.trackLabel(modelData)
                     color: parent.sel ? "#111" : (modelData.selected ? Theme.accent2 : Theme.text)
-                    font.pixelSize: page.fSmall
+                    font.pixelSize: page.mSmall
                     elide: Text.ElideRight
                 }
                 MouseArea {
