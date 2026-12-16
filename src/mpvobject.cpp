@@ -1,7 +1,11 @@
 #include <cmath>
 #include "mpvobject.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QOpenGLContext>
+#include <QStandardPaths>
 #include <QOpenGLFramebufferObject>
 #include <QPointer>
 #include <QQuickWindow>
@@ -158,6 +162,32 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
 #ifdef Q_OS_ANDROID
     // Android's own audio output (AudioTrack also sends AC3/DTS to a soundbar).
     mpv_set_option_string(h, "ao", "audiotrack,opensles");
+    // Android has no fontconfig: libass finds no font and the subtitles
+    // load but draw nothing. Give mpv one of the phone's own fonts as its
+    // default (subfont.ttf in its config folder), as mpv-android does.
+    {
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/mpv");
+        QDir().mkpath(dir + QStringLiteral("/fonts"));
+        const QString font = dir + QStringLiteral("/subfont.ttf");
+        if (!QFile::exists(font) || QFileInfo(font).size() == 0) {
+            for (const char *f : {"Roboto-Regular.ttf", "NotoSans-Regular.ttf", "DroidSans.ttf", "Roboto-Medium.ttf"}) {
+                const QString src = QStringLiteral("/system/fonts/") + QLatin1String(f);
+                if (QFile::exists(src)) {
+                    QFile::remove(font);
+                    QFile::copy(src, font);
+                    QFile::copy(src, dir + QStringLiteral("/fonts/") + QLatin1String(f));
+                    break;
+                }
+            }
+        }
+        mpv_set_option_string(h, "config", "yes");
+        mpv_set_option_string(h, "config-dir", dir.toUtf8().constData());
+        mpv_set_option_string(h, "sub-fonts-dir", (dir + QStringLiteral("/fonts")).toUtf8().constData());
+        if (!QFile::exists(font))
+            qWarning("PrivaTV: no font found for the subtitles");
+    }
+    // mpv's warnings into the app's log (Definições → Sobre → Diagnóstico).
+    mpv_request_log_messages(h, "warn");
 #endif
 
     if (mpv_initialize(h) < 0)
@@ -257,6 +287,11 @@ void MpvObject::processEvents()
         case MPV_EVENT_FILE_LOADED:
             emit fileLoaded();
             break;
+        case MPV_EVENT_LOG_MESSAGE: {
+            auto *m = static_cast<mpv_event_log_message *>(ev->data);
+            qWarning("mpv[%s] %s", m->prefix, QByteArray(m->text).trimmed().constData());
+            break;
+        }
         case MPV_EVENT_PLAYBACK_RESTART: {
             // The window may already be set up from the previous file (no
             // change to observe): the first frame is the sign it is up.

@@ -81,9 +81,14 @@ FocusScope {
     Timer { id: settle; interval: 1500; onTriggered: if (page.state_ === "over") againBtn.forceActiveFocus() }
 
     Rectangle { anchors.fill: parent; color: "black" }
+    // Always the game's own 16:9, as big as fits and centred (black round
+    // it): a phone held upright, or a very long one sideways, no longer
+    // stretches the ground over the rest of the screen.
     GameView {
         id: host
-        anchors.fill: parent
+        anchors.centerIn: parent
+        width: Math.min(parent.width, parent.height * 16 / 9)
+        height: width * 9 / 16
         game: page.game
         replay: page.replay
         onEnded: page.finished()
@@ -116,6 +121,15 @@ FocusScope {
         if (page.state_ !== "play" || page.replay) return
         var b = bitOf(event.key)
         if (b) { if (!event.isAutoRepeat) host.keyUp(b); event.accepted = true }
+    }
+
+    // Phone: a tap anywhere on the game is OK too (flap, jump...).
+    MouseArea {
+        anchors.fill: parent
+        enabled: Qt.platform.os === "android" && page.state_ === "play" && !page.replay
+        onPressed: host.keyDown(Games.OK)
+        onReleased: host.keyUp(Games.OK)
+        onCanceled: host.keyUp(Games.OK)
     }
 
     // Phone: the remote's arrows and OK on the screen.

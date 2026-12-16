@@ -111,6 +111,7 @@ private:
     void getJson(const QString &url, std::function<void(QJsonObject, QString)> done);
     void call(QJSValue cb, const QVariantList &args);
     QJsonObject toStream(const QJsonObject &s, const QString &addonName) const;
+    bool ensureSubDb();
     void load();
     void save() const;
 

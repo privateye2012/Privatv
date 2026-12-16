@@ -39,6 +39,16 @@ const char *kOpenSubtitlesFallback = R"({
   "resources": ["subtitles"], "types": ["movie", "series"], "idPrefixes": ["tt"], "catalogs": []
 })";
 
+// TheSubtitleDB: a second source of subtitles next to OpenSubtitles, free,
+// with no key or account (github.com/thesubtitledb/subtitledb-stremio).
+const char *kSubDbId = "org.thesubtitledb.stremio";
+const char *kSubDbBase = "https://api.thesubtitledb.org/integrations/stremio/";
+const char *kSubDbFallback = R"({
+  "id": "org.thesubtitledb.stremio", "version": "0.2.2", "name": "TheSubtitleDB",
+  "description": "Subtitles from TheSubtitleDB, a corpus of over ten million files.",
+  "resources": ["subtitles"], "types": ["movie", "series"], "idPrefixes": ["tt"], "catalogs": []
+})";
+
 QStringList toStringList(const QJsonValue &v)
 {
     QStringList out;
@@ -177,6 +187,8 @@ static QJsonArray builtinCollection()
         e(kCinemeta, "com.linvo.cinemeta", "Cinemeta", "The official add-on for movie and series catalogs", {"movie", "series"}),
         e("https://opensubtitles-v3.strem.io/manifest.json", "org.stremio.opensubtitlesv3", "OpenSubtitles v3",
           "Subtitles in many languages", {"movie", "series"}, {"subtitles"}),
+        e("https://api.thesubtitledb.org/integrations/stremio/manifest.json", kSubDbId, "TheSubtitleDB",
+          "Subtitles in many languages, no account needed", {"movie", "series"}, {"subtitles"}),
         e("https://watchhub.strem.io/manifest.json", "org.stremio.watchhub", "WatchHub",
           "Where to watch legally (Netflix, HBO Max, Disney+...)", {"movie", "series"}),
         e("https://v3-channels.strem.io/manifest.json", "com.linvo.stremiochannels", "YouTube",
@@ -255,6 +267,45 @@ void AddonManager::call(QJSValue cb, const QVariantList &args)
 
 // ---------------------------------------------------------------- storage
 
+// Its address carries the languages to look for (base64url of a small JSON,
+// as its configure page makes it): those of Definições → Legendas.
+static QString subDbUrl(const Settings *settings)
+{
+    const QHash<QString, QString> map = {{"por", "pt"}, {"pt", "pt"}, {"pt-PT", "pt"}, {"pob", "pb"}, {"pb", "pb"},
+                                         {"eng", "en"}, {"en", "en"}, {"spa", "es"}, {"es", "es"},
+                                         {"fre", "fr"}, {"fr", "fr"}};
+    QStringList langs;
+    const QString all = settings->value("subLang").toString() + QLatin1Char(',') + settings->value("subLang2").toString();
+    for (const QString &raw : all.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+        const QString code = map.value(raw.trimmed());
+        if (!code.isEmpty() && !langs.contains(code))
+            langs << code;
+    }
+    if (langs.isEmpty())
+        langs = {"pt", "pb", "en"};
+    const QJsonObject cfg{{"l", QJsonArray::fromStringList(langs)}, {"h", "include"}, {"n", 100}};
+    const QByteArray seg = QJsonDocument(cfg).toJson(QJsonDocument::Compact)
+                               .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
+    return QLatin1String(kSubDbBase) + QString::fromLatin1(seg) + QStringLiteral("/manifest.json");
+}
+
+// Everyone has it, unless they took it out themselves (Extensões → Remover).
+bool AddonManager::ensureSubDb()
+{
+    if (m_settings->value("subDbRemoved").toBool())
+        return false;
+    for (const Addon &a : m_addons)
+        if (a.manifest["id"].toString() == QLatin1String(kSubDbId))
+            return false;
+    // Right after OpenSubtitles (or at the end).
+    int at = m_addons.size();
+    for (int i = 0; i < m_addons.size(); ++i)
+        if (m_addons[i].transportUrl == QLatin1String(kOpenSubtitles))
+            at = i + 1;
+    m_addons.insert(at, {subDbUrl(m_settings), QJsonDocument::fromJson(kSubDbFallback).object()});
+    return true;
+}
+
 void AddonManager::load()
 {
     QFile f(Paths::profileDir() + QStringLiteral("/addons.json"));
@@ -267,6 +318,9 @@ void AddonManager::load()
     if (m_addons.isEmpty()) {
         m_addons.append({kCinemeta, QJsonDocument::fromJson(kCinemetaFallback).object()});
         m_addons.append({kOpenSubtitles, QJsonDocument::fromJson(kOpenSubtitlesFallback).object()});
+        ensureSubDb();
+        save();
+    } else if (ensureSubDb()) {
         save();
     }
 }
@@ -290,6 +344,7 @@ void AddonManager::importList(const QJsonArray &list)
     if (next.isEmpty())
         return;
     m_addons = next;
+    ensureSubDb();
     save();
     emit addonsChanged();
 }
@@ -344,7 +399,13 @@ void AddonManager::install(const QString &url, const QJSValue &callback)
 
 void AddonManager::install(const QString &url, std::function<void(bool, QString)> done)
 {
-    const QString transportUrl = normalizeUrl(url);
+    QString transportUrl = normalizeUrl(url);
+    // TheSubtitleDB from Descobrir: with this app's subtitle languages.
+    if (transportUrl.startsWith(QLatin1String(kSubDbBase))) {
+        m_settings->set("subDbRemoved", false);
+        if (transportUrl == QLatin1String(kSubDbBase) + QStringLiteral("manifest.json"))
+            transportUrl = subDbUrl(m_settings);
+    }
     getJson(transportUrl, [this, transportUrl, done](QJsonObject m, QString err) {
         if (!err.isEmpty() || m["id"].toString().isEmpty() || !m.contains("resources")) {
             done(false, err.isEmpty() ? QStringLiteral("manifest") : err);
@@ -370,6 +431,8 @@ void AddonManager::remove(const QString &transportUrl)
 {
     for (int i = 0; i < m_addons.size(); ++i) {
         if (m_addons[i].transportUrl == transportUrl && transportUrl != QLatin1String(kCinemeta)) {
+            if (m_addons[i].manifest["id"].toString() == QLatin1String(kSubDbId))
+                m_settings->set("subDbRemoved", true);
             m_addons.removeAt(i);
             save();
             emit addonsChanged();

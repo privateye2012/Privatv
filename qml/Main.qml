@@ -156,6 +156,37 @@ ApplicationWindow {
 
             onCurrentItemChanged: if (currentItem && !sidebar.activeFocus) currentItem.forceActiveFocus()
 
+            // Phone: slide a page (a film, a series, a list) sideways with
+            // the finger and let go: back to where you were. Lists that
+            // scroll sideways keep their own swipes.
+            DragHandler {
+                id: swipeBack
+                target: null
+                enabled: Theme.phone && stack.depth > 1 && !win.fullScreen
+                xAxis.enabled: true
+                yAxis.enabled: false
+                dragThreshold: 28
+                onTranslationChanged: if (active && stack.currentItem) stack.currentItem.x = translation.x
+                onActiveChanged: {
+                    var it = stack.currentItem
+                    if (active || !it) return
+                    if (Math.abs(translation.x) > stack.width * 0.25) {
+                        slideAway.target = it
+                        slideAway.to = translation.x > 0 ? stack.width : -stack.width
+                        slideAway.start()
+                    } else {
+                        slideHome.target = it
+                        slideHome.start()
+                    }
+                }
+            }
+            NumberAnimation {
+                id: slideAway
+                property: "x"; duration: 160; easing.type: Easing.OutCubic
+                onFinished: { var it = target; win.goBack(); if (it) it.x = 0 }
+            }
+            NumberAnimation { id: slideHome; property: "x"; to: 0; duration: 180; easing.type: Easing.OutCubic }
+
             // Left that no page used opens the menu.
             Keys.onLeftPressed: win.focusSidebar()
         }
