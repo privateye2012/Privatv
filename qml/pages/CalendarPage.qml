@@ -9,8 +9,8 @@ import PrivaTV.Core
 // envelope: when it comes out, the next episode, follow it.
 //
 // The dates come from Cinemeta (the official catalog add-on, always there):
-// the series you follow and the popular ones, the popular films, and
-// whatever you look up.
+// the series you follow, the popular ones and this year's and last year's
+// still on the air, the popular films, and whatever you look up.
 FocusScope {
     id: page
 
@@ -53,7 +53,7 @@ FocusScope {
     function entriesOf(meta, followed) {
         var out = []
         if (!meta || !meta.id) return out
-        var from = Date.now() - 120 * 86400000, to = Date.now() + 400 * 86400000
+        var from = Date.now() - 400 * 86400000, to = Date.now() + 400 * 86400000
         function add(iso, kind, label, title, videoId) {
             var d = new Date(iso)
             if (isNaN(d.getTime()) || d.getTime() < from || d.getTime() > to) return
@@ -88,6 +88,16 @@ FocusScope {
         Theme.nav.calendarCache = { at: Date.now(), entries: page.entries, metas: page.metas }
     }
 
+    // A series still on the air (or new): "2025–", "2024", none given.
+    // The ones that ended ("2008–2013") have no dates to show.
+    function running(item) {
+        var r = String(item.releaseInfo || item.year || "").trim()
+        if (!r) return true
+        if (/\d{4}\s*[–—-]\s*$/.test(r)) return true
+        var years = r.match(/\d{4}/g) || []
+        var last = years.length ? Number(years[years.length - 1]) : 0
+        return last >= new Date().getFullYear() - 1
+    }
     function load() {
         var c = Theme.nav.calendarCache
         if (c && Date.now() - c.at < 6 * 3600000) {
@@ -98,32 +108,81 @@ FocusScope {
         loading = true
         var follow = followedIds()
         var wanted = {}
-        for (var id in follow) wanted[id] = { type: follow[id], followed: true }
-        var pending = 2
+        var order = []                // followed first, then by how popular
+        function want(id, type, followed) {
+            if (!id || wanted[id]) return
+            wanted[id] = { type: type, followed: followed }
+            order.push(id)
+        }
+        for (var id in follow) want(id, follow[id], true)
+        // Cinemeta (always there): the popular series (two pages) and those
+        // of this year and the last, only the ones still on the air; the
+        // popular films. Each title is one more request, so at most ~140,
+        // a few at a time.
+        var maxSeries = 110, maxMovies = 30
+        var seriesCount = 0
+        var year = new Date().getFullYear()
+        var lists = { top: [], top2: [], y0: [], y1: [], movies: [] }
+        var pending = 5
         function catalogDone() {
             if (--pending > 0) return
-            var ids = Object.keys(wanted)
-            var left = ids.length
+            // Popular first, then this year's and last year's, mixed.
+            var series = lists.top.concat(lists.top2)
+            var news = []
+            for (var k = 0; k < Math.max(lists.y0.length, lists.y1.length); ++k) {
+                if (k < lists.y0.length) news.push(lists.y0[k])
+                if (k < lists.y1.length) news.push(lists.y1[k])
+            }
+            series = series.concat(news)
+            for (var i = 0; i < series.length && seriesCount < maxSeries; ++i)
+                if (page.running(series[i]) && !wanted[series[i].id]) { want(series[i].id, "series", false); seriesCount++ }
+            for (var j = 0; j < lists.movies.length && j < maxMovies; ++j)
+                want(lists.movies[j].id, "movie", false)
+            var left = order.length
             if (!left) { page.loading = false; return }
-            for (var i = 0; i < ids.length; ++i) (function(id, w) {
-                Addons.loadMeta(w.type, id, function(m) {
+            var next = 0
+            function more() {
+                if (next >= order.length) return
+                var mid = order[next++], w = wanted[mid]
+                Addons.loadMeta(w.type, mid, function(m) {
                     if (m) page.addMeta(m, w.followed)
                     if (--left === 0) page.loading = false
+                    more()
                 })
-            })(ids[i], wanted[ids[i]])
+            }
+            for (var n = 0; n < 6; ++n) more()
         }
-        function fromCatalog(type, max) {
+        // A title a catalog's fresh copy brings later (after the disk copy
+        // was used): loaded on its own.
+        function late(list, type) {
+            for (var i = 0; i < list.length; ++i) (function(m) {
+                if (!m || !m.id || !/^tt/.test(m.id) || wanted[m.id]) return
+                if (type === "series" && !page.running(m)) return
+                wanted[m.id] = { type: type, followed: false }
+                Addons.loadMeta(type, m.id, function(full) { if (full) page.addMeta(full, false) })
+            })(list[i])
+        }
+        function fromCatalog(slot, type, id, genre, skip, then) {
             var done = false
-            Addons.loadCatalog(page.cinemeta, type, "top", 0, function(list) {
-                if (done) return          // the disk copy, then the network: once is enough
+            Addons.loadCatalogGenre(page.cinemeta, type, id, skip, genre, function(list) {
+                // The disk copy comes first (it can be weeks old); the
+                // network's copy then adds what is new in it.
+                if (done) { late((list || []).slice(0, type === "movie" ? maxMovies : 50), type); return }
                 done = true
-                for (var i = 0; i < list.length && i < max; ++i)
-                    if (!wanted[list[i].id]) wanted[list[i].id] = { type: type, followed: false }
+                lists[slot] = (list || []).filter(function(m) { return m && m.id && /^tt/.test(m.id) })
+                if (then) then(list || [])
                 catalogDone()
             })
         }
-        fromCatalog("series", 30)
-        fromCatalog("movie", 30)
+        fromCatalog("top", "series", "top", "", 0, function(first) {
+            // The second page starts where the first ended (Cinemeta's page
+            // size is its own).
+            if (first.length) fromCatalog("top2", "series", "top", "", first.length)
+            else catalogDone()
+        })
+        fromCatalog("y0", "series", "year", String(year), 0)
+        fromCatalog("y1", "series", "year", String(year - 1), 0)
+        fromCatalog("movies", "movie", "top", "", 0)
     }
     Component.onCompleted: { load(); grid.forceActiveFocus() }
 
