@@ -3,7 +3,10 @@ import PrivaTV
 import PrivaTV.Core
 
 // Live TV: groups on the left, channels with what is on now in the middle,
-// the schedule of the selected channel on the right.
+// the schedule of the selected channel on the right. On a phone held
+// upright: the groups as a row of chips to slide, the channels as a list
+// the width of the screen (a tap watches, the star keeps it), and the
+// guide one tap away.
 FocusScope {
     id: page
     readonly property string favGroup: "\u2605"     // the "Favoritos" group
@@ -62,38 +65,95 @@ FocusScope {
 
     Component.onCompleted: {
         goToLast()
-        ;(Iptv.channelCount > 0 ? channelList : groupList).forceActiveFocus()
+        ;(Iptv.channelCount > 0 || Theme.phone ? channelList : groupList).forceActiveFocus()
     }
+    // The groups, for both layouts.
+    readonly property var groupModel: [{ name: "", count: Iptv.channelCount }]
+               .concat(page.favorites.length ? [{ name: page.favGroup, count: page.channelsOf(page.favGroup).length }] : [])
+               .concat(Iptv.groups)
+    function groupLabel(name) { return name === favGroup ? "★  " + I18n.s.tvFavorites : (name || I18n.s.allChannels) }
 
     Text {
         id: heading
-        x: Theme.px(60); y: Theme.px(50)
+        x: Theme.px(Theme.phone ? 30 : 60); y: Theme.px(Theme.phone ? 34 : 50)
         text: I18n.s.tvSection
         color: Theme.text
-        font.pixelSize: Theme.fontTitle
+        font.pixelSize: Theme.phone ? Theme.fontLarge * 1.3 : Theme.fontTitle
         font.bold: true
     }
     Text {
         anchors { left: heading.right; leftMargin: Theme.px(24); baseline: heading.baseline }
         text: Iptv.loading ? I18n.s.loading : Iptv.channelCount + " " + I18n.s.channels
         color: Theme.dim
+        font.pixelSize: Theme.phone ? Theme.fontSmall : Theme.fontNormal
+    }
+    // Phone: the guide, top right.
+    Text {
+        visible: Theme.phone && Iptv.channelCount > 0
+        anchors { right: parent.right; rightMargin: Theme.px(30); verticalCenter: heading.verticalCenter }
+        text: "▦  " + I18n.s.tvGuide
+        color: Theme.accent2
         font.pixelSize: Theme.fontNormal
+        font.bold: true
+        MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(20); onClicked: page.openGrid() }
     }
 
     // ------------------------------------------------------------ groups
 
+    // Phone: the groups as chips in a row, slid with the finger.
+    ListView {
+        id: groupChips
+        visible: Theme.phone && Iptv.channelCount > 0
+        anchors { top: heading.bottom; topMargin: Theme.px(28); left: parent.left; right: parent.right }
+        height: visible ? Theme.px(66) : 0
+        leftMargin: Theme.px(30); rightMargin: Theme.px(30)
+        orientation: ListView.Horizontal
+        boundsBehavior: Flickable.StopAtBounds
+        spacing: Theme.px(12)
+        clip: true
+        model: page.groupModel
+        delegate: Rectangle {
+            required property var modelData
+            required property int index
+            readonly property bool on: modelData.name === page.group
+            height: groupChips.height
+            width: chipText.implicitWidth + chipCount.implicitWidth + Theme.px(56)
+            radius: height / 2
+            color: on ? Theme.accent : Theme.panel
+            border.width: on ? 0 : 1
+            border.color: Theme.panel2
+            Row {
+                anchors.centerIn: parent
+                spacing: Theme.px(10)
+                Text {
+                    id: chipText
+                    text: page.groupLabel(modelData.name)
+                    color: parent.parent.on ? "white" : Theme.text
+                    font.pixelSize: Theme.fontNormal
+                    font.bold: parent.parent.on
+                }
+                Text {
+                    id: chipCount
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: modelData.count
+                    color: parent.parent.on ? "#d8d0ff" : Theme.dim
+                    font.pixelSize: Theme.fontSmall
+                }
+            }
+            MouseArea { anchors.fill: parent; onClicked: { page.selectGroup(modelData.name); channelList.positionViewAtBeginning() } }
+        }
+    }
+
     ListView {
         id: groupList
         anchors { top: heading.bottom; topMargin: Theme.px(36); left: parent.left; leftMargin: Theme.px(50); bottom: parent.bottom; bottomMargin: Theme.px(30) }
-        width: Theme.px(340)
+        width: Theme.phone ? 0 : Theme.px(340)
         clip: true
         spacing: Theme.px(4)
         keyNavigationEnabled: true
         highlightMoveDuration: Theme.normal
-        model: [{ name: "", count: Iptv.channelCount }]
-               .concat(page.favorites.length ? [{ name: page.favGroup, count: page.channelsOf(page.favGroup).length }] : [])
-               .concat(Iptv.groups)
-        visible: Iptv.channelCount > 0
+        model: page.groupModel
+        visible: Iptv.channelCount > 0 && !Theme.phone
 
         delegate: Rectangle {
             width: groupList.width
@@ -105,7 +165,7 @@ FocusScope {
             Behavior on color { ColorAnimation { duration: Theme.fast } }
             Text {
                 anchors { left: parent.left; leftMargin: Theme.px(20); right: countText.left; rightMargin: Theme.px(10); verticalCenter: parent.verticalCenter }
-                text: modelData.name === page.favGroup ? "★  " + I18n.s.tvFavorites : (modelData.name || I18n.s.allChannels)
+                text: page.groupLabel(modelData.name)
                 color: parent.sel ? "#111" : Theme.text
                 font.pixelSize: Theme.fontSmall
                 font.bold: parent.chosen
@@ -136,9 +196,12 @@ FocusScope {
 
     ListView {
         id: channelList
-        anchors { top: groupList.top; bottom: groupList.bottom; left: groupList.right; leftMargin: Theme.px(24); right: schedulePanel.left; rightMargin: Theme.px(24) }
+        anchors { top: Theme.phone ? groupChips.bottom : groupList.top; topMargin: Theme.phone ? Theme.px(22) : 0
+                  bottom: groupList.bottom
+                  left: Theme.phone ? parent.left : groupList.right; leftMargin: Theme.px(Theme.phone ? 24 : 24)
+                  right: Theme.phone ? parent.right : schedulePanel.left; rightMargin: Theme.px(24) }
         clip: true
-        spacing: Theme.px(6)
+        spacing: Theme.px(Theme.phone ? 12 : 6)
         keyNavigationEnabled: true
         highlightMoveDuration: Theme.normal
         highlightRangeMode: ListView.ApplyRange
@@ -151,9 +214,10 @@ FocusScope {
         delegate: Rectangle {
             id: ch
             width: channelList.width
-            height: Theme.px(96)
-            radius: Theme.px(14)
-            readonly property bool sel: ListView.isCurrentItem && channelList.activeFocus
+            height: Theme.px(Theme.phone ? 128 : 96)
+            radius: Theme.px(Theme.phone ? 20 : 14)
+            // Touch: no "selected" row, only the finger.
+            readonly property bool sel: !Theme.phone && ListView.isCurrentItem && channelList.activeFocus
             readonly property var nn: { page.tick; return Iptv.epgLoaded ? Iptv.nowNext(modelData.epgKey) : ({}) }
             color: sel ? Theme.focus : (cm.containsMouse ? Theme.panel2 : Theme.panel)
             scale: sel ? 1.02 : 1
@@ -163,7 +227,8 @@ FocusScope {
             Text {
                 id: num
                 anchors { left: parent.left; leftMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
-                width: Theme.px(50)
+                width: Theme.phone ? 0 : Theme.px(50)
+                visible: !Theme.phone
                 text: index + 1
                 color: ch.sel ? "#555" : Theme.dim
                 font.pixelSize: Theme.px(20)
@@ -172,10 +237,11 @@ FocusScope {
             Rectangle {
                 id: logoBox
                 anchors { left: num.right; leftMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
-                width: Theme.px(120); height: Theme.px(68)
-                radius: Theme.px(8)
+                width: Theme.px(Theme.phone ? 150 : 120); height: Theme.px(Theme.phone ? 96 : 68)
+                radius: Theme.px(Theme.phone ? 14 : 8)
                 color: "#26ffffff"
                 Image {
+                    id: logoImg
                     anchors.fill: parent
                     anchors.margins: Theme.px(6)
                     source: modelData.logo || ""
@@ -183,15 +249,25 @@ FocusScope {
                     asynchronous: true
                     sourceSize.height: height
                 }
+                // No logo (or it would not load): the channel's initials.
+                Text {
+                    anchors.centerIn: parent
+                    visible: logoImg.status !== Image.Ready
+                    text: String(modelData.name || "").replace(/\(.*?\)|\[.*?\]/g, "").trim().split(/\s+/).slice(0, 2)
+                          .map(function(w) { return w.charAt(0) }).join("").toUpperCase()
+                    color: ch.sel ? "#555" : Theme.accent2
+                    font.pixelSize: Theme.fontLarge
+                    font.bold: true
+                }
             }
             Column {
-                anchors { left: logoBox.right; leftMargin: Theme.px(20); right: parent.right; rightMargin: Theme.px(20); verticalCenter: parent.verticalCenter }
-                spacing: Theme.px(6)
+                anchors { left: logoBox.right; leftMargin: Theme.px(20); right: parent.right; rightMargin: Theme.px(Theme.phone ? 96 : 20); verticalCenter: parent.verticalCenter }
+                spacing: Theme.px(Theme.phone ? 8 : 6)
                 Text {
                     width: parent.width
-                    text: (page.isFav(modelData) ? "★ " : "") + modelData.name
+                    text: (page.isFav(modelData) && !Theme.phone ? "★ " : "") + modelData.name
                     color: ch.sel ? "#111" : Theme.text
-                    font.pixelSize: Theme.fontNormal
+                    font.pixelSize: Theme.phone ? Theme.fontNormal * 1.1 : Theme.fontNormal
                     font.bold: true
                     elide: Text.ElideRight
                 }
@@ -200,7 +276,7 @@ FocusScope {
                     visible: !!ch.nn.now
                     text: ch.nn.now ? ch.nn.now.title : ""
                     color: ch.sel ? "#444" : Theme.dim
-                    font.pixelSize: Theme.px(19)
+                    font.pixelSize: Theme.px(Theme.phone ? 21 : 19)
                     elide: Text.ElideRight
                 }
                 Rectangle {
@@ -217,6 +293,19 @@ FocusScope {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: { channelList.currentIndex = index; channelList.forceActiveFocus(); page.play(index) }
             }
+            // Phone: the star keeps the channel in Favoritos.
+            Item {
+                visible: Theme.phone
+                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                width: Theme.px(92)
+                Text {
+                    anchors.centerIn: parent
+                    text: page.isFav(modelData) ? "★" : "☆"
+                    color: page.isFav(modelData) ? "#fbbf24" : Theme.dim
+                    font.pixelSize: Theme.fontLarge * 1.1
+                }
+                MouseArea { anchors.fill: parent; onClicked: page.toggleFav(modelData) }
+            }
         }
         Keys.onLeftPressed: groupList.forceActiveFocus()
         Keys.onRightPressed: favBtn.forceActiveFocus()
@@ -229,10 +318,10 @@ FocusScope {
     Rectangle {
         id: schedulePanel
         anchors { top: groupList.top; bottom: groupList.bottom; right: parent.right; rightMargin: Theme.px(40) }
-        width: Theme.px(480)
+        width: Theme.phone ? 0 : Theme.px(480)
         radius: Theme.px(18)
         color: Theme.panel
-        visible: Iptv.channelCount > 0
+        visible: Iptv.channelCount > 0 && !Theme.phone
 
         readonly property var current: channelList.currentIndex >= 0 && channelList.currentIndex < page.channels.length
                                          ? page.channels[channelList.currentIndex] : null
@@ -337,7 +426,7 @@ FocusScope {
 
     property double gridFrom: 0          // left edge (ms), on a half hour
     property double gridAt: 0            // the moment chosen (ms)
-    readonly property double gridSpan: 3 * 3600000
+    readonly property double gridSpan: (Theme.phone ? 2 : 3) * 3600000
     readonly property double halfHour: 1800000
     function openGrid() {
         var now = Date.now()
@@ -380,18 +469,40 @@ FocusScope {
         anchors.fill: parent
         color: Theme.bg
         visible: page.gridMode
-        readonly property real labelW: Theme.px(330)
-        readonly property real timeW: width - labelW - Theme.px(100)
+        readonly property real side: Theme.px(Theme.phone ? 24 : 60)
+        readonly property real labelW: Theme.px(Theme.phone ? 190 : 330)
+        readonly property real timeW: width - labelW - side - Theme.px(Theme.phone ? 24 : 40)
         readonly property real msPx: timeW / page.gridSpan
-        readonly property real x0: Theme.px(60) + labelW
+        readonly property real x0: side + labelW
 
         Text {
             id: gridTitle
-            x: Theme.px(60); y: Theme.px(40)
-            text: I18n.s.tvGuide + (page.group ? "  ·  " + (page.group === page.favGroup ? I18n.s.tvFavorites : page.group) : "")
+            x: gridView.side; y: Theme.px(Theme.phone ? 34 : 40)
+            width: parent.width - x * 2 - (Theme.phone ? gridNav.width : 0)
+            text: (Theme.phone ? "‹  " : "") + I18n.s.tvGuide + (page.group ? "  ·  " + (page.group === page.favGroup ? I18n.s.tvFavorites : page.group) : "")
             color: Theme.text
-            font.pixelSize: Theme.fontTitle
+            font.pixelSize: Theme.phone ? Theme.fontLarge * 1.2 : Theme.fontTitle
             font.bold: true
+            elide: Text.ElideRight
+            // Phone: the title goes back to the list.
+            MouseArea { enabled: Theme.phone; anchors.fill: parent; onClicked: page.closeGrid() }
+        }
+        // Phone: earlier / later, half an hour at a time.
+        Row {
+            id: gridNav
+            visible: Theme.phone
+            anchors { right: parent.right; rightMargin: gridView.side; verticalCenter: gridTitle.verticalCenter }
+            spacing: Theme.px(34)
+            Repeater {
+                model: [-1, 1]
+                Text {
+                    required property int modelData
+                    text: modelData < 0 ? "◀" : "▶"
+                    color: Theme.accent2
+                    font.pixelSize: Theme.fontLarge
+                    MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(18); onClicked: page.gridStep(parent.modelData) }
+                }
+            }
         }
         // What the chosen programme is.
         Column {
@@ -425,7 +536,7 @@ FocusScope {
             width: gridView.timeW
             height: Theme.px(40)
             Repeater {
-                model: 6
+                model: Math.round(page.gridSpan / page.halfHour)
                 Text {
                     x: index * page.halfHour * gridView.msPx + Theme.px(8)
                     text: Qt.formatTime(new Date(page.gridFrom + index * page.halfHour), "hh:mm")
@@ -435,7 +546,7 @@ FocusScope {
         }
         ListView {
             id: guide
-            anchors { top: ruler.bottom; bottom: parent.bottom; bottomMargin: Theme.px(30); left: parent.left; leftMargin: Theme.px(60); right: parent.right; rightMargin: Theme.px(40) }
+            anchors { top: ruler.bottom; bottom: parent.bottom; bottomMargin: Theme.px(30); left: parent.left; leftMargin: gridView.side; right: parent.right; rightMargin: Theme.px(Theme.phone ? 24 : 40) }
             clip: true
             spacing: Theme.px(6)
             model: page.gridMode ? page.channels : []
@@ -449,6 +560,7 @@ FocusScope {
                 width: guide.width
                 height: Theme.px(78)
                 readonly property bool cur: ListView.isCurrentItem
+                readonly property int idx: index
                 readonly property var items: { page.tick; return page.rowItems(modelData) }
                 Rectangle {
                     width: gridView.labelW - Theme.px(10); height: parent.height
@@ -456,11 +568,13 @@ FocusScope {
                     color: gr.cur && guide.activeFocus ? Theme.panel2 : Theme.panel
                     Text {
                         anchors { left: parent.left; leftMargin: Theme.px(18); right: parent.right; rightMargin: Theme.px(12); verticalCenter: parent.verticalCenter }
-                        text: (index + 1) + "   " + (page.isFav(modelData) ? "★ " : "") + modelData.name
+                        text: (Theme.phone ? "" : (index + 1) + "   ") + (page.isFav(modelData) ? "★ " : "") + modelData.name
                         color: gr.cur ? Theme.text : Theme.dim
                         font.pixelSize: Theme.fontSmall; font.bold: gr.cur
                         elide: Text.ElideRight
                     }
+                    // A tap on the channel watches it.
+                    MouseArea { anchors.fill: parent; onClicked: { guide.currentIndex = index; page.play(index) } }
                 }
                 Item {
                     x: gridView.labelW
@@ -479,6 +593,16 @@ FocusScope {
                             height: parent.height
                             radius: Theme.px(10)
                             color: chosen ? Theme.focus : (onNow ? "#2a2c40" : Theme.panel)
+                            // A tap shows what it is (above); a second one watches.
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    if (parent.chosen) { page.play(gr.idx); return }
+                                    guide.currentIndex = gr.idx
+                                    guide.forceActiveFocus()
+                                    page.gridAt = Math.max(Date.now(), modelData.start.getTime())
+                                }
+                            }
                             Text {
                                 anchors { left: parent.left; leftMargin: Theme.px(14); right: parent.right; rightMargin: Theme.px(10); verticalCenter: parent.verticalCenter }
                                 text: modelData.title
