@@ -95,7 +95,7 @@ qt_add_qml_module(privatv
         qml/components/ShareDialog.qml
         qml/components/NoticeDialog.qml
         qml/components/DiagDialog.qml
-        qml/components/PhoneRail.qml
+        qml/components/PhoneTabs.qml
         qml/components/RoundCorners.qml
         qml/components/LineIcon.qml
         qml/components/LoadingGame.qml

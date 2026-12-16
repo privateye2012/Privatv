@@ -142,7 +142,8 @@ ApplicationWindow {
         StackView {
             id: stack
             anchors.fill: parent
-            anchors.leftMargin: win.fullScreen ? 0 : Theme.phone ? rail.width : Theme.px(100)
+            anchors.leftMargin: win.fullScreen || Theme.phone ? 0 : Theme.px(100)
+            anchors.bottomMargin: Theme.phone && !win.fullScreen ? tabs.height : 0
             focus: true
             initialItem: homePage
 
@@ -169,10 +170,10 @@ ApplicationWindow {
             Keys.onRightPressed: win.focusContent()
         }
 
-        PhoneRail {
-            id: rail
+        PhoneTabs {
+            id: tabs
             visible: Theme.phone && !win.fullScreen
-            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
             current: win.section
             z: 10
             onSelected: (s) => win.selectSection(s, true)

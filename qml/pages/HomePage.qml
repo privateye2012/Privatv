@@ -433,6 +433,15 @@ FocusScope {
         Row {
             id: brand
             x: Theme.px(28); y: Theme.px(30)
+            spacing: 0
+            Image {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Theme.px(64); height: width
+                source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+                sourceSize.width: 128; sourceSize.height: 128
+                mipmap: true
+            }
+            Item { width: Theme.px(16); height: 1 }
             Text { text: "Jimmy"; color: Theme.text; font.pixelSize: Theme.fontTitle * 0.78; font.bold: true }
             Text { text: "TV"; color: Theme.accent2; font.pixelSize: Theme.fontTitle * 0.78; font.bold: true }
         }

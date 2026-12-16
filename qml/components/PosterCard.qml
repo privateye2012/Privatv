@@ -113,7 +113,11 @@ Item {
                 id: retry
                 interval: 1500 + poster.tries * 2500
                 onTriggered: {
-                    var u = poster.source
+                    var u = String(poster.source)
+                    // A picture it could not read: metahub's other size
+                    // (another file, often another format) before the same again.
+                    if (u.indexOf("images.metahub.space/") >= 0 && poster.tries === 0)
+                        u = u.indexOf("/small/") >= 0 ? u.replace("/small/", "/medium/") : u.replace("/medium/", "/large/")
                     poster.tries++
                     poster.source = ""
                     poster.source = u

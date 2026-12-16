@@ -21,7 +21,11 @@ FocusScope {
     readonly property string title: I18n.s["game_" + game] || game
     readonly property color tint: game === "voa" ? "#a78bfa" : game === "corre" ? "#38bdf8" : game === "chuva" ? "#f472b6" : "#7dd3fc"
 
+    // A phone plays sideways: the game fills the screen.
+    Component.onDestruction: Playback.sideways = false
+    onVisibleChanged: Playback.sideways = visible
     Component.onCompleted: {
+        Playback.sideways = true
         // The game's scenery behind the "how to play".
         host.s = Games.create(game, replay ? Number(replay.seed) : Games.monthSeed(Arcade.month, game))
         host.best = Arcade.rankingOn ? Arcade.localBest(game) : Arcade.record(game)

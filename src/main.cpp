@@ -237,8 +237,11 @@ int main(int argc, char *argv[])
     // A film starts: once it is under way, hand back the memory the menus
     // used (freed JavaScript objects, the window's spare graphics caches,
     // and the heap's empty pages), so the box has the most room for video.
+    QObject::connect(Playback::instance(), &Playback::sidewaysChanged, &app, [] {
+        Platform::playing(Playback::isActive() || Playback::isSideways());
+    });
     QObject::connect(Playback::instance(), &Playback::activeChanged, &app, [&engine] {
-        Platform::playing(Playback::isActive());
+        Platform::playing(Playback::isActive() || Playback::isSideways());
         if (!Playback::isActive())
             return;
         QTimer::singleShot(8000, &engine, [&engine] {

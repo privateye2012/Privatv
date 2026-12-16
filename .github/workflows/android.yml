@@ -59,6 +59,9 @@ jobs:
           host: linux
           target: android
           arch: ${{ matrix.qtarch }}
+          # WebP and others: metahub sends many posters as WebP, which
+          # plain Qt for Android can't read ("Unsupported image format").
+          modules: qtimageformats
           extra: --autodesktop
           dir: ${{ runner.temp }}
           cache: true
