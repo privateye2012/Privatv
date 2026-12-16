@@ -138,21 +138,25 @@ FocusScope {
     // ------------------------------------------------------------ header
     Item {
         id: header
-        x: Theme.px(60); y: Theme.px(44)
-        width: parent.width - Theme.px(120)
-        height: Theme.px(190)
+        x: Theme.px(Theme.phone ? 24 : 60); y: Theme.px(44)
+        width: parent.width - Theme.px(Theme.phone ? 48 : 120)
+        height: Theme.phone ? prizeCol.y + (prizeCol.visible ? prizeCol.height : 0) : Theme.px(190)
 
         JimmyDog {
             id: headDog
-            size: Theme.px(96)
+            size: Theme.px(Theme.phone ? 80 : 96)
             y: Theme.px(10)
             running: true
         }
         Column {
+            id: headCol
             anchors { left: headDog.right; leftMargin: Theme.px(24); top: parent.top }
+            width: Theme.phone ? header.width - headDog.width - Theme.px(24) : implicitWidth
             spacing: Theme.px(6)
-            Text { text: I18n.s.arcadeTitle; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
+            Text { text: I18n.s.arcadeTitle; color: Theme.text; font.pixelSize: Theme.phone ? Theme.fontTitle * 0.8 : Theme.fontTitle; font.bold: true }
             Text {
+                width: Theme.phone ? parent.width : implicitWidth
+                wrapMode: Theme.phone ? Text.WordWrap : Text.NoWrap
                 text: page.ranked ? I18n.s.arcadeSubtitle : I18n.s.arcadeSubtitleLocal
                 color: Theme.dim; font.pixelSize: Theme.fontNormal
             }
@@ -192,23 +196,26 @@ FocusScope {
         }
         // The prize of the month and the time left.
         Column {
+            id: prizeCol
             visible: page.ranked
-            anchors { right: parent.right; top: parent.top }
+            // TV: top right; phone: under the title, full width.
+            x: Theme.phone ? 0 : parent.width - width
+            y: Theme.phone ? Math.max(headDog.y + headDog.height, headCol.height) + Theme.px(16) : 0
             spacing: Theme.px(4)
             Text {
-                anchors.right: parent.right
+                anchors.right: Theme.phone ? undefined : parent.right
                 text: (page.prize ? I18n.s.arcadePrizeOf : I18n.s.arcadeRankingOf).replace("%1", page.monthName(Arcade.month))
                 color: "#fbbf24"; font.pixelSize: Theme.fontSmall; font.bold: true
                 font.letterSpacing: Theme.px(1)
             }
             Row {
-                anchors.right: parent.right
+                anchors.right: Theme.phone ? undefined : parent.right
                 spacing: Theme.px(14)
                 Text {
                     anchors.baseline: daysText.baseline
                     text: page.prize || I18n.s.arcadeGlory
                     color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
-                    width: Math.min(implicitWidth, page.width * 0.32)
+                    width: Math.min(implicitWidth, page.width * (Theme.phone ? 0.5 : 0.32))
                     elide: Text.ElideRight
                 }
                 Text {
@@ -218,7 +225,7 @@ FocusScope {
                 }
             }
             Row {
-                anchors.right: parent.right
+                anchors.right: Theme.phone ? undefined : parent.right
                 spacing: Theme.px(6)
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
@@ -239,10 +246,13 @@ FocusScope {
     }
 
     // ------------------------------------------------------------ the games
-    Row {
+    // TV: the four in a line; phone: two by two.
+    Grid {
         id: cardRow
-        anchors { left: parent.left; leftMargin: Theme.px(60); top: header.bottom; topMargin: Theme.px(26) }
+        anchors { left: parent.left; leftMargin: Theme.px(Theme.phone ? 24 : 60); top: header.bottom; topMargin: Theme.px(26) }
+        columns: Theme.phone ? 2 : 4
         spacing: Theme.px(30)
+        rowSpacing: Theme.px(Theme.phone ? 24 : 30)
         Repeater {
             id: cards
             model: page.games
@@ -252,13 +262,14 @@ FocusScope {
                 required property int index
                 readonly property var topRows: page.boards[Arcade.month + "_" + modelData] || []
                 readonly property var mine: page.mines[modelData] || null
-                width: (page.width - Theme.px(120) - Theme.px(30) * 3) / 4
-                height: Theme.px(300)
+                width: Theme.phone ? (page.width - Theme.px(48) - Theme.px(30)) / 2
+                                   : (page.width - Theme.px(120) - Theme.px(30) * 3) / 4
+                height: Theme.phone ? art.height + nameCol.height + Theme.px(20) : Theme.px(300)
                 onActiveFocusChanged: if (activeFocus) page.current = index
 
                 Rectangle {
                     id: art
-                    width: parent.width; height: Theme.px(190)
+                    width: parent.width; height: Theme.phone ? width * 0.8 : Theme.px(190)
                     radius: Theme.px(18)
                     clip: true
                     scale: card.activeFocus ? 1.05 : 1
@@ -314,12 +325,15 @@ FocusScope {
                     }
                 }
                 Column {
+                    id: nameCol
                     anchors { top: art.bottom; topMargin: Theme.px(14); left: parent.left; right: parent.right }
                     spacing: Theme.px(4)
                     Text {
+                        width: parent.width
+                        elide: Text.ElideRight
                         text: I18n.s["game_" + card.modelData]
                         color: card.activeFocus ? "white" : Theme.text
-                        font.pixelSize: Theme.fontLarge * 0.9; font.bold: true
+                        font.pixelSize: Theme.phone ? Theme.fontNormal * 1.1 : Theme.fontLarge * 0.9; font.bold: true
                     }
                     Text {   // ranking off: the record of this box
                         visible: !page.ranked
@@ -354,6 +368,7 @@ FocusScope {
                 Keys.onRightPressed: if (index < cards.count - 1) cards.itemAt(index + 1).forceActiveFocus()
                 Keys.onUpPressed: { var h = page.headerBtns(); if (h.length) h[0].forceActiveFocus() }
                 Keys.onDownPressed: if (page.ranked) monthBtn.forceActiveFocus()
+                MouseArea { anchors.fill: parent; onClicked: Theme.nav.playGame(card.modelData) }
                 Keys.onReturnPressed: Theme.nav.playGame(modelData)
                 Keys.onEnterPressed: Theme.nav.playGame(modelData)
             }
@@ -364,8 +379,8 @@ FocusScope {
     Item {
         id: boardArea
         visible: page.ranked
-        anchors { left: parent.left; leftMargin: Theme.px(60); top: cardRow.bottom; topMargin: Theme.px(26); bottom: parent.bottom }
-        width: (parent.width - Theme.px(120)) * 0.6
+        anchors { left: parent.left; leftMargin: Theme.px(Theme.phone ? 24 : 60); top: cardRow.bottom; topMargin: Theme.px(26); bottom: parent.bottom }
+        width: Theme.phone ? parent.width - Theme.px(48) : (parent.width - Theme.px(120)) * 0.6
 
         Row {
             id: boardHead
@@ -503,7 +518,7 @@ FocusScope {
     // Ranking off: the records stay on this box.
     Text {
         visible: !page.ranked
-        anchors { left: parent.left; leftMargin: Theme.px(60); right: parent.right; rightMargin: Theme.px(60)
+        anchors { left: parent.left; leftMargin: Theme.px(Theme.phone ? 24 : 60); right: parent.right; rightMargin: Theme.px(Theme.phone ? 24 : 60)
                   top: cardRow.bottom; topMargin: Theme.px(40) }
         wrapMode: Text.WordWrap
         text: I18n.s.arcadeLocalHint
@@ -513,7 +528,7 @@ FocusScope {
 
     // ------------------------------------------------------------ side
     Column {
-        visible: page.ranked
+        visible: page.ranked && !Theme.phone
         anchors { left: boardArea.right; leftMargin: Theme.px(50); right: parent.right; rightMargin: Theme.px(60); top: boardArea.top }
         spacing: Theme.px(12)
         Text {

@@ -95,11 +95,11 @@ FocusScope {
     Keys.onDownPressed: (event) => { event.accepted = move(1) }
 
     component Header: Text {
-        topPadding: Theme.px(36)
+        topPadding: Theme.px(Theme.phone ? 22 : 36)
         bottomPadding: Theme.px(10)
         leftPadding: Theme.px(10)
         color: Theme.accent2
-        font.pixelSize: Theme.fontLarge
+        font.pixelSize: Theme.phone ? Theme.fontNormal : Theme.fontLarge
         font.bold: true
     }
     component Info: Text {
@@ -129,11 +129,11 @@ FocusScope {
         property string value: ""
         signal open()
         width: col.width
-        height: Theme.px(84)
+        height: Theme.px(Theme.phone ? 100 : 84)
         Rectangle {
             anchors.fill: parent
             radius: Theme.px(14)
-            color: nr.activeFocus ? Theme.panel2 : (ma.containsMouse ? Theme.panel : "transparent")
+            color: nr.activeFocus ? Theme.panel2 : (ma.containsMouse || Theme.phone ? Theme.panel : "transparent")
             border.color: nr.activeFocus ? Theme.focus : "transparent"
             border.width: Theme.px(3)
         }
@@ -165,16 +165,17 @@ FocusScope {
 
     Text {
         id: heading
-        x: Theme.px(60); y: Theme.px(50)
+        x: Theme.px(Theme.phone ? 24 : 60); y: Theme.px(Theme.phone ? 30 : 50)
         text: I18n.s.settings
         color: Theme.text
-        font.pixelSize: Theme.fontTitle
+        font.pixelSize: Theme.phone ? Theme.fontTitle * 0.82 : Theme.fontTitle
         font.bold: true
     }
 
     FocusScope {
         id: tabs
-        anchors { left: heading.left; leftMargin: -Theme.px(10); top: heading.bottom; topMargin: Theme.px(20); right: parent.right; rightMargin: Theme.px(60) }
+        anchors { left: Theme.phone ? parent.left : heading.left; leftMargin: Theme.phone ? 0 : -Theme.px(10); top: heading.bottom
+                  topMargin: Theme.px(Theme.phone ? 12 : 20); right: parent.right; rightMargin: Theme.phone ? 0 : Theme.px(60) }
         height: tabRow.height
         property int current: Math.max(0, page.cats.findIndex(function(c) { return c.key === page.cat }))
         function focusCurrent() { var b = tabRep.itemAt(current); if (b) b.forceActiveFocus() }
@@ -184,9 +185,28 @@ FocusScope {
             tabRep.itemAt(i).forceActiveFocus()
             return true
         }
+        // Phone: one line that slides sideways, not three lines of tabs.
+        function reveal(b) {
+            if (!Theme.phone || !b) return
+            var m = Theme.px(40)
+            if (b.x - m < tabFlick.contentX) tabFlick.contentX = Math.max(0, b.x - m)
+            else if (b.x + b.width + m > tabFlick.contentX + tabFlick.width)
+                tabFlick.contentX = Math.min(tabFlick.contentWidth - tabFlick.width, b.x + b.width + m - tabFlick.width)
+        }
+        Flickable {
+            id: tabFlick
+            width: parent.width
+            height: tabRow.height
+            contentWidth: Theme.phone ? tabRow.childrenRect.width + Theme.px(48) : width
+            interactive: Theme.phone
+            flickableDirection: Flickable.HorizontalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            clip: Theme.phone
+            Behavior on contentX { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
         Flow {
             id: tabRow
-            width: parent.width
+            x: Theme.phone ? Theme.px(14) : 0
+            width: Theme.phone ? Theme.px(4000) : parent.width
             spacing: Theme.px(10)
             Repeater {
                 id: tabRep
@@ -198,9 +218,11 @@ FocusScope {
                     selected: page.cat === modelData.key
                     onClicked: page.cat = modelData.key
                     // Walking along the tabs shows each category at once.
-                    onActiveFocusChanged: if (activeFocus) page.cat = modelData.key
+                    onActiveFocusChanged: if (activeFocus) { page.cat = modelData.key; tabs.reveal(this) }
+                    onSelectedChanged: if (selected) tabs.reveal(this)
                 }
             }
+        }
         }
         Keys.onLeftPressed: (event) => { if (!go(current - 1)) event.accepted = false }
         Keys.onRightPressed: go(current + 1)
@@ -213,7 +235,8 @@ FocusScope {
 
     Flickable {
         id: flick
-        anchors { top: tabs.bottom; topMargin: Theme.px(10); left: parent.left; leftMargin: Theme.px(50); right: parent.right; rightMargin: Theme.px(80); bottom: parent.bottom }
+        anchors { top: tabs.bottom; topMargin: Theme.px(10); left: parent.left; leftMargin: Theme.px(Theme.phone ? 20 : 50)
+                  right: parent.right; rightMargin: Theme.px(Theme.phone ? 20 : 80); bottom: parent.bottom }
         contentHeight: col.height + Theme.px(80)
         clip: true
         boundsBehavior: Flickable.StopAtBounds

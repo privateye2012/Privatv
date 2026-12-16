@@ -274,11 +274,11 @@ FocusScope {
         x: Theme.px(60); y: Theme.px(50)
         width: parent.width - Theme.px(120)
         height: Theme.px(80)
-        placeholderText: page.jimmy ? I18n.s.jimmyPlaceholder : "⌕  " + I18n.s.searchHint
+        placeholderText: page.jimmy ? I18n.s.jimmyPlaceholder : I18n.s.searchHint
         placeholderTextColor: Theme.dim
         color: Theme.text
         font.pixelSize: page.jimmy ? Theme.fontNormal : Theme.fontLarge
-        leftPadding: page.jimmy ? Theme.px(92) : Theme.px(30)
+        leftPadding: page.jimmy ? Theme.px(92) : Theme.px(80)
         selectByMouse: true
         background: Rectangle {
             radius: height / 2
@@ -286,6 +286,12 @@ FocusScope {
             border.color: field.activeFocus ? Theme.focus : (page.jimmy ? Theme.accent : Theme.panel2)
             border.width: Theme.px(3)
             Behavior on color { ColorAnimation { duration: Theme.normal } }
+            LineIcon {
+                visible: !page.jimmy
+                anchors { left: parent.left; leftMargin: Theme.px(30); verticalCenter: parent.verticalCenter }
+                width: Theme.px(34); height: width
+                name: "search"; color: Theme.dim
+            }
             // Jimmy listens: his face at the start of the box.
             Image {
                 visible: page.jimmy

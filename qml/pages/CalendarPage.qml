@@ -205,16 +205,22 @@ FocusScope {
         width: Theme.phone ? parent.width - Theme.px(48) : Theme.px(620)
         height: Theme.px(72)
         y: Theme.phone ? head.y + head.height + Theme.px(16) : head.y + Theme.px(8)
-        placeholderText: "⌕  " + I18n.s.calendarSearch
+        placeholderText: I18n.s.calendarSearch
         placeholderTextColor: Theme.dim
         color: Theme.text
         font.pixelSize: Theme.fontNormal
-        leftPadding: Theme.px(30)
+        leftPadding: Theme.px(76)
         background: Rectangle {
             radius: height / 2
             color: Theme.panel
             border.color: field.activeFocus ? Theme.focus : Theme.panel2
             border.width: Theme.px(3)
+            // Drawn, not a font glyph: phones may not have the symbol.
+            LineIcon {
+                anchors { left: parent.left; leftMargin: Theme.px(28); verticalCenter: parent.verticalCenter }
+                width: Theme.px(32); height: width
+                name: "search"; color: Theme.dim
+            }
         }
         onTextChanged: searchTimer.restart()
         Keys.onDownPressed: results.visible ? results.forceActiveFocus() : filters.forceActiveFocus()

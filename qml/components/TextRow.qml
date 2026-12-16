@@ -16,14 +16,14 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         radius: Theme.px(14)
-        color: row.activeFocus ? Theme.panel2 : "transparent"
+        color: row.activeFocus ? Theme.panel2 : (Theme.phone ? Theme.panel : "transparent")
         border.color: row.activeFocus ? Theme.focus : "transparent"
         border.width: Theme.px(3)
     }
 
     Column {
         id: col
-        anchors { left: parent.left; right: parent.right; margins: Theme.px(24); verticalCenter: parent.verticalCenter }
+        anchors { left: parent.left; right: parent.right; margins: Theme.px(Theme.phone ? 26 : 24); verticalCenter: parent.verticalCenter }
         spacing: Theme.px(8)
         Text { text: row.label; color: Theme.text; font.pixelSize: Theme.fontNormal }
         TextField {

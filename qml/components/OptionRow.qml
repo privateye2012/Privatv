@@ -10,8 +10,8 @@ FocusScope {
     property var value
     signal chosen(var value)
 
-    // On a phone (upright) the name goes on its own line, the choice under it.
-    height: Theme.phone ? col.implicitHeight + valueBox.height + Theme.px(34)
+    // Name on the left, the choice on the right (on a phone too: a card per row).
+    height: Theme.phone ? Math.max(Theme.px(100), col.implicitHeight + Theme.px(36))
                         : Math.max(Theme.px(84), col.implicitHeight + Theme.px(28))
 
     readonly property int index: {
@@ -28,7 +28,7 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         radius: Theme.px(14)
-        color: opt.activeFocus ? Theme.panel2 : (mouse.containsMouse ? Theme.panel : "transparent")
+        color: opt.activeFocus ? Theme.panel2 : (mouse.containsMouse || Theme.phone ? Theme.panel : "transparent")
         border.color: opt.activeFocus ? Theme.focus : "transparent"
         border.width: Theme.px(3)
         Behavior on color { ColorAnimation { duration: Theme.fast } }
@@ -36,9 +36,9 @@ FocusScope {
 
     Column {
         id: col
-        x: Theme.px(Theme.phone ? 18 : 24)
-        y: Theme.phone ? Theme.px(14) : (opt.height - implicitHeight) / 2
-        width: (Theme.phone ? opt.width : valueBox.x) - x - Theme.px(20)
+        x: Theme.px(Theme.phone ? 26 : 24)
+        y: (opt.height - implicitHeight) / 2
+        width: valueBox.x - x - Theme.px(20)
         spacing: Theme.px(4)
         Text { text: opt.label; color: Theme.text; font.pixelSize: Theme.fontNormal; width: parent.width; elide: Text.ElideRight }
         Text { visible: opt.hint !== ""; text: opt.hint; color: Theme.dim; font.pixelSize: Theme.px(18); width: parent.width; wrapMode: Text.WordWrap }
@@ -46,26 +46,26 @@ FocusScope {
 
     Row {
         id: valueBox
-        x: opt.width - width - Theme.px(Theme.phone ? 12 : 20)
-        y: Theme.phone ? col.y + col.implicitHeight + Theme.px(6) : (opt.height - height) / 2
-        spacing: Theme.px(14)
+        x: opt.width - width - Theme.px(Theme.phone ? 18 : 20)
+        y: (opt.height - height) / 2
+        spacing: Theme.px(Theme.phone ? 8 : 14)
         Text {
-            text: "‹"; color: opt.activeFocus ? Theme.text : Theme.dim; font.pixelSize: Theme.px(40)
+            text: "‹"; color: opt.activeFocus ? Theme.text : Theme.dim; font.pixelSize: Theme.px(Theme.phone ? 34 : 40)
             anchors.verticalCenter: parent.verticalCenter
             MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(10); onClicked: { opt.forceActiveFocus(); opt.step(-1) } }
         }
         Text {
-            width: Theme.px(Theme.phone ? 330 : 300)
+            width: Theme.phone ? Math.min(implicitWidth, opt.width * 0.4) : Theme.px(300)
             horizontalAlignment: Text.AlignHCenter
             anchors.verticalCenter: parent.verticalCenter
             text: opt.index >= 0 ? opt.options[opt.index].label : String(opt.value)
             color: opt.activeFocus ? Theme.accent2 : Theme.text
-            font.pixelSize: Theme.fontNormal
+            font.pixelSize: Theme.phone ? Theme.fontSmall * 1.1 : Theme.fontNormal
             font.bold: true
             elide: Text.ElideRight
         }
         Text {
-            text: "›"; color: opt.activeFocus ? Theme.text : Theme.dim; font.pixelSize: Theme.px(40)
+            text: "›"; color: opt.activeFocus ? Theme.text : Theme.dim; font.pixelSize: Theme.px(Theme.phone ? 34 : 40)
             anchors.verticalCenter: parent.verticalCenter
             MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(10); onClicked: { opt.forceActiveFocus(); opt.step(1) } }
         }
