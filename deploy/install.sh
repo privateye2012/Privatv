@@ -20,7 +20,7 @@ echo "==> A instalar dependências"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
-    build-essential cmake pkg-config git ca-certificates curl python3 \
+    build-essential cmake pkg-config git ca-certificates curl unzip python3 \
     qt6-base-dev qt6-declarative-dev libqt6opengl6-dev qt6-qpa-plugins \
     qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
     qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript \
@@ -37,6 +37,27 @@ if curl -fsSL -o /usr/local/bin/yt-dlp.new https://github.com/yt-dlp/yt-dlp/rele
     chmod 755 /usr/local/bin/yt-dlp
 else
     echo "Aviso: não foi possível descarregar o yt-dlp; os trailers não vão funcionar." >&2
+fi
+
+# YouTube now needs a JavaScript engine for yt-dlp to find the video (without
+# one, most trailers do not start). Deno is the one yt-dlp uses by itself.
+# Updated at most once a week (it is ~40 MB to download).
+DENO=/usr/local/bin/deno
+case "$(uname -m)" in
+    aarch64|arm64) DENO_ARCH=aarch64-unknown-linux-gnu ;;
+    x86_64|amd64)  DENO_ARCH=x86_64-unknown-linux-gnu ;;
+    *)             DENO_ARCH="" ;;
+esac
+if [ -n "$DENO_ARCH" ] && { [ ! -x "$DENO" ] || [ -n "$(find "$DENO" -mtime +7 2>/dev/null)" ]; }; then
+    echo "==> A instalar Deno (para o yt-dlp ler o YouTube)"
+    TMPD=$(mktemp -d)
+    if curl -fsSL -o "$TMPD/deno.zip" "https://github.com/denoland/deno/releases/latest/download/deno-$DENO_ARCH.zip" \
+        && unzip -q -o "$TMPD/deno.zip" -d "$TMPD" && "$TMPD/deno" --version >/dev/null 2>&1; then
+        install -m 755 "$TMPD/deno" "$DENO"
+    else
+        echo "Aviso: não foi possível instalar o Deno; os trailers podem não arrancar." >&2
+    fi
+    rm -rf "$TMPD"
 fi
 
 echo "==> A compilar (pode demorar alguns minutos na box)"

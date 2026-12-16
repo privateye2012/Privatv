@@ -69,7 +69,7 @@ A mesma app, do mesmo código, também corre em **boxes Android TV, telemóveis 
 
 **Atualizações:** a app vê sozinha se há uma Release mais nova (como na box Linux) e, em Definições → Sobre → Procurar atualizações, descarrega-a e abre o instalador do Android. Tudo o que muda no Linux chega assim ao Android.
 
-**Diferenças no Android:** o Wi-Fi, o Bluetooth e a saída de som são os do Android (não aparecem nas Definições); o vídeo usa o descodificador do aparelho (MediaCodec); os sons dos menus, os trailers do YouTube e o acerto automático das legendas pela voz ainda não funcionam (precisam de programas que só existem no Linux).
+**Diferenças no Android:** o Wi-Fi, o Bluetooth e a saída de som são os do Android (não aparecem nas Definições); o vídeo usa o descodificador do aparelho (MediaCodec); os sons dos menus e o acerto automático das legendas pela voz ainda não funcionam (precisam de programas que só existem no Linux). Os trailers não tocam dentro da app (falta o yt-dlp): o botão **Trailer** abre-o na app do YouTube, e o trailer automático do Início fica desligado.
 
 **Chave de assinatura (uma vez só).** O Android só atualiza uma app assinada sempre com a mesma chave. Sem ela, o GitHub assina com uma chave temporária e publica a Release só como **teste**: dá para instalar, mas a app não a encontra em «Procurar atualizações» nem a instala por cima. Para criar a chave, na box Linux:
 
@@ -226,6 +226,8 @@ Ao mudar de qualidade dentro do filme, enquanto a nova carrega aparece o jogo do
 **A seguir**: nos últimos 40 segundos de um episódio aparece no canto um cartão com o próximo (imagem, T1E6 e o nome) e uma contagem de 15 s. OK passa já; Voltar deixa-te ver os créditos. No fim, o próximo começa sozinho, sem sair do leitor, e o episódio que acabou fica com ✓. Enquanto o cartão está no ecrã, a box já procura as fontes do próximo e começa a ligar ao melhor torrent, por isso ele arranca quase de imediato.
 
 **Séries**: as temporadas estão na horizontal («3 temporadas · Temporada 1 · Temporada 2…») e por baixo os episódios em cartões, com imagem, nome e resumo em português (TMDB), duração de cada episódio e barra do que já viste. A página abre na temporada e no episódio onde ficaste (ou no primeiro que ainda não viste). Em cada episódio, ↓ chega ao **✓** para o marcar como visto.
+
+Na box, os trailers (o do Início e o botão Trailer) tocam com o **yt-dlp**, que hoje precisa também do **Deno** para ler o YouTube; o `install.sh` instala os dois (e atualiza-os). Sem o Deno, a maior parte dos trailers não arranca.
 
 Na página de um filme ou série, no canto superior direito estão só símbolos: **▷ Trailer**, **♡ Favorito**, **✓ Visto** e **✕ A ver**.
 

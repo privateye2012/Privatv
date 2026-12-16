@@ -197,6 +197,12 @@ FocusScope {
 
     function playTrailer() {
         if (!trailer) return
+        // Android has no yt-dlp to read YouTube inside the app: the
+        // YouTube app (or the browser) plays it.
+        if (Qt.platform.os === "android") {
+            Qt.openUrlExternally("https://www.youtube.com/watch?v=" + trailer.key)
+            return
+        }
         Theme.nav.play({
             url: "https://www.youtube.com/watch?v=" + trailer.key,
             title: "Trailer · " + (meta.name || ""),
