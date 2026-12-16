@@ -41,6 +41,8 @@ class Arcade : public QObject
     Q_PROPERTY(int prizes READ prizes NOTIFY accountChanged)          // prizes won by this account
     // config/public: prize, sponsorName, sponsorText, sponsorUrl, sponsorUntil,
     // supportText, supportUrl, supportMbway, organizer, contact. Empty: not set.
+    // The support* ones also come from config/support.json (built in) or
+    // /etc/privatv/support.json; Firestore's, when set, win.
     Q_PROPERTY(QVariantMap config READ config NOTIFY configChanged)
     Q_PROPERTY(bool sponsored READ sponsored NOTIFY configChanged)     // a sponsor, not past its date
     Q_PROPERTY(bool canSupport READ canSupport NOTIFY configChanged)   // a way to donate is set
@@ -63,7 +65,7 @@ public:
     bool online() const;
     bool isAdmin() const { return m_admin; }
     int prizes() const { return m_prizes; }
-    QVariantMap config() const { return m_config; }
+    QVariantMap config() const;
     bool sponsored() const;
     bool canSupport() const;
     bool rankingOn() const;
@@ -128,6 +130,7 @@ private:
     bool m_admin = false;
     int m_prizes = 0;
     QVariantMap m_config;
+    QVariantMap m_support;          // support.json: how to donate, without Firestore
     bool m_sponsored = false;
     bool m_limited = false;
     int m_revision = 0;

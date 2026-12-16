@@ -1,0 +1,6 @@
+{
+  "_comment": "Apoiar o JIMMY (Definições → Sobre). supportUrl: a página de donativos (Ko-fi, GitHub Sponsors, Buy Me a Coffee...), mostrada como QR na TV e como botão no telemóvel. supportMbway: opcional (fica público). supportText: opcional, troca o texto de cima. Vazio: o botão aparece na mesma, só com o texto.",
+  "supportUrl": "",
+  "supportMbway": "",
+  "supportText": ""
+}

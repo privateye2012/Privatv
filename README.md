@@ -396,6 +396,20 @@ O Firestore não avisa sozinho, por isso a app vai ver as novidades de 2 em 2 mi
 O JIMMY tem um motor de streaming de torrents integrado (porta 11470, compatível com o do Stremio):
 descarrega só a parte que estás a ver e apaga tudo uns minutos depois de parares. Enquanto o vídeo está a dar, também envia a outras pessoas as partes que já descarregou (é assim que os torrents funcionam).
 
+## Apoiar o JIMMY
+
+Em Definições → Sobre (e na Arcada) há **♥ Apoiar o JIMMY**: um texto curto, o aviso de que o JIMMY não incentiva a pirataria (o donativo apoia o trabalho na app, nunca conteúdo) e a forma de doar. Na TV aparece um QR; no telemóvel, o botão **Abrir página de donativos**. Quem doa não recebe nada a mais: a app é igual para todos.
+
+A forma de doar põe-se em `config/support.json` (vem com a app) ou em `/etc/privatv/support.json` (só nessa box):
+
+```json
+{ "supportUrl": "https://ko-fi.com/o-teu-nome", "supportMbway": "", "supportText": "" }
+```
+
+`supportMbway` é opcional e fica público (quem abrir o Apoiar vê o número). Sem nada preenchido, o botão aparece na mesma, com "A forma de doar vai aparecer aqui em breve".
+
+Na página de um filme ou série não se fala de fontes: aparece só **Ver** (ou Continuar). O leitor procura a fonte quando se carrega em Ver, e só então diz alguma coisa se não houver nenhuma.
+
 ## Aviso legal
 
-O JIMMY é um leitor: não aloja, não vende nem fornece filmes, séries ou canais, e não recebe dinheiro por nenhum conteúdo. Vem só com extensões oficiais (Cinemeta, OpenSubtitles, WatchHub e YouTube) e não traz, não sugere nem desbloqueia extensões de terceiros: em Extensões → Descobrir aparecem só essas quatro, numa lista que está dentro da app (não vem de nenhum catálogo de fora). Outra extensão só se instala colando o endereço dela. O que cada pessoa instala e vê é da sua responsabilidade: usa só fontes a que tenhas direito. O mesmo texto está na app, em Definições → Sobre → Aviso legal.
+**O JIMMY não incentiva nem apoia a pirataria.** É um leitor: não aloja, não vende nem fornece filmes, séries ou canais, e não recebe dinheiro por nenhum conteúdo. Vem só com extensões oficiais (Cinemeta, OpenSubtitles, WatchHub e YouTube) e não traz, não sugere nem desbloqueia extensões de terceiros: em Extensões → Descobrir aparecem só essas quatro, numa lista que está dentro da app (não vem de nenhum catálogo de fora). Outra extensão só se instala colando o endereço dela. O que cada pessoa instala e vê é da sua responsabilidade: usa só fontes a que tenhas direito. O mesmo texto está na app, em Definições → Sobre → Aviso legal.

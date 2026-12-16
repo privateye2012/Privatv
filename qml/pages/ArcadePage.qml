@@ -69,9 +69,11 @@ FocusScope {
         notice.show({
             title: I18n.s.supportTitle,
             body: esc(cfg.supportText || I18n.s.supportTextDefault)
+                  + "<br><br><b>" + esc(I18n.s.supportNoPiracyTitle) + "</b><br>" + esc(I18n.s.supportNoPiracy)
                   + (cfg.supportMbway ? "<br><br><b>MB WAY:</b>  " + esc(cfg.supportMbway) : ""),
             note: I18n.s.supportDisclaimer,
-            qrUrl: cfg.supportUrl || "", qrCaption: I18n.s.qrScanSupport
+            qrUrl: cfg.supportUrl || "", qrCaption: I18n.s.qrScanSupport,
+            openUrl: cfg.supportUrl || "", openLabel: I18n.s.supportOpen
         })
     }
 

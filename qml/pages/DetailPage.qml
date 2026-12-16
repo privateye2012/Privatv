@@ -186,7 +186,9 @@ FocusScope {
             if (/^(episode|episódio|episodio|épisode)\s*\d+$/i.test(name)) name = ""
             return "T" + (n.season || 1) + "E" + (n.episode || n.number || 1) + (name ? "  ·  " + name : "")
         }
-        return [meta.runtime || "", q, I18n.s.autoBestSource].filter(function(x) { return x }).join("  ·  ")
+        // Nothing about sources here: the player looks for one when "Ver"
+        // is pressed (and only then says if there is none).
+        return [meta.runtime || "", q].filter(function(x) { return x }).join("  ·  ")
     }
     function mainProgress() {
         var r = resumeEntry
@@ -404,8 +406,7 @@ FocusScope {
             width: corner.width
             height: corner.height
         }
-        // One clear action to start (or carry on): the best source starts
-        // by itself. Films can still pick one by hand, beside it.
+        // One clear action to start (or carry on): the player does the rest.
         Row {
             spacing: Theme.px(40)
             PlayAction {
@@ -416,22 +417,11 @@ FocusScope {
                 focus: true
                 onClicked: page.playMain()
                 Keys.onUpPressed: corner.enter()
-                Keys.onRightPressed: if (!page.isSeries) pickBtn.forceActiveFocus()
                 Keys.onDownPressed: {
-                    if (!page.isSeries) pickBtn.forceActiveFocus()
-                    else if (page.seasons.length > 1) seasonTabs.forceActiveFocus()
+                    if (!page.isSeries) return
+                    if (page.seasons.length > 1) seasonTabs.forceActiveFocus()
                     else if (episodeList.count) episodeList.forceActiveFocus()
                 }
-            }
-            TvButton {
-                id: pickBtn
-                visible: !page.isSeries
-                anchors.verticalCenter: playBtn.verticalCenter
-                text: page.showSources ? I18n.s.hideSources : I18n.s.pickSource + "  ›"
-                onClicked: { page.showSources = !page.showSources; if (page.showSources) sourceRow.forceActiveFocus() }
-                Keys.onLeftPressed: playBtn.forceActiveFocus()
-                Keys.onUpPressed: corner.enter()
-                Keys.onDownPressed: if (page.showSources) sourceRow.forceActiveFocus()
             }
         }
     }
@@ -636,31 +626,6 @@ FocusScope {
         Keys.onDownPressed: corner.down()
     }
 
-    // ------------------------------------------------------------ sources (movies)
-
-    Text {
-        visible: !Theme.phone && !page.isSeries && !!page.resumeEntry && page.showSources
-        anchors { left: sourceRow.left; bottom: sourceRow.top; bottomMargin: Theme.px(10) }
-        text: page.resumeEntry ? "▶ " + I18n.s.resumeAt + " " + page.clock(page.resumeEntry.position) : ""
-        color: Theme.accent2
-        font.pixelSize: Theme.fontSmall
-    }
-    property bool showSources: false
-    SourceRow {
-        id: sourceRow
-        visible: !Theme.phone && !page.isSeries && page.showSources
-        opacity: visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
-        enabled: visible
-        anchors { left: parent.left; leftMargin: Theme.px(70); right: parent.right }
-        // Right under the synopsis (with room for the "continue at" line),
-        // never past the bottom of the screen.
-        y: Math.min(info.y + info.height + Theme.px(70), page.height - height - Theme.px(40))
-        meta: page.meta
-        videoId: page.isSeries ? "" : page.preview.id
-        videoTitle: page.meta.name || page.preview.name || ""
-        Keys.onUpPressed: pickBtn.forceActiveFocus()
-    }
     function clock(sec) {
         sec = Math.floor(sec || 0)
         var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60
@@ -999,16 +964,6 @@ FocusScope {
                 }
 
                 Rectangle { x: Theme.px(30); width: parent.width - Theme.px(60); height: 1; color: "#22ffffff" }
-
-                // Films: no list of sources here, as on the TV: "Ver" picks
-                // the best one by itself.
-                SourceRow {
-                    visible: false
-                    x: Theme.px(30); width: parent.width - Theme.px(60)
-                    meta: page.meta
-                    videoId: page.isSeries ? "" : page.preview.id
-                    videoTitle: page.meta.name || page.preview.name || ""
-                }
 
                 // Series: the seasons as words, then the episodes in a list.
                 Flickable {

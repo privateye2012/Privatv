@@ -3,6 +3,9 @@
 #include "settings.h"
 
 #include <QDateTime>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QTimeZone>
@@ -22,6 +25,18 @@ Arcade::Arcade(Settings *settings, Accounts *accounts, QNetworkAccessManager *na
     : QObject(parent), m_settings(settings), m_accounts(accounts), m_nam(nam)
 {
     m_month = month();
+    // How to donate ("Apoiar o JIMMY"): the box's own file, else the built-in one.
+    for (const QString &path : {QStringLiteral("/etc/privatv/support.json"), QStringLiteral(":/PrivaTV/config/support.json")}) {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly))
+            continue;
+        const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+        for (const char *key : {"supportUrl", "supportMbway", "supportText"})
+            if (!o[key].toString().trimmed().isEmpty())
+                m_support[key] = o[key].toString().trimmed();
+        if (!m_support.isEmpty())
+            break;
+    }
     // A new month starts a new ranking.
     m_clock.setInterval(60 * 1000);
     connect(&m_clock, &QTimer::timeout, this, [this] {
@@ -107,9 +122,19 @@ bool Arcade::sponsored() const
     return until <= 0 || nowMs() < until;
 }
 
+QVariantMap Arcade::config() const
+{
+    QVariantMap c = m_config;
+    for (auto it = m_support.begin(); it != m_support.end(); ++it)
+        if (c.value(it.key()).toString().isEmpty())
+            c[it.key()] = it.value();
+    return c;
+}
+
 bool Arcade::canSupport() const
 {
-    return !m_config.value("supportUrl").toString().isEmpty() || !m_config.value("supportMbway").toString().isEmpty();
+    const QVariantMap c = config();
+    return !c.value("supportUrl").toString().isEmpty() || !c.value("supportMbway").toString().isEmpty();
 }
 
 // ------------------------------------------------------------ month

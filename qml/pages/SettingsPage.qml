@@ -10,6 +10,20 @@ FocusScope {
 
     readonly property bool android: Qt.platform.os === "android"
     function esc(t) { return String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
+    function showSupport() {
+        var cfg = Arcade.config
+        var url = cfg.supportUrl || ""
+        notice.show({
+            title: I18n.s.supportTitle,
+            body: esc(cfg.supportText || I18n.s.supportTextDefault)
+                  + "<br><br><b>" + esc(I18n.s.supportNoPiracyTitle) + "</b><br>" + esc(I18n.s.supportNoPiracy)
+                  + (cfg.supportMbway ? "<br><br><b>MB WAY:</b>  " + esc(cfg.supportMbway) : "")
+                  + (!url && !cfg.supportMbway ? "<br><br>" + esc(I18n.s.supportSoon) : ""),
+            note: I18n.s.supportDisclaimer,
+            qrUrl: url, qrCaption: I18n.s.qrScanSupport,
+            openUrl: url, openLabel: I18n.s.supportOpen
+        })
+    }
     function onOff() { return [{ value: true, label: I18n.s.on }, { value: false, label: I18n.s.off }] }
     function langList() {
         return I18n.languages.map(function(l) { return { value: l.code, label: l.name } })
@@ -744,6 +758,13 @@ FocusScope {
                 width: col.width
                 spacing: Theme.px(6)
                 Header { text: I18n.s.about }
+                // Donations: always here. Who gives gets nothing more (the app is
+                // the same for everyone), and the text says plainly that JIMMY
+                // does not encourage piracy.
+                ActionRow {
+                    text: "♥  " + I18n.s.supportTitle
+                    onClicked: page.showSupport()
+                }
                 Info { visible: System.temperature > 0
                        text: I18n.s.boxTemp + ": " + System.temperature + " °C" + (System.hot ? "  ·  " + I18n.s.boxTempHot : "") }
                 Info { text: "JIMMY · " + I18n.s.version + " " + Qt.application.version + (Updater.version ? " (" + Updater.version + ")" : "") }
@@ -765,17 +786,6 @@ FocusScope {
                         : Updater.state === "available" ? (Updater.canUpdate ? I18n.s.updateAvailable : I18n.s.updateManual)
                         : Updater.state === "error" ? (Updater.detail === "network" ? I18n.s.updateNoNet : I18n.s.updateNoGit)
                         : ""
-                }
-                ActionRow {
-                    visible: Arcade.canSupport
-                    text: "♥  " + I18n.s.supportTitle
-                    onClicked: notice.show({
-                        title: I18n.s.supportTitle,
-                        body: page.esc(Arcade.config.supportText || I18n.s.supportTextDefault)
-                              + (Arcade.config.supportMbway ? "<br><br><b>MB WAY:</b>  " + page.esc(Arcade.config.supportMbway) : ""),
-                        note: I18n.s.supportDisclaimer,
-                        qrUrl: Arcade.config.supportUrl || "", qrCaption: I18n.s.qrScanSupport
-                    })
                 }
                 ActionRow {
                     text: I18n.s.legalTitle

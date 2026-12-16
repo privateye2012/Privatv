@@ -144,6 +144,7 @@ qt_add_qml_module(privatv
         web/share.html
         assets/jimmy-logo.svg
         config/cloud.json
+        config/support.json
         assets/jimmy-logo.png
         assets/jimmy-run.png
 )

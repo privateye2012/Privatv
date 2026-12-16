@@ -17,15 +17,18 @@ FocusScope {
     property string note: ""         // the small print under the text
     property string qrUrl: ""
     property string qrCaption: ""
+    property string openUrl: ""      // a phone opens it in the browser (a QR would be on its own screen)
+    property string openLabel: ""
     property Item returnFocus: null
 
     function show(props) {
         title = props.title || ""; tag = props.tag || ""; body = props.body || ""; note = props.note || ""
         qrUrl = props.qrUrl || ""; qrCaption = props.qrCaption || ""
+        openUrl = props.openUrl || ""; openLabel = props.openLabel || ""
         returnFocus = Window.activeFocusItem
         flick.contentY = 0
         visible = true
-        Qt.callLater(function() { closeBtn.forceActiveFocus() })
+        Qt.callLater(function() { (openBtn.visible ? openBtn : closeBtn).forceActiveFocus() })
     }
     function close() {
         visible = false
@@ -57,7 +60,7 @@ FocusScope {
 
         Rectangle {
             id: qrBox
-            visible: dlg.qrUrl !== ""
+            visible: dlg.qrUrl !== "" && !(Theme.phone && dlg.openUrl !== "")
             x: Theme.phone ? (box.width - width) / 2 : box.pad; y: box.pad
             width: visible ? (Theme.phone ? Math.min(box.width - box.pad * 2, Theme.px(320)) : Theme.px(360)) : 0; height: width
             radius: Theme.px(18)
@@ -134,10 +137,22 @@ FocusScope {
                 color: Theme.dim; font.pixelSize: Theme.px(18)
                 wrapMode: Text.WordWrap
             }
-            TvButton {
-                id: closeBtn
-                text: I18n.s.close
-                onClicked: dlg.close()
+            Row {
+                spacing: Theme.px(10)
+                TvButton {
+                    id: openBtn
+                    visible: Theme.phone && dlg.openUrl !== ""
+                    primary: true
+                    text: dlg.openLabel
+                    onClicked: Qt.openUrlExternally(dlg.openUrl)
+                    KeyNavigation.right: closeBtn
+                }
+                TvButton {
+                    id: closeBtn
+                    text: I18n.s.close
+                    onClicked: dlg.close()
+                    KeyNavigation.left: openBtn
+                }
             }
         }
     }
