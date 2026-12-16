@@ -34,10 +34,22 @@ FocusScope {
 
     property bool controlsVisible: true
     // Subtitles move up while the bar is on screen, so they never sit on it.
-    // Paused with the episodes along the bottom: higher still.
-    readonly property int subMargin: !controlsVisible ? 34 : (showEpisodes ? 300 : 130)
+    // Paused with the episodes along the bottom: higher still. mpv counts
+    // in a 720-high screen; the bar's top is where the controls start.
+    readonly property int subMargin: !controlsVisible || height <= 0 ? 34
+        : Math.max(130, Math.round((height - seekArea.y) / height * 720) + 16)
     onSubMarginChanged: mpv.setProp("sub-margin-y", subMargin)
     property bool menuOpen: false
+    // The player's own sizes, bigger than the menus elsewhere: for fingers
+    // on a phone held sideways (where the TV layout would be tiny) and to
+    // read them from the sofa on a TV.
+    readonly property bool touch: System.touchScreen
+    readonly property real cu: touch ? Math.max(Theme.u, Math.min(width, height) / 500 * (Settings.values.uiScale || 1))
+                                     : Theme.u * 1.25
+    function cp(v) { return Math.round(v * cu) }
+    readonly property int fSmall: cp(20)
+    readonly property int fNormal: cp(24)
+    readonly property int fLarge: cp(32)
     property string errorText: ""
     property bool subtitlesLoaded: false
     property int volume: 100
@@ -780,6 +792,9 @@ FocusScope {
             page.toVideo(); mpv.togglePause(); page.showControls()
         }
         onClicked: (m) => {
+            // A menu open (subtitles, audio, quality...): a tap anywhere
+            // else just closes it.
+            if (page.menuOpen) { page.closeMenu(); return }
             var touch = Qt.platform.os === "android"
             if (!touch) { page.toVideo(); mpv.togglePause(); page.showControls(); return }
             var sd = side(m.x)
@@ -842,7 +857,7 @@ FocusScope {
 
         Rectangle {
             anchors { left: parent.left; right: parent.right; top: parent.top }
-            height: Theme.px(200)
+            height: page.cp(200)
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "#cc000000" }
                 GradientStop { position: 1.0; color: "#00000000" }
@@ -850,7 +865,7 @@ FocusScope {
         }
         Rectangle {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: Theme.px(page.showEpisodes ? 620 : 300)
+            height: page.cp(page.showEpisodes ? 620 : 300)
             Behavior on height { NumberAnimation { duration: Theme.normal } }
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "#00000000" }
@@ -860,38 +875,38 @@ FocusScope {
         }
 
         Row {
-            anchors { left: parent.left; top: parent.top; margins: Theme.px(50) }
-            spacing: Theme.px(24)
+            anchors { left: parent.left; top: parent.top; margins: page.cp(50) }
+            spacing: page.cp(24)
             Image {
                 visible: page.isLive && status === Image.Ready
                 source: page.isLive ? (page.channel.logo || "") : ""
-                height: Theme.px(80); width: Theme.px(140)
+                height: page.cp(80); width: page.cp(140)
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
-                sourceSize.height: Theme.px(80)
+                sourceSize.height: page.cp(80)
             }
             Column {
-                spacing: Theme.px(6)
+                spacing: page.cp(6)
                 Text {
                     text: page.isLive ? page.channel.name : page.title
                     color: "white"
-                    font.pixelSize: Theme.fontLarge
+                    font.pixelSize: page.fLarge
                     font.bold: true
                 }
                 Text {
                     visible: text !== ""
                     text: page.isLive ? I18n.s.live : page.subtitle
                     color: page.isLive ? Theme.danger : Theme.accent2
-                    font.pixelSize: Theme.fontNormal
+                    font.pixelSize: page.fNormal
                     font.bold: page.isLive
                 }
             }
         }
         Text {
             id: clock
-            anchors { right: parent.right; top: parent.top; margins: Theme.px(50) }
+            anchors { right: parent.right; top: parent.top; margins: page.cp(50) }
             color: "white"
-            font.pixelSize: Theme.fontLarge
+            font.pixelSize: page.fLarge
             Timer {
                 interval: 15000; repeat: true; triggeredOnStart: true
                 running: overlay.visible
@@ -902,23 +917,23 @@ FocusScope {
         // Live: what is on now and next.
         Column {
             visible: page.isLive
-            anchors { left: parent.left; right: parent.right; bottom: buttonsRow.top; margins: Theme.px(50); bottomMargin: Theme.px(30) }
-            spacing: Theme.px(10)
+            anchors { left: parent.left; right: parent.right; bottom: buttonsRow.top; margins: page.cp(50); bottomMargin: page.cp(30) }
+            spacing: page.cp(10)
             property var nn: page.isLive && Iptv.epgLoaded ? Iptv.nowNext(page.channel.epgKey) : ({})
             Text {
                 visible: !!parent.nn.now
                 text: parent.nn.now ? I18n.s.now + ":  " + parent.nn.now.title : ""
-                color: "white"; font.pixelSize: Theme.fontNormal; font.bold: true
+                color: "white"; font.pixelSize: page.fNormal; font.bold: true
             }
             Rectangle {
                 visible: !!parent.nn.now
-                width: parent.width; height: Theme.px(6); radius: height / 2; color: "#40ffffff"
+                width: parent.width; height: page.cp(6); radius: height / 2; color: "#40ffffff"
                 Rectangle { width: parent.width * (parent.parent.nn.now ? parent.parent.nn.now.progress : 0); height: parent.height; radius: height / 2; color: Theme.accent }
             }
             Text {
                 visible: !!parent.nn.next
                 text: parent.nn.next ? I18n.s.next + " (" + Qt.formatTime(parent.nn.next.start, "hh:mm") + "):  " + parent.nn.next.title : ""
-                color: Theme.dim; font.pixelSize: Theme.fontSmall
+                color: Theme.dim; font.pixelSize: page.fSmall
             }
         }
 
@@ -926,26 +941,26 @@ FocusScope {
         Item {
             id: seekArea
             visible: !page.isLive
-            anchors { left: parent.left; right: parent.right; bottom: buttonsRow.top; margins: Theme.px(50); bottomMargin: Theme.px(30) }
-            height: Theme.px(40)
+            anchors { left: parent.left; right: parent.right; bottom: buttonsRow.top; margins: page.cp(50); bottomMargin: page.cp(30) }
+            height: page.cp(40)
             Text {
                 id: posText
                 anchors { left: parent.left; verticalCenter: bar.verticalCenter }
                 text: page.fmt(mpv.position)
-                color: "white"; font.pixelSize: Theme.fontSmall
+                color: "white"; font.pixelSize: page.fSmall
             }
             Text {
                 id: durText
                 anchors { right: parent.right; verticalCenter: bar.verticalCenter }
                 text: page.fmt(mpv.duration)
-                color: "white"; font.pixelSize: Theme.fontSmall
+                color: "white"; font.pixelSize: page.fSmall
             }
             Rectangle {
                 id: bar
-                anchors { left: posText.right; right: durText.left; margins: Theme.px(24); verticalCenter: parent.verticalCenter }
+                anchors { left: posText.right; right: durText.left; margins: page.cp(24); verticalCenter: parent.verticalCenter }
                 // Selected (← / → move the film): thicker, with a dot on the
                 // position, so it is clear the arrows are on it.
-                height: page.barFocused ? Theme.px(18) : barMouse.containsMouse ? Theme.px(12) : Theme.px(6)
+                height: page.barFocused ? page.cp(18) : barMouse.containsMouse ? page.cp(12) : page.cp(6)
                 Behavior on height { NumberAnimation { duration: Theme.fast } }
                 radius: height / 2
                 color: page.barFocused ? "#60ffffff" : "#40ffffff"
@@ -966,36 +981,36 @@ FocusScope {
                     visible: page.barFocused
                     x: playedPart.width - width / 2
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Theme.px(30); height: width; radius: width / 2
+                    width: page.cp(30); height: width; radius: width / 2
                     color: "white"
                 }
                 MouseArea {
                     id: barMouse
                     anchors.fill: parent
-                    anchors.margins: -Theme.px(14)
+                    anchors.margins: -page.cp(14)
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: (m) => { if (mpv.duration > 0) mpv.seekAbsolute(mpv.duration * Math.max(0, Math.min(1, (m.x - Theme.px(14)) / bar.width))) }
+                    onClicked: (m) => { if (mpv.duration > 0) mpv.seekAbsolute(mpv.duration * Math.max(0, Math.min(1, (m.x - page.cp(14)) / bar.width))) }
                 }
             }
         }
 
         Row {
             id: buttonsRow
-            anchors { left: parent.left; bottom: episodesStrip.visible ? episodesStrip.top : parent.bottom; margins: Theme.px(50); bottomMargin: Theme.px(episodesStrip.visible ? 30 : 50) }
-            spacing: Theme.px(16)
+            anchors { left: parent.left; bottom: episodesStrip.visible ? episodesStrip.top : parent.bottom; margins: page.cp(50); bottomMargin: page.cp(episodesStrip.visible ? 30 : 50) }
+            spacing: page.cp(16)
             // Play / pause drawn as shapes, so it sits right in the middle.
             Rectangle {
                 id: playPauseBtn
-                width: Theme.px(64); height: width; radius: width / 2
+                width: page.cp(64); height: width; radius: width / 2
                 activeFocusOnTab: true
                 // Same look as the other buttons: no fill, a line under it when selected.
                 color: "transparent"
                 scale: activeFocus ? 1.12 : 1
                 Rectangle {
-                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: -Theme.px(2) }
-                    height: Theme.px(3); radius: height / 2
-                    width: playPauseBtn.activeFocus ? Theme.px(36) : 0
+                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: -page.cp(2) }
+                    height: page.cp(3); radius: height / 2
+                    width: playPauseBtn.activeFocus ? page.cp(36) : 0
                     color: Theme.accent
                     Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
                 }
@@ -1004,16 +1019,16 @@ FocusScope {
                 Row {
                     visible: !mpv.paused
                     anchors.centerIn: parent
-                    spacing: Theme.px(7)
-                    Rectangle { width: Theme.px(7); height: Theme.px(24); radius: Theme.px(2); color: playPauseBtn.ink }
-                    Rectangle { width: Theme.px(7); height: Theme.px(24); radius: Theme.px(2); color: playPauseBtn.ink }
+                    spacing: page.cp(7)
+                    Rectangle { width: page.cp(7); height: page.cp(24); radius: page.cp(2); color: playPauseBtn.ink }
+                    Rectangle { width: page.cp(7); height: page.cp(24); radius: page.cp(2); color: playPauseBtn.ink }
                 }
                 Canvas {
                     id: playIcon
                     visible: mpv.paused
                     // A triangle looks centred when nudged right a little.
-                    anchors { centerIn: parent; horizontalCenterOffset: Theme.px(3) }
-                    width: Theme.px(22); height: Theme.px(26)
+                    anchors { centerIn: parent; horizontalCenterOffset: page.cp(3) }
+                    width: page.cp(22); height: page.cp(26)
                     property color ink: playPauseBtn.ink
                     onInkChanged: requestPaint()
                     onVisibleChanged: requestPaint()
@@ -1023,7 +1038,7 @@ FocusScope {
                         c.beginPath(); c.moveTo(0, 0); c.lineTo(width, height / 2); c.lineTo(0, height); c.closePath(); c.fill()
                     }
                 }
-                MouseArea { id: ppMouse; anchors.fill: parent; hoverEnabled: true; onClicked: { mpv.togglePause(); page.showControls() } }
+                MouseArea { id: ppMouse; anchors.fill: parent; hoverEnabled: true; onClicked: { if (page.menuOpen) { page.closeMenu(); return } mpv.togglePause(); page.showControls() } }
                 Keys.onReturnPressed: { mpv.togglePause(); page.showControls() }
                 Keys.onEnterPressed: { mpv.togglePause(); page.showControls() }
                 KeyNavigation.right: audioBtn
@@ -1070,7 +1085,7 @@ FocusScope {
                 KeyNavigation.left: qualityBtn.visible ? qualityBtn : subsBtn
                 KeyNavigation.right: introBtn.visible ? introBtn : null
             }
-            TvButton {
+            TvButton { unit: page.cu;
                 id: introBtn
                 visible: page.canMarkIntro
                 anchors.verticalCenter: playPauseBtn.verticalCenter
@@ -1087,26 +1102,26 @@ FocusScope {
         Item {
             id: episodesStrip
             visible: page.showEpisodes
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Theme.px(50) }
-            height: visible ? Theme.px(250) : 0
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: page.cp(50) }
+            height: visible ? page.cp(page.touch ? 175 : 250) : 0
             Text {
                 id: epsTitle
                 text: I18n.s.episodesTitle
                 color: "white"
-                font.pixelSize: Theme.fontNormal; font.bold: true
+                font.pixelSize: page.fNormal; font.bold: true
             }
             ListView {
                 id: epsList
-                anchors { top: epsTitle.bottom; topMargin: Theme.px(14); left: parent.left; right: parent.right; bottom: parent.bottom }
+                anchors { top: epsTitle.bottom; topMargin: page.cp(14); left: parent.left; right: parent.right; bottom: parent.bottom }
                 orientation: ListView.Horizontal
-                spacing: Theme.px(22)
+                spacing: page.cp(22)
                 focus: true
                 clip: false
                 model: page.comingEpisodes
                 keyNavigationEnabled: true
                 highlightRangeMode: ListView.ApplyRange
-                preferredHighlightBegin: Theme.px(320)
-                preferredHighlightEnd: width - Theme.px(400)
+                preferredHighlightBegin: page.cp(320)
+                preferredHighlightEnd: width - page.cp(page.touch ? 270 : 400)
                 highlightMoveDuration: Theme.normal
                 // Opens on the episode playing now: the earlier ones to the left.
                 onVisibleChanged: if (visible) { currentIndex = page.currentEpisodeIndex; positionViewAtIndex(currentIndex, ListView.Center) }
@@ -1116,14 +1131,14 @@ FocusScope {
                     required property int index
                     readonly property bool lit: ListView.isCurrentItem && epsList.activeFocus
                     readonly property bool playing: modelData.id === page.videoId
-                    width: Theme.px(300); height: epsList.height
+                    width: page.cp(page.touch ? 200 : 300); height: epsList.height
                     Rectangle {
                         id: epThumb
                         width: parent.width; height: width * 9 / 16
-                        radius: Theme.px(10)
+                        radius: page.cp(10)
                         color: Theme.panel2
                         border.color: parent.lit ? "white" : parent.playing ? Theme.accent : "transparent"
-                        border.width: Theme.px(3)
+                        border.width: page.cp(3)
                         scale: parent.lit ? 1.05 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.fast } }
                         clip: true
@@ -1136,10 +1151,10 @@ FocusScope {
                         }
                     }
                     Text {
-                        anchors { top: epThumb.bottom; topMargin: Theme.px(8); left: parent.left; right: parent.right }
+                        anchors { top: epThumb.bottom; topMargin: page.cp(8); left: parent.left; right: parent.right }
                         text: (parent.playing ? "▶ " : "") + page.episodeLabel(modelData)
                         color: parent.lit ? "white" : parent.playing ? Theme.accent2 : "#c8c8d6"
-                        font.pixelSize: Theme.fontSmall; font.bold: parent.lit
+                        font.pixelSize: page.fSmall; font.bold: parent.lit
                         elide: Text.ElideRight
                     }
                     MouseArea { anchors.fill: parent; onClicked: page.playEpisode(modelData) }
@@ -1161,13 +1176,13 @@ FocusScope {
         property string extra: ""
         signal clicked()
         activeFocusOnTab: true
-        width: Math.max(Theme.px(64), sym.width + (extraText.visible ? extraText.implicitWidth + Theme.px(10) : 0))
-        height: Theme.px(64)
+        width: Math.max(page.cp(64), sym.width + (extraText.visible ? extraText.implicitWidth + page.cp(10) : 0))
+        height: page.cp(64)
         readonly property bool lit: activeFocus || ibMouse.containsMouse
         Item {
             id: sym
             anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-            width: ib.badge ? badgeBox.width : Theme.px(40); height: Theme.px(40)
+            width: ib.badge ? badgeBox.width : page.cp(40); height: page.cp(40)
             scale: ib.activeFocus ? 1.15 : 1
             Behavior on scale { NumberAnimation { duration: Theme.fast } }
             LineIcon {
@@ -1175,45 +1190,45 @@ FocusScope {
                 anchors.fill: parent
                 name: ib.icon
                 color: ib.lit ? "white" : "#c8c8d6"
-                line: Theme.px(3)
+                line: page.cp(3)
             }
             Rectangle {
                 id: badgeBox
                 visible: !!ib.badge
                 anchors.verticalCenter: parent.verticalCenter
-                width: badgeText.implicitWidth + Theme.px(16); height: Theme.px(32)
-                radius: Theme.px(6)
+                width: badgeText.implicitWidth + page.cp(16); height: page.cp(32)
+                radius: page.cp(6)
                 color: "transparent"
-                border.color: ib.lit ? "white" : "#c8c8d6"; border.width: Theme.px(2)
+                border.color: ib.lit ? "white" : "#c8c8d6"; border.width: page.cp(2)
                 Text {
                     id: badgeText
                     anchors.centerIn: parent
                     text: ib.badge
                     color: ib.lit ? "white" : "#c8c8d6"
-                    font.pixelSize: Theme.px(18); font.bold: true
+                    font.pixelSize: page.cp(18); font.bold: true
                 }
             }
         }
         Text {
             id: extraText
             visible: ib.extra !== ""
-            anchors { left: sym.right; leftMargin: Theme.px(10); verticalCenter: parent.verticalCenter }
+            anchors { left: sym.right; leftMargin: page.cp(10); verticalCenter: parent.verticalCenter }
             text: ib.extra
             color: Theme.accent2
-            font.pixelSize: Theme.fontSmall; font.bold: true
+            font.pixelSize: page.fSmall; font.bold: true
         }
         Text {
-            anchors { top: parent.bottom; topMargin: Theme.px(2); horizontalCenter: sym.horizontalCenter }
+            anchors { top: parent.bottom; topMargin: page.cp(2); horizontalCenter: sym.horizontalCenter }
             text: ib.text
             color: "white"
-            font.pixelSize: Theme.px(16)
+            font.pixelSize: page.cp(16)
             opacity: ib.activeFocus ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.fast } }
         }
         Rectangle {
-            anchors { horizontalCenter: sym.horizontalCenter; bottom: parent.bottom; bottomMargin: -Theme.px(2) }
-            height: Theme.px(3); radius: height / 2
-            width: ib.activeFocus ? Theme.px(36) : 0
+            anchors { horizontalCenter: sym.horizontalCenter; bottom: parent.bottom; bottomMargin: -page.cp(2) }
+            height: page.cp(3); radius: height / 2
+            width: ib.activeFocus ? page.cp(36) : 0
             color: Theme.accent
             Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
         }
@@ -1227,10 +1242,10 @@ FocusScope {
     Item {
         id: introCard
         anchors { right: parent.right; bottom: parent.bottom
-                  bottomMargin: page.controlsVisible ? Theme.px(250) : Theme.px(190) }
+                  bottomMargin: page.controlsVisible ? page.cp(250) : page.cp(190) }
         Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
-        width: introRow.implicitWidth + Theme.px(200)
-        height: Theme.px(110)
+        width: introRow.implicitWidth + page.cp(200)
+        height: page.cp(110)
         opacity: page.introShown ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.normal } }
@@ -1244,21 +1259,21 @@ FocusScope {
         }
         Row {
             id: introRow
-            anchors { right: parent.right; rightMargin: Theme.px(60); verticalCenter: parent.verticalCenter }
-            spacing: Theme.px(18)
+            anchors { right: parent.right; rightMargin: page.cp(60); verticalCenter: parent.verticalCenter }
+            spacing: page.cp(18)
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: I18n.s.introSkipKeys
-                color: Theme.dim; font.pixelSize: Theme.px(17)
+                color: Theme.dim; font.pixelSize: page.cp(17)
             }
             Text {
                 id: introLabel
                 text: "⏭  " + I18n.s.introSkip
-                color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+                color: Theme.text; font.pixelSize: page.fNormal; font.bold: true
                 style: Text.Raised; styleColor: "#80000000"
                 Rectangle {
-                    anchors { left: parent.left; right: parent.right; top: parent.bottom; topMargin: Theme.px(4) }
-                    height: Theme.px(3); radius: height / 2
+                    anchors { left: parent.left; right: parent.right; top: parent.bottom; topMargin: page.cp(4) }
+                    height: page.cp(3); radius: height / 2
                     color: Theme.text
                 }
             }
@@ -1268,12 +1283,12 @@ FocusScope {
     // "A seguir": the next episode, with the time left before it starts.
     Rectangle {
         id: upNextCard
-        anchors { right: parent.right; rightMargin: Theme.px(60); bottom: parent.bottom
-                  bottomMargin: page.controlsVisible ? Theme.px(190) : Theme.px(70) }
+        anchors { right: parent.right; rightMargin: page.cp(60); bottom: parent.bottom
+                  bottomMargin: page.controlsVisible ? page.cp(190) : page.cp(70) }
         Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
-        width: Math.min(parent.width - Theme.px(24), Theme.px(640))
-        height: Theme.px(150)
-        radius: Theme.px(18)
+        width: Math.min(parent.width - page.cp(24), page.cp(640))
+        height: page.cp(150)
+        radius: page.cp(18)
         color: "#e6101119"
         border.color: Qt.rgba(1, 1, 1, 0.08)
         opacity: page.upNextShown ? 1 : 0
@@ -1284,7 +1299,7 @@ FocusScope {
         Image {
             id: upNextThumb
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-            width: visible ? Theme.px(240) : 0
+            width: visible ? page.cp(240) : 0
             visible: status === Image.Ready
             source: page.nextEpisode ? (page.nextEpisode.thumbnail || page.meta.background || "") : ""
             fillMode: Image.PreserveAspectCrop
@@ -1292,29 +1307,29 @@ FocusScope {
             asynchronous: true
         }
         Column {
-            anchors { left: upNextThumb.right; leftMargin: Theme.px(22); right: parent.right; rightMargin: Theme.px(22); verticalCenter: parent.verticalCenter }
-            spacing: Theme.px(6)
+            anchors { left: upNextThumb.right; leftMargin: page.cp(22); right: parent.right; rightMargin: page.cp(22); verticalCenter: parent.verticalCenter }
+            spacing: page.cp(6)
             Text {
                 text: I18n.s.upNext.arg(page.upNextLeft)
-                color: Theme.accent2; font.pixelSize: Theme.fontSmall; font.bold: true
+                color: Theme.accent2; font.pixelSize: page.fSmall; font.bold: true
             }
             Text {
                 width: parent.width
                 text: page.nextEpisode ? page.episodeLabel(page.nextEpisode) : ""
-                color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+                color: Theme.text; font.pixelSize: page.fNormal; font.bold: true
                 elide: Text.ElideRight
             }
             Text {
                 width: parent.width
                 text: I18n.s.upNextKeys
-                color: Theme.dim; font.pixelSize: Theme.px(17)
+                color: Theme.dim; font.pixelSize: page.cp(17)
                 elide: Text.ElideRight
             }
         }
         // The time left, as a line that empties.
         Rectangle {
             anchors { left: parent.left; bottom: parent.bottom }
-            height: Theme.px(4)
+            height: page.cp(4)
             color: Theme.accent
             width: parent.width * page.upNextLeft / 15
             Behavior on width { NumberAnimation { duration: 1000 } }
@@ -1328,14 +1343,14 @@ FocusScope {
         visible: opacity > 0
         opacity: 0
         Behavior on opacity { NumberAnimation { duration: Theme.normal } }
-        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.px(40) }
-        width: bannerText.implicitWidth + Theme.px(60); height: Theme.px(80); radius: Theme.px(16)
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: page.cp(40) }
+        width: bannerText.implicitWidth + page.cp(60); height: page.cp(80); radius: page.cp(16)
         color: "#cc161824"
         Text {
             id: bannerText
             anchors.centerIn: parent
             text: page.isLive ? (page.channelIndex + 1) + "  ·  " + page.channel.name : ""
-            color: "white"; font.pixelSize: Theme.fontLarge; font.bold: true
+            color: "white"; font.pixelSize: page.fLarge; font.bold: true
         }
         Timer { id: bannerTimer; interval: 2500; onTriggered: banner.opacity = 0 }
     }
@@ -1860,19 +1875,19 @@ FocusScope {
         opacity: 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.fast } }
-        anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: Theme.px(50) }
-        width: Theme.px(70); height: Theme.px(300); radius: Theme.px(16)
+        anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: page.cp(50) }
+        width: page.cp(70); height: page.cp(300); radius: page.cp(16)
         color: "#cc161824"
         Rectangle {
-            anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: Theme.px(46) }
-            width: Theme.px(10); radius: width / 2
-            height: (parent.height - Theme.px(80)) * page.volume / 130
+            anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: page.cp(46) }
+            width: page.cp(10); radius: width / 2
+            height: (parent.height - page.cp(80)) * page.volume / 130
             color: Theme.accent
         }
         Text {
-            anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: Theme.px(10) }
+            anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: page.cp(10) }
             text: page.volume
-            color: "white"; font.pixelSize: Theme.px(20)
+            color: "white"; font.pixelSize: page.cp(20)
         }
         Timer { id: volTimer; interval: 1500; onTriggered: volumeOsd.opacity = 0 }
     }
@@ -1883,32 +1898,32 @@ FocusScope {
     Rectangle {
         id: syncPanel
         visible: page.manualSync
-        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.px(40) }
-        width: syncPanelCol.width + Theme.px(64)
-        height: syncPanelCol.height + Theme.px(36)
-        radius: Theme.px(22)
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: page.cp(40) }
+        width: syncPanelCol.width + page.cp(64)
+        height: syncPanelCol.height + page.cp(36)
+        radius: page.cp(22)
         color: "#e0101119"
         border.color: Qt.rgba(1, 1, 1, 0.08)
         Column {
             id: syncPanelCol
             anchors.centerIn: parent
-            spacing: Theme.px(6)
+            spacing: page.cp(6)
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: I18n.s.subSyncManual
-                color: Theme.dim; font.pixelSize: Theme.fontSmall; font.bold: true
+                color: Theme.dim; font.pixelSize: page.fSmall; font.bold: true
             }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: Theme.px(34)
+                spacing: page.cp(34)
                 Text {
                     text: "−"; color: minusArea.pressed ? Theme.accent2 : Theme.text
                     font.pixelSize: Theme.fontTitle; font.bold: true
                     anchors.verticalCenter: parent.verticalCenter
-                    MouseArea { id: minusArea; anchors.fill: parent; anchors.margins: -Theme.px(16); onClicked: page.nudgeSub(-0.1) }
+                    MouseArea { id: minusArea; anchors.fill: parent; anchors.margins: -page.cp(16); onClicked: page.nudgeSub(-0.1) }
                 }
                 Text {
-                    width: Theme.px(230); horizontalAlignment: Text.AlignHCenter
+                    width: page.cp(230); horizontalAlignment: Text.AlignHCenter
                     text: page.delayLabel()
                     color: "white"; font.pixelSize: Theme.fontTitle; font.bold: true
                     anchors.verticalCenter: parent.verticalCenter
@@ -1917,13 +1932,13 @@ FocusScope {
                     text: "+"; color: plusArea.pressed ? Theme.accent2 : Theme.text
                     font.pixelSize: Theme.fontTitle; font.bold: true
                     anchors.verticalCenter: parent.verticalCenter
-                    MouseArea { id: plusArea; anchors.fill: parent; anchors.margins: -Theme.px(16); onClicked: page.nudgeSub(0.1) }
+                    MouseArea { id: plusArea; anchors.fill: parent; anchors.margins: -page.cp(16); onClicked: page.nudgeSub(0.1) }
                 }
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: I18n.s.subSyncKeys
-                color: Theme.dim; font.pixelSize: Theme.fontSmall
+                color: Theme.dim; font.pixelSize: page.fSmall
                 MouseArea { anchors.fill: parent; onClicked: page.endManualSync(true) }
             }
         }
@@ -1933,10 +1948,23 @@ FocusScope {
         id: menu
         visible: page.menuOpen
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-        width: Math.min(parent.width, Theme.px(660))
+        width: Math.min(parent.width, page.cp(660))
         color: "#f0101119"
         readonly property bool subs: page.menuMode === "subs"
         onVisibleChanged: if (visible) { page.syncMsg = ""; (subs ? subList : page.menuMode === "quality" ? qualityList : page.menuMode === "sleep" ? sleepList : audioList).forceActiveFocus() }
+
+        // Taps on the menu's empty space stay in the menu (they would reach
+        // the video behind it and close it).
+        MouseArea { anchors.fill: parent; onWheel: (w) => w.accepted = true }
+        // ✕ for fingers (on a TV, Back closes it).
+        Text {
+            visible: page.touch
+            anchors { right: parent.right; top: parent.top; margins: page.cp(26) }
+            text: "✕"
+            color: closeMouse.pressed ? "white" : Theme.dim
+            font.pixelSize: page.fLarge
+            MouseArea { id: closeMouse; anchors.fill: parent; anchors.margins: -page.cp(20); onClicked: page.closeMenu() }
+        }
 
         readonly property var audioTracks: mpv.tracks.filter(function(t) { return t.type === "audio" })
         // Only the languages chosen in Definições (subtitles inside the
@@ -1968,37 +1996,37 @@ FocusScope {
         }
 
         Text {
-            x: Theme.px(40); y: Theme.px(40)
+            x: page.cp(40); y: page.cp(40)
             text: menu.subs ? I18n.s.subtitles : page.menuMode === "quality" ? I18n.s.quality : page.menuMode === "sleep" ? I18n.s.sleepTimer : I18n.s.audio
-            color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
+            color: Theme.text; font.pixelSize: page.fLarge; font.bold: true
         }
         TrackList {
             id: audioList
             visible: page.menuMode === "audio"
             kind: "aid"
             model: menu.audioTracks
-            height: voiceBox.y - y - Theme.px(20)
+            height: voiceBox.y - y - page.cp(20)
             downTarget: voiceRow.children[0]
         }
         // Clearer voices, changed at once and kept (Definições › Vozes mais claras).
         Column {
             id: voiceBox
             visible: page.menuMode === "audio"
-            x: Theme.px(40)
-            width: menu.width - Theme.px(80)
-            anchors { bottom: parent.bottom; bottomMargin: Theme.px(36) }
-            spacing: Theme.px(14)
+            x: page.cp(40)
+            width: menu.width - page.cp(80)
+            anchors { bottom: parent.bottom; bottomMargin: page.cp(36) }
+            spacing: page.cp(14)
             Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
             Text {
                 text: I18n.s.voice
-                color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+                color: Theme.text; font.pixelSize: page.fNormal; font.bold: true
             }
             Row {
                 id: voiceRow
-                spacing: Theme.px(18)
+                spacing: page.cp(18)
                 Repeater {
                     model: [{ v: "off", t: I18n.s.off }, { v: "clear", t: I18n.s.voiceClear }, { v: "night", t: I18n.s.voiceNight }]
-                    TvButton {
+                    TvButton { unit: page.cu;
                         required property var modelData
                         required property int index
                         text: ((Settings.values.voice || "off") === modelData.v ? "● " : "") + modelData.t
@@ -2012,7 +2040,7 @@ FocusScope {
             Text {
                 width: parent.width
                 text: I18n.s.voiceHint
-                color: Theme.dim; font.pixelSize: Theme.fontSmall
+                color: Theme.dim; font.pixelSize: page.fSmall
                 wrapMode: Text.WordWrap
             }
         }
@@ -2041,8 +2069,8 @@ FocusScope {
             visible: menu.subs
             kind: "sid"
             model: menu.subTracks
-            y: syncBox.y + syncBox.height + Theme.px(10)
-            height: menu.height - y - Theme.px(24)
+            y: syncBox.y + syncBox.height + page.cp(10)
+            height: menu.height - y - page.cp(24)
             upTarget: syncBox.below === subList ? syncManual : syncBox.below
         }
 
@@ -2052,32 +2080,32 @@ FocusScope {
         Column {
             id: syncBox
             visible: menu.subs
-            x: Theme.px(40); y: Theme.px(104)
-            width: menu.width - Theme.px(80)
-            spacing: Theme.px(10)
+            x: page.cp(40); y: page.cp(104)
+            width: menu.width - page.cp(80)
+            spacing: page.cp(10)
             readonly property var current: mpv.tracks.filter(function(t) { return t.type === "sub" && t.selected })[0]
             readonly property bool usable: !!current
             readonly property Item below: communityRow.visible ? communityRow.first : subList
 
             Row {
-                spacing: Theme.px(6)
-                TvButton { id: sizeMinus; text: "A−"; onClicked: page.subSize(-0.1)
+                spacing: page.cp(6)
+                TvButton { unit: page.cu; id: sizeMinus; text: "A−"; onClicked: page.subSize(-0.1)
                            enabled: (Settings.values.subScale || 1) > 0.51
                            KeyNavigation.right: sizePlus; KeyNavigation.down: syncBox.below }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Math.round((Settings.values.subScale || 1) * 100) + "%"
-                    color: Theme.dim; font.pixelSize: Theme.fontSmall
+                    color: Theme.dim; font.pixelSize: page.fSmall
                 }
-                TvButton { id: sizePlus; text: "A+"; onClicked: page.subSize(0.1)
+                TvButton { unit: page.cu; id: sizePlus; text: "A+"; onClicked: page.subSize(0.1)
                            enabled: (Settings.values.subScale || 1) < 2.49
                            KeyNavigation.left: sizeMinus; KeyNavigation.right: syncManual; KeyNavigation.down: syncBox.below }
-                Item { width: Theme.px(14); height: 1 }
-                TvButton { id: syncManual; text: "⇄  " + I18n.s.subSyncManual; enabled: syncBox.usable
+                Item { width: page.cp(14); height: 1 }
+                TvButton { unit: page.cu; id: syncManual; text: "⇄  " + I18n.s.subSyncManual; enabled: syncBox.usable
                            opacity: enabled ? 1 : 0.4
                            onClicked: page.startManualSync()
                            KeyNavigation.left: sizePlus; KeyNavigation.right: syncAuto; KeyNavigation.down: syncBox.below }
-                TvButton { id: syncAuto; text: SubSync.running ? I18n.s.subSyncCancel : I18n.s.subSyncAutoShort
+                TvButton { unit: page.cu; id: syncAuto; text: SubSync.running ? I18n.s.subSyncCancel : I18n.s.subSyncAutoShort
                            enabled: syncBox.usable; opacity: enabled ? 1 : 0.4
                            onClicked: page.autoSync()
                            KeyNavigation.left: syncManual; KeyNavigation.down: syncBox.below }
@@ -2089,12 +2117,12 @@ FocusScope {
                                           + "  " + Math.ceil(Math.max(0, 15 - page.syncElapsed)) + " s"
                       : I18n.s.subSync + "  ·  " + page.delayLabel()
                 color: SubSync.running ? Theme.accent2 : Theme.dim
-                font.pixelSize: Theme.fontSmall
+                font.pixelSize: page.fSmall
                 wrapMode: Text.WordWrap
             }
             Rectangle {
                 visible: SubSync.running
-                width: parent.width; height: Theme.px(6); radius: height / 2
+                width: parent.width; height: page.cp(6); radius: height / 2
                 color: Theme.panel2
                 Rectangle {
                     width: parent.width * Math.min(1, page.syncElapsed / 15)
@@ -2107,7 +2135,7 @@ FocusScope {
                 visible: page.syncMsg !== "" && !SubSync.running
                 width: parent.width
                 text: "⚠ " + page.syncMsg
-                color: "#fbbf24"; font.pixelSize: Theme.fontSmall
+                color: "#fbbf24"; font.pixelSize: page.fSmall
                 wrapMode: Text.WordWrap
             }
             // The community: a fix others found for this subtitle on this
@@ -2118,28 +2146,28 @@ FocusScope {
                 readonly property bool canShare: page.canShareFix || page.shareDone
                 readonly property Item first: canUse ? useBtn : shareBtn
                 visible: canUse || canShare || page.communityApplied
-                spacing: Theme.px(2)
+                spacing: page.cp(2)
                 Text {
                     visible: page.communityApplied || communityRow.canUse
                     text: page.communityApplied ? "✓ " + I18n.s.subCommunityOn2.arg(page.communityText(page.community))
                                                 : I18n.s.subCommunityHas2.arg(page.communityText(page.community))
-                    color: Theme.accent2; font.pixelSize: Theme.fontSmall
+                    color: Theme.accent2; font.pixelSize: page.fSmall
                 }
                 Row {
-                    spacing: Theme.px(12)
-                    TvButton {
+                    spacing: page.cp(12)
+                    TvButton { unit: page.cu;
                         id: useBtn
                         visible: communityRow.canUse
-                        height: Theme.px(52)
+                        height: page.cp(52)
                         text: I18n.s.subCommunityUse
                         onClicked: { page.useCommunity(); (shareBtn.visible ? shareBtn : syncManual).forceActiveFocus() }
                         KeyNavigation.up: syncManual; KeyNavigation.down: subList
                         KeyNavigation.right: communityRow.canShare ? shareBtn : null
                     }
-                    TvButton {
+                    TvButton { unit: page.cu;
                         id: shareBtn
                         visible: communityRow.canShare
-                        height: Theme.px(52)
+                        height: page.cp(52)
                         text: page.shareDone ? "✓ " + I18n.s.subSharedShort : "⇪  " + I18n.s.subShare
                         onClicked: if (!page.shareDone) page.shareFix()
                         KeyNavigation.up: syncManual; KeyNavigation.down: subList
@@ -2164,25 +2192,25 @@ FocusScope {
             if (currentIndex < count - 1) incrementCurrentIndex()
             else if (downTarget && downTarget.enabled) downTarget.forceActiveFocus()
         }
-        x: Theme.px(30)
-        y: Theme.px(110)
-        width: menu.width - Theme.px(60)
-        height: menu.height - Theme.px(150)
+        x: page.cp(30)
+        y: page.cp(110)
+        width: menu.width - page.cp(60)
+        height: menu.height - page.cp(150)
         clip: true
-        spacing: Theme.px(6)
+        spacing: page.cp(6)
         keyNavigationEnabled: true
         delegate: Component {
             Rectangle {
                 width: tl.width
-                height: Theme.px(70)
-                radius: Theme.px(12)
+                height: page.cp(70)
+                radius: page.cp(12)
                 readonly property bool sel: ListView.isCurrentItem && tl.activeFocus
                 color: sel ? Theme.focus : (tm.containsMouse ? Theme.panel2 : "transparent")
                 Text {
-                    anchors { left: parent.left; right: parent.right; leftMargin: Theme.px(16); rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
+                    anchors { left: parent.left; right: parent.right; leftMargin: page.cp(16); rightMargin: page.cp(16); verticalCenter: parent.verticalCenter }
                     text: (modelData.selected ? "✓  " : "     ") + menu.trackLabel(modelData)
                     color: parent.sel ? "#111" : (modelData.selected ? Theme.accent2 : Theme.text)
-                    font.pixelSize: Theme.fontSmall
+                    font.pixelSize: page.fSmall
                     elide: Text.ElideRight
                 }
                 MouseArea {
@@ -2231,7 +2259,9 @@ FocusScope {
             return
         }
         if (page.menuOpen) {
-            if (k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Backspace || k === Qt.Key_Menu || k === Qt.Key_M) {
+            // The menu sits on the right: ← out of it (nothing on its left
+            // took the key) closes it too, as Back does.
+            if (k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Backspace || k === Qt.Key_Menu || k === Qt.Key_M || k === Qt.Key_Left) {
                 page.closeMenu()
             }
             event.accepted = true

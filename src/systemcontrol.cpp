@@ -4,6 +4,11 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QFile>
+#include <QInputDevice>
+#ifdef Q_OS_ANDROID
+#include <QJniObject>
+#include <QtCore/qcoreapplication_platform.h>
+#endif
 
 #include <QProcess>
 #include <QRegularExpression>
@@ -477,4 +482,19 @@ void SystemControl::speedTest()
     connect(reply, &QNetworkReply::finished, this, [reply, finish] {
         finish(reply->error() != QNetworkReply::NoError);
     });
+}
+
+bool SystemControl::touchScreen()
+{
+    if (qEnvironmentVariableIsSet("PRIVATV_TOUCH"))      // to try the touch layout on a PC
+        return qEnvironmentVariableIntValue("PRIVATV_TOUCH") != 0;
+#ifdef Q_OS_ANDROID
+    const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    return QJniObject::callStaticMethod<jboolean>("pt/jimmy/tv/JimmyAndroid", "touchScreen",
+                                                  "(Landroid/content/Context;)Z", ctx.object());
+#endif
+    for (const QInputDevice *d : QInputDevice::devices())
+        if (d->type() == QInputDevice::DeviceType::TouchScreen)
+            return true;
+    return false;
 }

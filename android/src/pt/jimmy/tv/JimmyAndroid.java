@@ -76,6 +76,16 @@ public class JimmyAndroid {
         }
     }
 
+    // A phone or tablet (Android TV has no touch screen).
+    public static boolean touchScreen(Context c) {
+        try {
+            return c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+                && !c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     public static void scanQr(final Context c) {
         try {
             GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
