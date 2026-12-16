@@ -55,6 +55,7 @@ qt_add_executable(privatv
     src/library.h src/library.cpp
     src/alerts.h src/alerts.cpp
     src/arcade.h src/arcade.cpp
+    src/social.h src/social.cpp
     src/accounts.h src/accounts.cpp
     src/remoteserver.h src/remoteserver.cpp
     src/torrentengine.h src/torrentengine.cpp
@@ -116,6 +117,9 @@ qt_add_qml_module(privatv
         qml/games/NeveScene.qml
         qml/pages/HomePage.qml
         qml/pages/DetailPage.qml
+        qml/pages/FriendsPage.qml
+        qml/pages/ChatPage.qml
+        qml/components/FriendShareDialog.qml
         qml/pages/CatalogPage.qml
         qml/pages/StreamsPage.qml
         qml/pages/PlayerPage.qml

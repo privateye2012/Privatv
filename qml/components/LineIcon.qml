@@ -130,6 +130,38 @@ Canvas {
             c.arc(w * 0.5, h * 0.34, w * 0.17, 0, Math.PI * 2)
             c.moveTo(w * 0.16, h * 0.88)
             c.bezierCurveTo(w * 0.18, h * 0.6, w * 0.82, h * 0.6, w * 0.84, h * 0.88)
+        } else if (name === "chat") {
+            // A speech bubble.
+            c.moveTo(w * 0.2, h * 0.18); c.lineTo(w * 0.8, h * 0.18)
+            c.quadraticCurveTo(w * 0.9, h * 0.18, w * 0.9, h * 0.28)
+            c.lineTo(w * 0.9, h * 0.6); c.quadraticCurveTo(w * 0.9, h * 0.7, w * 0.8, h * 0.7)
+            c.lineTo(w * 0.44, h * 0.7); c.lineTo(w * 0.24, h * 0.86); c.lineTo(w * 0.26, h * 0.7)
+            c.lineTo(w * 0.2, h * 0.7); c.quadraticCurveTo(w * 0.1, h * 0.7, w * 0.1, h * 0.6)
+            c.lineTo(w * 0.1, h * 0.28); c.quadraticCurveTo(w * 0.1, h * 0.18, w * 0.2, h * 0.18)
+        } else if (name === "users") {
+            // Two people.
+            c.arc(w * 0.38, h * 0.36, w * 0.14, 0, Math.PI * 2)
+            c.moveTo(w * 0.1, h * 0.84)
+            c.bezierCurveTo(w * 0.12, h * 0.6, w * 0.64, h * 0.6, w * 0.66, h * 0.84)
+            c.moveTo(w * 0.74, h * 0.3)
+            c.arc(w * 0.66, h * 0.3, w * 0.11, 0, Math.PI * 2)
+            c.moveTo(w * 0.7, h * 0.54)
+            c.bezierCurveTo(w * 0.82, h * 0.56, w * 0.9, h * 0.64, w * 0.9, h * 0.78)
+        } else if (name === "qr") {
+            // Three corner squares and a few dots.
+            c.rect(w * 0.14, h * 0.14, w * 0.26, h * 0.26)
+            c.rect(w * 0.6, h * 0.14, w * 0.26, h * 0.26)
+            c.rect(w * 0.14, h * 0.6, w * 0.26, h * 0.26)
+            c.moveTo(w * 0.62, h * 0.62); c.lineTo(w * 0.62, h * 0.64)
+            c.moveTo(w * 0.84, h * 0.62); c.lineTo(w * 0.84, h * 0.64)
+            c.moveTo(w * 0.73, h * 0.73); c.lineTo(w * 0.73, h * 0.75)
+            c.moveTo(w * 0.62, h * 0.84); c.lineTo(w * 0.62, h * 0.86)
+            c.moveTo(w * 0.84, h * 0.84); c.lineTo(w * 0.84, h * 0.86)
+        } else if (name === "send") {
+            // A paper plane.
+            c.moveTo(w * 0.12, h * 0.46); c.lineTo(w * 0.88, h * 0.14); c.lineTo(w * 0.6, h * 0.88)
+            c.lineTo(w * 0.46, h * 0.56); c.closePath()
+            c.moveTo(w * 0.46, h * 0.56); c.lineTo(w * 0.88, h * 0.14)
         } else if (name === "play") {
             c.moveTo(w * 0.3, h * 0.18); c.lineTo(w * 0.82, h * 0.5); c.lineTo(w * 0.3, h * 0.82); c.closePath()
         }

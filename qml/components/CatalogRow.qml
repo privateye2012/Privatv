@@ -32,6 +32,14 @@ FocusScope {
             items = Qt.binding(function() { return Library.favorites })
         } else if (k === "later") {
             items = Qt.binding(function() { return Library.later })
+        } else if (k === "friends") {
+            // Recommended by friends: each one is a title as add-ons give it.
+            items = Qt.binding(function() {
+                return Social.recs.map(function(r) {
+                    return { type: r.type, id: r.id, name: r.name, poster: r.poster, releaseInfo: r.year,
+                             friendNote: r.fromName }
+                })
+            })
         } else if (k === "newEpisodes") {
             loading = true
             Addons.newEpisodes(descriptor.series, function(list) {

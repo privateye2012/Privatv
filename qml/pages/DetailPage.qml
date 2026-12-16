@@ -451,7 +451,7 @@ FocusScope {
         opacity: page.loaded ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.slow } }
 
-        readonly property var items: [trailerAct, favAct, laterAct, alertAct, seenAct, dropAct].filter(function(i) { return i.visible })
+        readonly property var items: [trailerAct, favAct, laterAct, shareAct, alertAct, seenAct, dropAct].filter(function(i) { return i.visible })
         function enter() { if (items.length) items[0].forceActiveFocus() }
         function move(from, step) {
             var i = items.indexOf(from) + step
@@ -498,6 +498,14 @@ FocusScope {
                 caption: I18n.s.laterShort
                 hint: later ? I18n.s.laterRemove : I18n.s.laterAdd
                 onActivated: if (Library.toggleLater(page.meta)) Theme.nav.toast(I18n.s.laterDone)
+            }
+            // Send it to a friend's chat or list.
+            CornerAction {
+                id: shareAct
+                symbol: "send"
+                caption: I18n.s.shareShort
+                hint: I18n.s.shareFriends
+                onActivated: friendShare.open(page.meta.id ? page.meta : page.preview)
             }
             // "Avisar quando houver 1080p": each OK goes to the next choice.
             CornerAction {
@@ -561,6 +569,8 @@ FocusScope {
         // It was there already: no need to wait.
         function onQualityNow(id, q) { if (id === page.preview.id) Theme.nav.toast(I18n.s.alertAlready.replace("%1", q)) }
     }
+
+    FriendShareDialog { id: friendShare }
 
     component CornerAction: Item {
         id: act

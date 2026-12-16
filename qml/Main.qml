@@ -56,6 +56,7 @@ ApplicationWindow {
         case "settings": return settingsPage
         case "arcade": return arcadePage
         case "calendar": return calendarPage
+        case "friends": return friendsPage
         default: return homePage
         }
     }
@@ -94,6 +95,15 @@ ApplicationWindow {
     // A game of the arcade (or someone's game, watched again).
     function playGame(game, replay) {
         stack.push(gamePage, { game: game, replay: replay || null })
+    }
+    // Amigos: a section on the TV; on a phone it opens over the page shown
+    // (and a swipe comes back).
+    function openFriends() {
+        if (Theme.phone) stack.push(friendsPage)
+        else selectSection("friends", true)
+    }
+    function openChat(id) {
+        stack.push(chatPage, { chatId: id })
     }
     function openDevices(kind) {
         stack.push(devicesPage, { kind: kind })
@@ -255,6 +265,15 @@ ApplicationWindow {
     // ------------------------------------------------------------ account
 
     AccountDialog { id: accountDialog }
+    // A friend's invite (jimmytv://amigo/<code>, from their QR): the
+    // Friends page adds them.
+    Connections {
+        target: Social
+        function onPendingCodeChanged() {
+            if (Social.pendingCode && !(stack.currentItem && stack.currentItem.objectName === "friendsPage"))
+                win.openFriends()
+        }
+    }
     function showAccount() { accountDialog.open(false) }
     // First start: sign in, create an account or carry on as a guest.
     Timer {
@@ -333,6 +352,8 @@ ApplicationWindow {
     Component { id: settingsPage; SettingsPage {} }
     Component { id: arcadePage; ArcadePage {} }
     Component { id: calendarPage; CalendarPage {} }
+    Component { id: friendsPage; FriendsPage {} }
+    Component { id: chatPage; ChatPage {} }
     Component { id: gamePage; GamePage {} }
     Component { id: devicesPage; DevicesPage {} }
     Component { id: detailPage; DetailPage {} }

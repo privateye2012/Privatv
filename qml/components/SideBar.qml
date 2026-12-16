@@ -20,6 +20,7 @@ FocusScope {
         { key: "movies", icon: "film" },
         { key: "series", icon: "stack" },
         { key: "calendar", icon: "calendar" },
+        { key: "friends", icon: "users" },
         { key: "tv", icon: "tv" },
         { key: "arcade", icon: "game" },
         { key: "addons", icon: "grid" },
@@ -151,11 +152,28 @@ FocusScope {
                 color: Theme.accent
             }
             LineIcon {
+                id: entryIcon
                 x: Theme.px(36)
                 anchors.verticalCenter: parent.verticalCenter
                 width: Theme.px(32); height: width
                 name: modelData.icon
                 color: entry.lit ? "#111" : (entry.isCurrent ? Theme.accent2 : Theme.dim)
+            }
+            // New messages or recommendations from friends.
+            Rectangle {
+                visible: modelData.key === "friends" && Social.unread > 0
+                anchors { left: entryIcon.right; leftMargin: -Theme.px(8); top: entryIcon.top; topMargin: -Theme.px(6) }
+                width: Math.max(height, unreadText.implicitWidth + Theme.px(10)); height: Theme.px(24)
+                radius: height / 2
+                color: Theme.danger
+                Text {
+                    id: unreadText
+                    anchors.centerIn: parent
+                    text: Social.unread > 9 ? "9+" : Social.unread
+                    color: "white"
+                    font.pixelSize: Theme.px(15)
+                    font.bold: true
+                }
             }
             Text {
                 x: Theme.px(88)

@@ -37,6 +37,7 @@ FocusScope {
         if (d.kind === "continue") return I18n.s.continueWatching
         if (d.kind === "favorites") return I18n.s.favorites
         if (d.kind === "later") return I18n.s.later
+        if (d.kind === "friends") return I18n.s.recommendedByFriends
         if (d.kind === "newEpisodes") return I18n.s.newEpisodes
         if (d.kind === "because") return I18n.s.becauseWatched.replace("%1", d.name)
         if (d.pickFrom) return I18n.s.picksFrom.arg(d.pickFrom)
@@ -67,6 +68,9 @@ FocusScope {
         }
         if (filterType === "" && Library.later.length > 0)
             r.push({ kind: "later" })
+        // What friends sent to my list (Amigos).
+        if (filterType === "" && Social.recs.length > 0)
+            r.push({ kind: "friends" })
         // What friends suggested when they shared their JIMMY.
         if (filterType === "")
             for (var p = 0; p < Library.picks.length; ++p)
@@ -101,6 +105,13 @@ FocusScope {
     Connections {
         target: Addons
         function onAddonsChanged() { page.build(); if (!page.featured.length) page.loadFeatured() }
+    }
+    Connections {
+        target: Social
+        function onRecsChanged() {
+            var has = page.rows.some(function(r) { return r.kind === "friends" })
+            if (page.filterType === "" && has !== (Social.recs.length > 0)) page.build()
+        }
     }
     Connections {
         target: Library
@@ -451,6 +462,29 @@ FocusScope {
             width: Theme.px(44); height: width
             name: "search"; color: Theme.text
             MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(20); onClicked: Theme.nav.selectSection("search", true) }
+        }
+        // Amigos: chats and what friends recommended, with a count of what is new.
+        LineIcon {
+            id: chatIcon
+            anchors { right: glass.left; rightMargin: Theme.px(40); verticalCenter: brand.verticalCenter }
+            width: Theme.px(46); height: width
+            name: "chat"; color: Theme.text
+            MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(18); onClicked: Theme.nav.openFriends() }
+            Rectangle {
+                visible: Social.unread > 0
+                anchors { right: parent.right; rightMargin: -Theme.px(10); top: parent.top; topMargin: -Theme.px(8) }
+                width: Math.max(height, homeUnread.implicitWidth + Theme.px(10)); height: Theme.px(28)
+                radius: height / 2
+                color: Theme.danger
+                Text {
+                    id: homeUnread
+                    anchors.centerIn: parent
+                    text: Social.unread > 9 ? "9+" : Social.unread
+                    color: "white"
+                    font.pixelSize: Theme.px(17)
+                    font.bold: true
+                }
+            }
         }
         Row {
             id: kinds

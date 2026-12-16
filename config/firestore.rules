@@ -117,6 +117,117 @@ service cloud.firestore {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow write: if false;
     }
+    // ---------------------------------------------------------- friends
+    // Friends, chats and titles recommended between friends. Someone
+    // becomes a friend only with their invite code (the QR on their
+    // Friends screen): friendships/<a>_<b> (the two uids in order) names
+    // the code used, and the code must belong to the other person.
+    // Anonymous sign-ins (subtitle votes) take no part.
+    function member() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+    function pairOf(a, b) {
+      return a < b ? a + '_' + b : b + '_' + a;
+    }
+    function isFriend(other) {
+      return exists(/databases/$(database)/documents/friendships/$(pairOf(request.auth.uid, other)));
+    }
+    function shortText(v, n) {
+      return v is string && v.size() <= n;
+    }
+    // A chat may only hold friends of whoever makes it (8 people at most).
+    function friendAt(m, i) {
+      return m.size() <= i || m[i] == request.auth.uid || isFriend(m[i]);
+    }
+    function friendsOnly(m) {
+      return friendAt(m, 0) && friendAt(m, 1) && friendAt(m, 2) && friendAt(m, 3)
+        && friendAt(m, 4) && friendAt(m, 5) && friendAt(m, 6) && friendAt(m, 7);
+    }
+    // Each person's own invite code and name (only they read it).
+    match /people/{uid} {
+      allow read, delete: if member() && request.auth.uid == uid;
+      allow create, update: if member() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'code'])
+        && shortText(request.resource.data.name, 40)
+        && shortText(request.resource.data.code, 8);
+    }
+    // Invite codes: read one only by knowing it.
+    match /codes/{code} {
+      allow get: if member();
+      allow create, update: if member() && code.size() == 8
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'name'])
+        && shortText(request.resource.data.name, 40);
+      allow delete: if member() && resource.data.uid == request.auth.uid;
+    }
+    match /friendships/{id} {
+      allow read, delete: if member() && request.auth.uid in resource.data.members;
+      allow create: if member()
+        && request.resource.data.keys().hasOnly(['members', 'names', 'via', 'at'])
+        && request.resource.data.members.size() == 2
+        && request.resource.data.members[0] != request.resource.data.members[1]
+        && request.auth.uid in request.resource.data.members
+        && id == pairOf(request.resource.data.members[0], request.resource.data.members[1])
+        && request.resource.data.via is string && request.resource.data.via.size() == 8
+        && get(/databases/$(database)/documents/codes/$(request.resource.data.via)).data.uid
+             in request.resource.data.members
+        && get(/databases/$(database)/documents/codes/$(request.resource.data.via)).data.uid
+             != request.auth.uid
+        && request.resource.data.at == request.time;
+    }
+    // A chat between two friends (d_<a>_<b>) or a group. Members can
+    // change its title and last message, and leave it; nobody deletes it.
+    match /chats/{chat} {
+      allow read: if member() && request.auth.uid in resource.data.members;
+      allow create: if member()
+        && request.resource.data.keys().hasOnly(['members', 'names', 'title', 'group', 'last', 'lastFrom', 'at'])
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.members.size() >= 2
+        && request.resource.data.members.size() <= 8
+        && friendsOnly(request.resource.data.members)
+        && shortText(request.resource.data.title, 60)
+        && (request.resource.data.group == true
+            || (request.resource.data.group == false
+                && request.resource.data.members.size() == 2
+                && chat == 'd_' + pairOf(request.resource.data.members[0], request.resource.data.members[1])))
+        && request.resource.data.at == request.time;
+      allow update: if member() && request.auth.uid in resource.data.members
+        && request.resource.data.keys().hasOnly(['members', 'names', 'title', 'group', 'last', 'lastFrom', 'at'])
+        && request.resource.data.group == resource.data.group
+        && (request.resource.data.members == resource.data.members
+            || request.resource.data.members == resource.data.members.removeAll([request.auth.uid]))
+        && shortText(request.resource.data.title, 60)
+        && shortText(request.resource.data.last, 120)
+        && request.resource.data.at == request.time;
+      match /messages/{msg} {
+        allow read: if member()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chat)).data.members;
+        // In a chat of two, only while they are still friends.
+        allow create: if member()
+          && request.auth.uid in getAfter(/databases/$(database)/documents/chats/$(chat)).data.members
+          && (getAfter(/databases/$(database)/documents/chats/$(chat)).data.group == true
+              || isFriend(getAfter(/databases/$(database)/documents/chats/$(chat)).data.members
+                            .removeAll([request.auth.uid])[0]))
+          && request.resource.data.keys().hasOnly(['from', 'name', 'text', 'kind', 'type', 'id', 'title', 'poster', 'year', 'at'])
+          && request.resource.data.from == request.auth.uid
+          && shortText(request.resource.data.text, 2000)
+          && request.resource.data.at == request.time;
+        allow delete: if member() && resource.data.from == request.auth.uid;
+      }
+    }
+    // Titles a friend recommends: recs/<who gets it>/items. Only friends
+    // write there; only the owner reads and removes them.
+    match /recs/{owner}/items/{item} {
+      allow read, delete: if member() && request.auth.uid == owner;
+      allow create: if member() && owner != request.auth.uid && isFriend(owner)
+        && request.resource.data.keys().hasOnly(['from', 'fromName', 'type', 'id', 'name', 'poster', 'year', 'note', 'at'])
+        && request.resource.data.from == request.auth.uid
+        && shortText(request.resource.data.fromName, 40)
+        && shortText(request.resource.data.id, 120)
+        && shortText(request.resource.data.note, 300)
+        && request.resource.data.at == request.time;
+    }
     match /{document=**} {
       allow read, write: if false;
     }

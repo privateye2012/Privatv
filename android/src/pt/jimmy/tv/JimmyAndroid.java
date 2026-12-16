@@ -4,9 +4,14 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.view.WindowManager;
 import java.io.File;
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 
 // Small things the app (C++) asks of Android.
 public class JimmyAndroid {
@@ -42,5 +47,46 @@ public class JimmyAndroid {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    // ---------------------------------------------------------- friends
+
+    // What the camera read: the text of the QR, or "!cancel" / "!error".
+    private static native void scanned(String text);
+
+    // A phone or tablet with a camera (Google Play's scanner reads the QR;
+    // the app itself needs no camera permission).
+    public static boolean canScan(Context c) {
+        try {
+            return c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static void scanQr(final Context c) {
+        try {
+            GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                .build();
+            GmsBarcodeScanner scanner = GmsBarcodeScanning.getClient(c, options);
+            scanner.startScan()
+                .addOnSuccessListener(b -> scanned(b.getRawValue() == null ? "!error" : b.getRawValue()))
+                .addOnCanceledListener(() -> scanned("!cancel"))
+                .addOnFailureListener(e -> scanned("!error"));
+        } catch (Throwable t) {
+            scanned("!error");
+        }
+    }
+
+    // The jimmytv://amigo/<code> link that opened the app (once).
+    public static String takeLink(Context c) {
+        if (!(c instanceof Activity)) return "";
+        Intent i = ((Activity) c).getIntent();
+        if (i == null) return "";
+        Uri d = i.getData();
+        if (d == null || !"jimmytv".equals(d.getScheme())) return "";
+        i.setData(null);
+        return d.toString();
     }
 }
