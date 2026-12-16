@@ -66,6 +66,9 @@ public:
     Q_INVOKABLE void recommendFor(const QString &type, const QString &id, const QStringList &exclude,
                                   const QJSValue &callback);
     Q_INVOKABLE void loadMeta(const QString &type, const QString &id, const QJSValue &callback);
+    // Starts loading a title's details ahead (a card under focus), so its
+    // page opens at once.
+    Q_INVOKABLE void prefetchMeta(const QString &type, const QString &id);
     Q_INVOKABLE void loadStreams(const QString &type, const QString &videoId,
                                  const QJSValue &onGroup, const QJSValue &onDone);
     Q_INVOKABLE void loadSubtitles(const QString &type, const QString &videoId, const QJSValue &callback);
@@ -118,6 +121,14 @@ private:
     qint64 m_newEpisodesAt = 0;
     struct Where { QVariantList list; qint64 at = 0; };
     QHash<QString, Where> m_where;
+    // Titles' details for a while (a series' can be large and slow): the
+    // answer and when, and the callers waiting for one on its way.
+    struct MetaEntry {
+        QVariant meta;
+        qint64 at = 0;
+    };
+    QHash<QString, MetaEntry> m_metaCache;
+    QHash<QString, QList<std::function<void(QVariant)>>> m_metaWaiting;
     QTimer m_rowSave;
     void saveRowCache();
     QVariantList markInstalled(const QJsonArray &collection) const;

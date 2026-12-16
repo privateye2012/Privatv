@@ -59,6 +59,8 @@ AddonManager::AddonManager(Settings *settings, Tmdb *tmdb, QNetworkAccessManager
     m_rowSave.setSingleShot(true);
     m_rowSave.setInterval(3000);
     connect(&m_rowSave, &QTimer::timeout, this, &AddonManager::saveRowCache);
+    // Other add-ons can give other details.
+    connect(this, &AddonManager::addonsChanged, this, [this] { m_metaCache.clear(); });
 }
 
 void AddonManager::saveRowCache()
@@ -652,8 +654,44 @@ void AddonManager::loadMeta(const QString &type, const QString &id, const QJSVal
     loadMeta(type, id, std::function<void(QVariant)>([this, cb](QVariant m) { call(cb, {m}); }));
 }
 
-void AddonManager::loadMeta(const QString &type, const QString &id, std::function<void(QVariant)> cb)
+void AddonManager::prefetchMeta(const QString &type, const QString &id)
 {
+    if (!id.isEmpty())
+        loadMeta(type, id, std::function<void(QVariant)>([](QVariant) {}));
+}
+
+void AddonManager::loadMeta(const QString &type, const QString &id, std::function<void(QVariant)> done)
+{
+    const QString key = type + QLatin1Char('|') + id;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    auto hit = m_metaCache.constFind(key);
+    if (hit != m_metaCache.constEnd() && now - hit->at < 30 * 60 * 1000) {
+        done(hit->meta);
+        return;
+    }
+    // Already on its way (prefetched): wait for that answer.
+    auto waiting = m_metaWaiting.find(key);
+    if (waiting != m_metaWaiting.end()) {
+        waiting->append(done);
+        return;
+    }
+    m_metaWaiting.insert(key, {done});
+    auto cb = [this, key](QVariant m) {
+        if (m.isValid()) {
+            if (m_metaCache.size() > 40) {
+                // Drop the oldest.
+                auto oldest = m_metaCache.begin();
+                for (auto it = m_metaCache.begin(); it != m_metaCache.end(); ++it)
+                    if (it->at < oldest->at)
+                        oldest = it;
+                m_metaCache.erase(oldest);
+            }
+            m_metaCache.insert(key, {m, QDateTime::currentMSecsSinceEpoch()});
+        }
+        const auto callers = m_metaWaiting.take(key);
+        for (const auto &c : callers)
+            c(m);
+    };
     // Ask each add-on that handles this id in order; the first answer wins.
     auto candidates = std::make_shared<QList<Addon>>();
     for (const Addon &a : m_addons)

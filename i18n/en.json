@@ -708,5 +708,9 @@
  "subSyncAutoDone": "Jimmy synced the subtitle by voice: %1",
  "subSyncWaiting": "Waiting for the video's sound…",
  "subAutoSyncSet": "Sync subtitles by themselves (by voice)",
- "subAutoSyncSetHint": "When nobody has fixed the subtitle you pick yet, Jimmy listens to the film and syncs it."
+ "subAutoSyncSetHint": "When nobody has fixed the subtitle you pick yet, Jimmy listens to the film and syncs it.",
+ "gameTitleArcade": "While the film loads: %1",
+ "gamesMine": "MY GAMES · RECORDS",
+ "gamesChoose": "▶ Choose a game",
+ "gamesTitle": "Jimmy's games"
 }

@@ -221,47 +221,13 @@ FocusScope {
     // After 3 s on the page the original (English) trailer plays in the
     // picture's place, behind everything. The Trailer symbol still plays the
     // whole one, in the chosen language, in the player.
-    Loader {
+    BackTrailer {
         id: bgTrailer
-        property string url: ""
-        property bool playing: false
-        readonly property bool allowed: !Theme.phone && Settings.values.heroTrailer !== false && page.visible
-                                        && !Theme.nav.playing && Qt.platform.os !== "android"
-        onAllowedChanged: if (!allowed) { active = false; bgWait.stop() } else if (url) bgWait.restart()
-        onActiveChanged: if (!active) playing = false
         anchors.fill: backdrop
-        active: false
-        sourceComponent: MpvObject {
-            anchors.fill: parent
-            opacity: videoReady ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
-            onVideoReadyChanged: if (videoReady) bgTrailer.playing = true
-            onEndOfFile: bgTrailer.active = false
-            onPlaybackError: bgTrailer.active = false
-            Component.onCompleted: {
-                setProp("ytdl-format", "bestvideo[height<=720][vcodec!*=av01]+bestaudio/best[height<=720]")
-                setProp("volume", 70)
-                play(bgTrailer.url)
-            }
-        }
-        Timer {
-            id: bgWait
-            interval: 3000
-            onTriggered: if (bgTrailer.allowed && bgTrailer.url) bgTrailer.active = true
-        }
+        delay: 3000
+        allowed: Settings.values.heroTrailer !== false && page.visible && !Theme.nav.playing
     }
-    function findBackgroundTrailer() {
-        if (Theme.phone || Qt.platform.os === "android") return
-        Tmdb.englishTrailer(meta.type, meta.id, function(t) {
-            var key = t ? t.key : ""
-            var ts = meta.trailerStreams || []
-            if (!key && ts.length) key = ts[0].ytId || ""
-            if (!key && meta.trailers && meta.trailers.length) key = meta.trailers[0].source || ""
-            if (!key) return
-            bgTrailer.url = "https://www.youtube.com/watch?v=" + key
-            if (bgTrailer.allowed) bgWait.restart()
-        })
-    }
+    function findBackgroundTrailer() { bgTrailer.start(page.meta) }
     Rectangle {
         anchors.fill: backdrop
         visible: !Theme.phone
@@ -287,7 +253,11 @@ FocusScope {
     Column {
         id: info
         visible: !Theme.phone
-        anchors { left: parent.left; leftMargin: Theme.px(70); top: parent.top; topMargin: Theme.px(90) }
+        // Series: never down onto the seasons and episodes (the page moves
+        // up when "Continuar" and its line make it taller).
+        anchors { left: parent.left; leftMargin: Theme.px(70); top: parent.top
+                  topMargin: page.isSeries ? Math.max(Theme.px(20), Math.min(Theme.px(90), episodesPanel.y - Theme.px(36) - info.height))
+                                           : Theme.px(90) }
         width: page.isSeries ? parent.width * 0.46 : parent.width * 0.55
         spacing: Theme.px(22)
 
@@ -399,17 +369,33 @@ FocusScope {
             color: "#dcdce6"
             font.pixelSize: Theme.fontNormal
             wrapMode: Text.WordWrap
-            maximumLineCount: page.isSeries ? 3 : 4
+            maximumLineCount: page.isSeries ? (page.resumeEntry || page.notices.length ? 2 : 3) : 4
             elide: Text.ElideRight
             lineHeight: 1.2
         }
-        Text {
-            visible: !!(meta.cast && meta.cast.length)
+        // The cast and, for series, how many seasons (small, in yellow).
+        Row {
             width: parent.width
-            text: (meta.cast || []).slice(0, 5).join(", ")
-            color: Theme.dim
-            font.pixelSize: Theme.fontSmall
-            elide: Text.ElideRight
+            spacing: Theme.px(14)
+            // (not the children's visible: it follows this one's)
+            visible: (page.isSeries && seasonCount.n > 0) || !!(meta.cast && meta.cast.length)
+            Text {
+                id: seasonCount
+                readonly property int n: page.seasons.filter(function(x) { return x > 0 }).length
+                visible: page.isSeries && n > 0
+                text: n === 1 ? I18n.s.seasonsOne : I18n.s.seasonsMany.replace("%1", n)
+                color: "#fbbf24"
+                font.pixelSize: Theme.fontSmall; font.bold: true
+            }
+            Text {
+                id: castText
+                visible: !!(meta.cast && meta.cast.length)
+                width: parent.width - (page.isSeries && seasonCount.n > 0 ? seasonCount.width + parent.spacing : 0)
+                text: (meta.cast || []).slice(0, 5).join(", ")
+                color: Theme.dim
+                font.pixelSize: Theme.fontSmall
+                elide: Text.ElideRight
+            }
         }
 
         // Trailer, favourite, later...: symbols in a line, then the action.
@@ -683,17 +669,9 @@ FocusScope {
         opacity: page.loaded ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.slow } }
 
-        Text {
-            id: seasonCount
-            anchors { left: parent.left; verticalCenter: seasonTabs.verticalCenter }
-            text: page.seasons.filter(function(n) { return n > 0 }).length === 1 ? I18n.s.seasonsOne
-                  : I18n.s.seasonsMany.replace("%1", page.seasons.filter(function(n) { return n > 0 }).length)
-            color: Theme.dim
-            font.pixelSize: Theme.fontNormal; font.bold: true
-        }
         ListView {
             id: seasonTabs
-            anchors { left: seasonCount.right; leftMargin: Theme.px(30); right: parent.right; top: parent.top }
+            anchors { left: parent.left; leftMargin: -Theme.px(18); right: parent.right; top: parent.top }
             height: Theme.px(56)
             orientation: ListView.Horizontal
             spacing: Theme.px(8)

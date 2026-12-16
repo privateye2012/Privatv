@@ -76,6 +76,9 @@ public:
     Q_INVOKABLE int localBest(const QString &game) const;
     // Best ever on this profile.
     Q_INVOKABLE int record(const QString &game) const;
+    // A game played while a film opened (not the month's course, so not
+    // for the ranking): only the profile's record.
+    Q_INVOKABLE void keepRecord(const QString &game, int score) { saveLocal(game, score); }
 
     // The first `limit` of a game in a month: callback([{uid, name, score,
     // level, won, at, me}]), best first. Kept for 2 minutes unless fresh.

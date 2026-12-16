@@ -2,6 +2,7 @@ import QtQuick
 import PrivaTV
 import PrivaTV.Core
 import "../components/Sources.js" as Sources
+import "../games/Games.js" as Games
 
 // Full-screen player (mpv). Works for movies, episodes, trailers and live
 // channels. Remote/keyboard:
@@ -1320,6 +1321,18 @@ FocusScope {
     // when the film is ready, with a short "ready" message.
     property bool gameShown: false
     property bool gameHold: false
+    // Which game: a different one each time (the maze or one of the
+    // arcade's), never the same twice in a row.
+    property string loadGame: "maze"
+    readonly property bool gamePlayed: loadGame === "maze" ? loadingGame.played : arcadeBox.played
+    onGameShownChanged: {
+        if (!gameShown) return
+        var all = ["maze"].concat(Games.GAMES)
+        var last = String(Settings.values.lastLoadGame || "")
+        var pick = all.filter(function(g) { return g !== last })
+        loadGame = pick[Math.floor(Math.random() * pick.length)]
+        Settings.set("lastLoadGame", loadGame)
+    }
     property bool wasReady: false       // only while the film first opens
     readonly property bool gameOn: gameShown && !isLive && errorText === "" && (!ready || gameHold)
     Timer {
@@ -1344,7 +1357,7 @@ FocusScope {
             // plays; OK starts it. Nobody playing: it starts by itself.
             gameHold = true
             mpv.setProp("pause", true)
-            if (!loadingGame.played) gameHoldTimer.restart()
+            if (!page.gamePlayed) gameHoldTimer.restart()
         }
     }
     function startFilm() {
@@ -1554,11 +1567,12 @@ FocusScope {
             anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.px(36) }
             spacing: Theme.px(14)
             Item {
-                width: loadingGame.width; height: Theme.px(52)
+                width: page.loadGame === "maze" ? loadingGame.width : arcadeBox.width; height: Theme.px(52)
                 Text {
                     visible: !page.ready
                     anchors { left: parent.left; right: livesRow.left; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
-                    text: loadingGame.played ? I18n.s.gameTitle : I18n.s.gameStart
+                    text: !page.gamePlayed ? I18n.s.gameStart
+                          : page.loadGame === "maze" ? I18n.s.gameTitle : I18n.s.gameTitleArcade.replace("%1", I18n.s["game_" + page.loadGame] || "")
                     color: "white"; font.pixelSize: Theme.fontNormal; font.bold: true
                     elide: Text.ElideRight
                 }
@@ -1585,6 +1599,7 @@ FocusScope {
                 }
                 Row {
                     id: livesRow
+                    visible: page.loadGame === "maze"
                     anchors { right: scoreText.left; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
                     spacing: Theme.px(6)
                     Repeater {
@@ -1594,15 +1609,56 @@ FocusScope {
                 }
                 Text {
                     id: scoreText
+                    visible: page.loadGame === "maze"
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     text: loadingGame.score
                           + "   ·   " + I18n.s.gameBest.replace("%1", Math.max(loadingGame.best, loadingGame.score))
                     color: Theme.accent2; font.pixelSize: Theme.fontNormal; font.bold: true
                 }
             }
+            // One of the arcade's games (its own score, level and lives on it).
+            Item {
+                id: arcadeBox
+                visible: page.loadGame !== "maze"
+                width: Math.min(page.width - Theme.px(120), (page.height - Theme.px(36 + 52 + 14 + 120)) * 16 / 9)
+                height: visible ? width * 9 / 16 : 0
+                clip: true
+                property bool played: false
+                readonly property bool on: page.gameOn && page.loadGame !== "maze"
+                onOnChanged: {
+                    if (on) {
+                        played = false
+                        arcadeHost.game = page.loadGame
+                        arcadeHost.best = Arcade.record(page.loadGame)
+                        arcadeHost.start(0)          // a new course each time
+                        arcadeHost.running = false   // until the first key
+                    } else if (arcadeHost.s) {
+                        arcadeHost.running = false
+                        save()
+                    }
+                }
+                function save() { if (arcadeHost.s && arcadeHost.s.score > 0) Arcade.keepRecord(arcadeHost.game, arcadeHost.s.score) }
+                function press(bit) {
+                    if (!arcadeHost.s || arcadeHost.s.over) return
+                    if (!arcadeHost.running) { arcadeHost.running = true; played = true }
+                    arcadeHost.keyDown(bit)
+                }
+                function release(bit) { if (arcadeHost.s) arcadeHost.keyUp(bit) }
+                GameView {
+                    id: arcadeHost
+                    anchors.fill: parent
+                    onEnded: { arcadeBox.save(); againTimer.restart() }
+                }
+                Timer {
+                    id: againTimer
+                    interval: 2200
+                    onTriggered: if (arcadeBox.on) { arcadeHost.best = Arcade.record(arcadeHost.game); arcadeHost.start(0) }
+                }
+            }
             LoadingGame {
                 id: loadingGame
-                active: page.gameOn
+                visible: page.loadGame === "maze"
+                active: page.gameOn && page.loadGame === "maze"
                 // Header above, the film's line below: the board takes the rest.
                 width: Math.min(page.width - Theme.px(120), (page.height - Theme.px(36 + 52 + 14 + 120)) * cols / rows)
                 height: width * rows / cols
@@ -1647,7 +1703,8 @@ FocusScope {
             Text {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter; left: barLeft.right; leftMargin: Theme.px(30) }
                 horizontalAlignment: Text.AlignRight
-                text: I18n.s.gameHintShort
+                text: page.loadGame === "maze" ? I18n.s.gameHintShort : (I18n.s["gameHow_" + page.loadGame] || "")
+                wrapMode: Text.WordWrap; maximumLineCount: 2
                 color: Theme.dim; font.pixelSize: Theme.px(17)
                 elide: Text.ElideRight
             }
@@ -2081,6 +2138,16 @@ FocusScope {
 
     // ------------------------------------------------------------ keys
 
+    function gameBit(k) {
+        return k === Qt.Key_Up ? Games.UP : k === Qt.Key_Down ? Games.DOWN : k === Qt.Key_Left ? Games.LEFT
+             : k === Qt.Key_Right ? Games.RIGHT
+             : k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space ? Games.OK : 0
+    }
+    Keys.onReleased: (event) => {
+        if (!page.gameOn || page.loadGame === "maze") return
+        var bit = gameBit(event.key)
+        if (bit) { if (!event.isAutoRepeat) arcadeBox.release(bit); event.accepted = true }
+    }
     Keys.onPressed: (event) => {
         const k = event.key
         if (page.gameOn && page.menuOpen) page.menuOpen = false
@@ -2109,6 +2176,13 @@ FocusScope {
         if (page.upNextShown) {
             if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select) { page.goNextEpisode(); event.accepted = true; return }
             if (k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Backspace) { page.upNextDismissed = true; event.accepted = true; return }
+        }
+        if (page.gameOn && page.loadGame !== "maze") {
+            if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space) {
+                if (page.ready) { page.startFilm(); event.accepted = true; return }
+            }
+            var bit = page.gameBit(k)
+            if (bit) { if (!event.isAutoRepeat) arcadeBox.press(bit); event.accepted = true; return }
         }
         if (page.gameOn) {
             if (k === Qt.Key_Left) { loadingGame.turn(-1, 0); event.accepted = true; return }

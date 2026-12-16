@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import PrivaTV
 import PrivaTV.Core
+import "../games/Games.js" as Games
 
 // "O meu perfil": who is using the box, and everything they keep:
 // watching now, favourites and what they have already seen.
@@ -261,38 +262,42 @@ FocusScope {
                     border.color: gameTile.activeFocus ? Theme.focus : "transparent"
                     border.width: Theme.px(3)
                 }
-                AnimatedSprite {
-                    id: tileDog
-                    anchors { right: parent.right; rightMargin: Theme.px(22); top: parent.top; topMargin: Theme.px(22) }
-                    width: Theme.px(104); height: width
-                    source: "qrc:/PrivaTV/assets/jimmy-run.png"
-                    frameWidth: 128; frameHeight: 128
-                    frameCount: 48; frameRate: 16
-                    interpolate: false
-                    running: gameTile.activeFocus
-                }
+                // Every game with its record; OK opens the list to choose
+                // one (more games can come: it grows with them).
                 Column {
-                    anchors { left: parent.left; top: parent.top; margins: Theme.px(26); right: tileDog.left }
-                    spacing: Theme.px(6)
-                    Text { text: I18n.s.gameName; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: Theme.px(1) }
-                    Text {
-                        text: I18n.s.gameLevel.replace("%1", Math.max(1, Number(Settings.values.gameLevel) || 1)).replace("!", "")
-                        color: "#fbbf24"; font.pixelSize: Theme.px(46); font.bold: true
-                    }
-                    Text {
-                        text: I18n.s.gameBest.replace("%1", Number(Settings.values.gameBest) || 0)
-                        color: Theme.text; font.pixelSize: Theme.fontSmall; font.bold: true
-                    }
-                    Text {
-                        text: I18n.s.gamePlays.replace("%1", Number(Settings.values.gamePlays) || 0)
-                              + "   ·   " + I18n.s.gameBones.replace("%1", Number(Settings.values.gameBones) || 0)
-                        color: Theme.dim; font.pixelSize: Theme.px(18)
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.px(26) }
+                    spacing: Theme.px(8)
+                    Text { text: I18n.s.gamesMine; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: Theme.px(1) }
+                    Grid {
+                        width: parent.width
+                        columns: 2
+                        columnSpacing: Theme.px(18)
+                        rowSpacing: Theme.px(4)
+                        Repeater {
+                            model: page.allGames
+                            Row {
+                                required property string modelData
+                                width: (parent.width - Theme.px(18)) / 2
+                                spacing: Theme.px(8)
+                                Text {
+                                    width: parent.width - recText.width - parent.spacing
+                                    text: page.gameTitle(modelData)
+                                    color: Theme.text; font.pixelSize: Theme.px(18)
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    id: recText
+                                    text: page.gameRecord(modelData).toLocaleString(Qt.locale(), "f", 0)
+                                    color: "#fbbf24"; font.pixelSize: Theme.px(18); font.bold: true
+                                }
+                            }
+                        }
                     }
                 }
                 // Play: a plain label that lights up with the card.
                 Text {
-                    anchors { right: parent.right; rightMargin: Theme.px(26); bottom: parent.bottom; bottomMargin: Theme.px(22) }
-                    text: I18n.s.gamePlay
+                    anchors { right: parent.right; rightMargin: Theme.px(26); bottom: parent.bottom; bottomMargin: Theme.px(18) }
+                    text: I18n.s.gamesChoose
                     color: gameTile.activeFocus ? Theme.text : Theme.accent2
                     font.pixelSize: Theme.fontNormal; font.bold: true
                     Rectangle {
@@ -302,10 +307,11 @@ FocusScope {
                         visible: gameTile.activeFocus
                     }
                 }
+                MouseArea { anchors.fill: parent; onClicked: gamesPopup.open() }
                 Keys.onUpPressed: if (accountBtn.visible) accountBtn.forceActiveFocus()
                 Keys.onDownPressed: tabRep.itemAt(page.tabIndex()).forceActiveFocus()
-                Keys.onReturnPressed: gameLayer.open()
-                Keys.onEnterPressed: gameLayer.open()
+                Keys.onReturnPressed: gamesPopup.open()
+                Keys.onEnterPressed: gamesPopup.open()
             }
         }
 
@@ -639,6 +645,102 @@ FocusScope {
                   : page.tab === "alerts" ? I18n.s.profileEmptyAlerts : I18n.s.profileEmptyWatched
             color: Theme.dim
             font.pixelSize: Theme.fontNormal
+        }
+    }
+
+    // ------------------------------------------------------------ the games
+    readonly property var allGames: ["maze"].concat(Games.GAMES)
+    function gameTitle(g) { return g === "maze" ? I18n.s.gameName : (I18n.s["game_" + g] || g) }
+    function gameRecord(g) {
+        return g === "maze" ? (Number(Settings.values.gameBest) || 0) : (Arcade.revision, Settings.values.arcadeBests, Arcade.record(g))
+    }
+    function playGame(g) {
+        gamesPopup.close(false)
+        if (g === "maze") gameLayer.open()
+        else Theme.nav.playGame(g)
+    }
+
+    // Choose a game: one line each, with how to play and the record.
+    FocusScope {
+        id: gamesPopup
+        anchors.fill: parent
+        visible: false
+        z: 9
+        function open() { visible = true; gamesList.forceActiveFocus() }
+        function close(back) { visible = false; if (back !== false) gameTile.forceActiveFocus() }
+        Keys.onEscapePressed: close()
+        Keys.onBackPressed: close()
+        Rectangle { anchors.fill: parent; color: "#d00c0d13" }
+        MouseArea { anchors.fill: parent; onClicked: gamesPopup.close() }
+        Rectangle {
+            id: gamesPanel
+            anchors.centerIn: parent
+            width: Math.min(parent.width - Theme.px(80), Theme.px(980))
+            height: Math.min(parent.height - Theme.px(80), gamesHead.height + gamesList.contentHeight + Theme.px(90))
+            radius: Theme.px(24)
+            color: Theme.panel
+            border.color: "#30ffffff"; border.width: 1
+            MouseArea { anchors.fill: parent }
+            Text {
+                id: gamesHead
+                anchors { left: parent.left; top: parent.top; margins: Theme.px(36) }
+                text: I18n.s.gamesTitle
+                color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
+            }
+            ListView {
+                id: gamesList
+                anchors { left: parent.left; right: parent.right; top: gamesHead.bottom; bottom: parent.bottom
+                          leftMargin: Theme.px(20); rightMargin: Theme.px(20); topMargin: Theme.px(18); bottomMargin: Theme.px(24) }
+                clip: true
+                model: page.allGames
+                spacing: Theme.px(6)
+                keyNavigationEnabled: true
+                delegate: Item {
+                    id: gl
+                    required property string modelData
+                    required property int index
+                    readonly property bool lit: ListView.isCurrentItem && gamesList.activeFocus
+                    width: gamesList.width
+                    height: Theme.px(Theme.phone ? 120 : 104)
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Theme.px(16)
+                        color: gl.lit ? "#2a2a40" : "transparent"
+                        border.color: gl.lit ? Theme.focus : "transparent"; border.width: Theme.px(2)
+                    }
+                    Column {
+                        anchors { left: parent.left; leftMargin: Theme.px(20); right: recCol.left; rightMargin: Theme.px(20); verticalCenter: parent.verticalCenter }
+                        spacing: Theme.px(4)
+                        Text {
+                            text: page.gameTitle(gl.modelData)
+                            color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+                        }
+                        Text {
+                            width: parent.width
+                            text: gl.modelData === "maze" ? I18n.s.gameHintShort : (I18n.s["gameHow_" + gl.modelData] || "")
+                            color: Theme.dim; font.pixelSize: Theme.px(17)
+                            wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                        }
+                    }
+                    Column {
+                        id: recCol
+                        anchors { right: parent.right; rightMargin: Theme.px(20); verticalCenter: parent.verticalCenter }
+                        Text {
+                            anchors.right: parent.right
+                            text: I18n.s.gameRecord
+                            color: Theme.dim; font.pixelSize: Theme.px(16)
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            text: page.gameRecord(gl.modelData).toLocaleString(Qt.locale(), "f", 0)
+                            color: "#fbbf24"; font.pixelSize: Theme.px(30); font.bold: true
+                        }
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: page.playGame(gl.modelData) }
+                }
+                Keys.onReturnPressed: page.playGame(page.allGames[currentIndex])
+                Keys.onEnterPressed: page.playGame(page.allGames[currentIndex])
+            }
         }
     }
 

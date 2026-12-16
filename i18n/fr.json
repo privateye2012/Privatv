@@ -708,5 +708,9 @@
  "subSyncAutoDone": "Jimmy a calé le sous-titre à la voix : %1",
  "subSyncWaiting": "En attente du son de la vidéo…",
  "subAutoSyncSet": "Caler les sous-titres tout seul (à la voix)",
- "subAutoSyncSetHint": "Quand personne n'a encore calé le sous-titre choisi, Jimmy écoute le film et le cale."
+ "subAutoSyncSetHint": "Quand personne n'a encore calé le sous-titre choisi, Jimmy écoute le film et le cale.",
+ "gameTitleArcade": "Pendant le chargement : %1",
+ "gamesMine": "MES JEUX · RECORDS",
+ "gamesChoose": "▶ Choisir un jeu",
+ "gamesTitle": "Les jeux de Jimmy"
 }

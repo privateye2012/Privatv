@@ -126,6 +126,7 @@ FocusScope {
     property var featured: []          // the slide show
     property int slide: 0
     readonly property bool atTop: heroNav.activeFocus
+    readonly property bool cinema: trailer.playing && atTop
     function setHero(item) {
         focused = item
         if (!hero) hero = item
@@ -156,7 +157,7 @@ FocusScope {
         id: slideTimer
         interval: 9000
         repeat: true
-        running: page.atTop && page.featured.length > 1 && !trailer.playing && page.visible && !Theme.nav.playing
+        running: page.atTop && page.featured.length > 1 && !trailer.busy && page.visible && !Theme.nav.playing
         onTriggered: page.showSlide(page.slide + 1)
     }
 
@@ -164,76 +165,34 @@ FocusScope {
         id: heroTimer
         interval: 650   // change only after the user stops moving
         onTriggered: {
-            trailer.stop()
             page.hero = page.focused
             page.heroDescription = ""
             var h = page.hero
             if (h && h.id) Tmdb.describe(h.type, h.id, h.description || "", function(t) { if (t && page.hero === h) page.heroDescription = t })
             trailer.later(h)
+            // Its page opens at once if chosen (a series' details are big).
+            if (h && h.id && h.type === "series") Addons.prefetchMeta(h.type, h.id)
             var src = Theme.backdropOf(page.hero)
-            if (!src || src === page.pendingBackdrop) return
+            // No picture for this one: none, rather than the last title's.
+            if (!src) { page.pendingBackdrop = ""; page.front = -1; return }
+            if (src === page.pendingBackdrop && page.front >= 0) return
             page.pendingBackdrop = src
-            if (page.front === 0) backB.source = src
-            else backA.source = src
+            var back = page.front === 0 ? backB : backA
+            back.source = src
+            // Already loaded there (back to a title seen before): no change
+            // of status will come, so show it now.
+            if (back.status === Image.Ready && String(back.source) === src) page.front = back === backA ? 0 : 1
         }
     }
 
-    // The trailer, in the picture's place, after a few seconds on a title.
-    Item {
+    // The trailer, in the picture's place, 3 s after landing on a title
+    // (the whole screen, behind the title's text and the rows).
+    BackTrailer {
         id: trailer
-        property var item: null
-        property bool playing: false
-        readonly property bool allowed: !Theme.phone && Settings.values.heroTrailer !== false && page.visible
-                                        && !Theme.nav.playing && Qt.platform.os !== "android"
-        onAllowedChanged: if (!allowed) stop()
-        function later(it) { item = it; if (allowed && it && it.id) waitTimer.restart() }
-        function stop() {
-            waitTimer.stop()
-            playing = false
-            videoLoader.active = false
-        }
-        Timer {
-            id: waitTimer
-            interval: 2350      // + the 650 ms above: 3 s on a title
-            onTriggered: {
-                var it = trailer.item
-                if (!it || it !== page.hero || !trailer.allowed) return
-                // Always the original English trailer behind the title (the
-                // Trailer button on the title's page has the dubbed one).
-                Tmdb.englishTrailer(it.type, it.id, function(t) {
-                    var key = t ? t.key : ""
-                    if (!key && it.trailerStreams && it.trailerStreams.length) key = it.trailerStreams[0].ytId || ""
-                    if (!key || it !== page.hero || !trailer.allowed) return
-                    videoLoader.url = "https://www.youtube.com/watch?v=" + key
-                    videoLoader.active = true
-                })
-            }
-        }
-    }
-
-    // The trailer: the whole screen, behind everything (the title's text and
-    // the rows stay on top of it).
-    Loader {
-        id: videoLoader
-        property string url: ""
-        active: false
         anchors.fill: parent
-        visible: !Theme.phone
-        onActiveChanged: if (!active) trailer.playing = false
-        sourceComponent: MpvObject {
-            anchors.fill: parent
-            opacity: videoReady ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
-            onVideoReadyChanged: if (videoReady) trailer.playing = true
-            onEndOfFile: trailer.stop()
-            onPlaybackError: trailer.stop()
-            Component.onCompleted: {
-                // Light for the box: 720p at most.
-                setProp("ytdl-format", "bestvideo[height<=720][vcodec!*=av01]+bestaudio/best[height<=720]")
-                setProp("volume", 70)
-                play(videoLoader.url)
-            }
-        }
+        delay: 2350      // + the 650 ms before it: 3 s on a title
+        allowed: Settings.values.heroTrailer !== false && page.visible && !Theme.nav.playing
+        function later(it) { start(it) }
     }
     // Over the trailer: darker towards the bottom, so the rows read well.
     Rectangle {
@@ -266,7 +225,11 @@ FocusScope {
             sourceSize.width: 1280
             opacity: page.front === 0 && status === Image.Ready && !trailer.playing ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.slow } }
-            onStatusChanged: if (status === Image.Ready && String(source) === page.pendingBackdrop) page.front = 0
+            onStatusChanged: {
+                if (String(source) !== page.pendingBackdrop) return
+                if (status === Image.Ready) page.front = 0
+                else if (status === Image.Error) page.front = -1     // not the last title's
+            }
         }
         Image {
             id: backB
@@ -278,7 +241,11 @@ FocusScope {
             sourceSize.width: 1280
             opacity: page.front === 1 && status === Image.Ready && !trailer.playing ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.slow } }
-            onStatusChanged: if (status === Image.Ready && String(source) === page.pendingBackdrop) page.front = 1
+            onStatusChanged: {
+                if (String(source) !== page.pendingBackdrop) return
+                if (status === Image.Ready) page.front = 1
+                else if (status === Image.Error) page.front = -1     // not the last title's
+            }
         }
         // Fades so the text is readable and the picture melts into the page.
         Rectangle {
@@ -387,6 +354,9 @@ FocusScope {
             }
             Text {
                 width: parent.width
+                // The trailer speaks for itself: the text steps aside.
+                opacity: trailer.playing ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: Theme.slow } }
                 text: page.heroDescription || (page.hero ? (page.hero.description || "") : "")
                 color: "#d8d8e2"
                 font.pixelSize: Theme.fontNormal
@@ -521,7 +491,10 @@ FocusScope {
 
     ListView {
         id: rowsView
-        anchors { top: Theme.phone ? phoneHead.bottom : heroArea.bottom; topMargin: Theme.phone ? 0 : -Theme.px(70)
+        Behavior on anchors.topMargin { NumberAnimation { duration: Theme.slow; easing.type: Easing.InOutCubic } }
+        // While the trailer plays at the top the rows step down, leaving
+        // it most of the screen (just the first row's top peeks in).
+        anchors { top: Theme.phone ? phoneHead.bottom : heroArea.bottom; topMargin: Theme.phone ? 0 : (page.cinema ? page.height * 0.3 : -Theme.px(70))
                   left: parent.left; leftMargin: Theme.phone ? Theme.px(24) : Theme.px(60); right: parent.right; bottom: parent.bottom }
         model: page.rows
         focus: Theme.phone           // the TV starts on the slide show

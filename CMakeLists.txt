@@ -100,6 +100,7 @@ qt_add_qml_module(privatv
         qml/components/LoadingGame.qml
         qml/components/JimmyDog.qml
         qml/components/PlayAction.qml
+        qml/components/BackTrailer.qml
         qml/components/Sources.js
         qml/components/OfferDialog.qml
         qml/games/Games.js

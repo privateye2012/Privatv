@@ -708,5 +708,9 @@
  "subSyncAutoDone": "O Jimmy acertou a legenda pela voz: %1",
  "subSyncWaiting": "A esperar pelo som do vídeo…",
  "subAutoSyncSet": "Acertar legendas sozinho (pela voz)",
- "subAutoSyncSetHint": "Quando ninguém acertou ainda a legenda que escolhes, o Jimmy ouve o filme e acerta-a sozinho."
+ "subAutoSyncSetHint": "Quando ninguém acertou ainda a legenda que escolhes, o Jimmy ouve o filme e acerta-a sozinho.",
+ "gameTitleArcade": "Enquanto o filme carrega: %1",
+ "gamesMine": "OS MEUS JOGOS · RECORDES",
+ "gamesChoose": "▶ Escolher jogo",
+ "gamesTitle": "Jogos do Jimmy"
 }

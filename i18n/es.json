@@ -708,5 +708,9 @@
  "subSyncAutoDone": "Jimmy ajustó el subtítulo por la voz: %1",
  "subSyncWaiting": "Esperando el sonido del vídeo…",
  "subAutoSyncSet": "Ajustar subtítulos solo (por la voz)",
- "subAutoSyncSetHint": "Cuando nadie ha ajustado aún el subtítulo que eliges, Jimmy escucha la película y lo ajusta."
+ "subAutoSyncSetHint": "Cuando nadie ha ajustado aún el subtítulo que eliges, Jimmy escucha la película y lo ajusta.",
+ "gameTitleArcade": "Mientras carga la película: %1",
+ "gamesMine": "MIS JUEGOS · RÉCORDS",
+ "gamesChoose": "▶ Elegir juego",
+ "gamesTitle": "Juegos de Jimmy"
 }
