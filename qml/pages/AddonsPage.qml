@@ -93,7 +93,7 @@ FocusScope {
         readonly property bool lit: activeFocus || shareMouse.containsMouse
         Text {
             id: shareText
-            text: "▦  " + I18n.s.shareLink + "  ›"
+            text: "▦  " + (Theme.phone ? I18n.s.shareShort : I18n.s.shareLink + "  ›")
             color: shareLink.lit ? Theme.text : Theme.accent2
             font.pixelSize: Theme.fontSmall
             font.bold: shareLink.lit
@@ -108,7 +108,35 @@ FocusScope {
         Keys.onReturnPressed: shareDialog.open()
         Keys.onEnterPressed: shareDialog.open()
         Keys.onDownPressed: urlField.forceActiveFocus()
+        Keys.onLeftPressed: if (receiveLink.visible) receiveLink.forceActiveFocus()
     }
+    // Beside it: type the code a friend gave ("Receber partilha").
+    Item {
+        id: receiveLink
+        visible: Social.cloud
+        anchors { right: shareLink.left; rightMargin: Theme.px(Theme.phone ? 22 : 40); verticalCenter: heading.verticalCenter }
+        width: receiveText.implicitWidth; height: receiveText.implicitHeight + Theme.px(8)
+        readonly property bool lit: activeFocus || receiveMouse.containsMouse
+        Text {
+            id: receiveText
+            text: "⤓  " + (Theme.phone ? I18n.s.receive : I18n.s.receiveShare)
+            color: receiveLink.lit ? Theme.text : Theme.accent2
+            font.pixelSize: Theme.fontSmall
+            font.bold: receiveLink.lit
+        }
+        Rectangle {
+            anchors { top: receiveText.bottom; topMargin: Theme.px(2); left: receiveText.left }
+            width: receiveLink.activeFocus ? receiveText.implicitWidth : 0
+            height: Theme.px(2); color: Theme.focus
+            Behavior on width { NumberAnimation { duration: Theme.normal } }
+        }
+        MouseArea { id: receiveMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: receiveDialog.open() }
+        Keys.onReturnPressed: receiveDialog.open()
+        Keys.onEnterPressed: receiveDialog.open()
+        Keys.onRightPressed: shareLink.forceActiveFocus()
+        Keys.onDownPressed: urlField.forceActiveFocus()
+    }
+    ReceiveShareDialog { id: receiveDialog }
     ShareDialog { id: shareDialog }
     function devShare() { shareDialog.open() }
 

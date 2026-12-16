@@ -1,5 +1,6 @@
 #include "social.h"
 #include "accounts.h"
+#include "addonshare.h"
 #include "paths.h"
 #include "settings.h"
 
@@ -1335,6 +1336,10 @@ void Social::handleScan(const QString &text)
         emit scanFailed(text.mid(1));
         return;
     }
+    if (text.contains(QLatin1String("partilha"), Qt::CaseInsensitive) && !codeFrom(text).isEmpty()) {
+        emit shareLinked(codeFrom(text));
+        return;
+    }
     const QString code = codeFrom(text);
     if (code.isEmpty())
         emit scanFailed(QStringLiteral("code"));
@@ -1344,6 +1349,12 @@ void Social::handleScan(const QString &text)
 
 void Social::handleLink(const QString &link)
 {
+    if (link.contains(QLatin1String("partilha"), Qt::CaseInsensitive)) {
+        const QString share = codeFrom(link);
+        if (!share.isEmpty())
+            emit shareLinked(share);
+        return;
+    }
     const QString code = codeFrom(link);
     if (code.isEmpty() || code == m_pending)
         return;
@@ -1357,4 +1368,63 @@ void Social::clearPending()
         return;
     m_pending.clear();
     emit pendingCodeChanged();
+}
+
+// ------------------------------------------------------------ share codes
+
+void Social::makeShare(const QJSValue &callback)
+{
+    if (!available() || !m_share) {
+        call(callback, QVariantMap{{"ok", false}, {"error", cloud() ? "signin" : "off"}});
+        return;
+    }
+    const QString code = randomId(kCodeLen, kCodeChars);
+    const QString kit = QString::fromUtf8(QJsonDocument(m_share->kit()).toJson(QJsonDocument::Compact));
+    const QVariantMap fields{{"owner", uid()}, {"from", myName().left(60)}, {"kit", kit}};
+    const QString old = m_lastShare;
+    m_lastShare = code;
+    commit(QJsonArray{createWrite(docName(QStringLiteral("shares/") + code), encodeFields(fields))},
+           [=](bool ok, int) {
+        if (!ok && m_lastShare == code)
+            m_lastShare = old;
+        // The one it replaces was never given to anyone: away with it.
+        if (ok && !old.isEmpty())
+            commit(QJsonArray{QJsonObject{{"delete", docName(QStringLiteral("shares/") + old)}}}, [](bool, int) {});
+        call(callback, QVariantMap{{"ok", ok}, {"code", ok ? code : QString()}, {"error", ok ? "" : "network"}});
+    });
+}
+
+void Social::redeemShare(const QString &text, const QJSValue &callback)
+{
+    if (!available() || !m_share) {
+        call(callback, QVariantMap{{"ok", false}, {"error", cloud() ? "signin" : "off"}});
+        return;
+    }
+    const QString code = codeFrom(text);
+    if (code.isEmpty()) {
+        call(callback, QVariantMap{{"ok", false}, {"error", "code"}});
+        return;
+    }
+    const QString me = uid();
+    setBusy(true);
+    request("GET", root() + QStringLiteral("/shares/") + code, nullptr, [=](int status, const QJsonDocument &d) {
+        setBusy(false);
+        if (status != 200) {
+            // 403: past its 7 days (the rules no longer let it be read).
+            call(callback, QVariantMap{{"ok", false}, {"error", status == 404 || status == 403 ? "code" : "network"}});
+            return;
+        }
+        const QVariantMap m = decodeFields(d.object()["fields"].toObject());
+        if (m.value("owner").toString() == me) {
+            call(callback, QVariantMap{{"ok", false}, {"error", "self"}});
+            return;
+        }
+        if (m_share->offerPending()) {
+            call(callback, QVariantMap{{"ok", false}, {"error", "busy"}});
+            return;
+        }
+        const QJsonObject kit = QJsonDocument::fromJson(m.value("kit").toString().toUtf8()).object();
+        const bool ok = m_share->receiveOffer(m.value("from").toString(), kit);
+        call(callback, QVariantMap{{"ok", ok}, {"error", ok ? "" : "nothing"}, {"from", m.value("from")}});
+    });
 }

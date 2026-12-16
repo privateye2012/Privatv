@@ -242,6 +242,19 @@ service cloud.firestore {
     }
     // Titles a friend recommends: recs/<who gets it>/items. Only friends
     // write there; only the owner reads and removes them.
+    // A share code: what someone picked to give a friend (add-ons, settings,
+    // favourites, what they watched), as one JSON text, for 7 days. Whoever
+    // has the code reads it (it cannot be listed); only its owner deletes it.
+    match /shares/{code} {
+      allow get: if member() && resource.data.at > request.time - duration.value(7, 'd');
+      allow delete: if member() && resource.data.owner == request.auth.uid;
+      allow create: if member() && code.matches('^[A-Z0-9]{8}$')
+        && request.resource.data.keys().hasOnly(['owner', 'from', 'kit', 'at'])
+        && request.resource.data.owner == request.auth.uid
+        && shortText(request.resource.data.from, 60)
+        && request.resource.data.kit is string && request.resource.data.kit.size() < 200000
+        && request.resource.data.at == request.time;
+    }
     match /recs/{owner}/items/{item} {
       allow read, delete: if member() && request.auth.uid == owner;
       allow create: if member() && owner != request.auth.uid && isFriend(owner)

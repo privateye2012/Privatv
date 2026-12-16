@@ -803,5 +803,18 @@
  "supportNoPiracyTitle": "JIMMY does not encourage piracy",
  "supportNoPiracy": "JIMMY is a player: it doesn't host, sell or suggest films, series or channels, and it only comes with official add-ons. Donations support the work on the app (player, subtitles, TV, friends and games), never any content. Only use sources you have the right to.",
  "supportSoon": "How to donate will show here soon. Thank you!",
- "supportOpen": "Open the donation page"
+ "supportOpen": "Open the donation page",
+ "receive": "Receive",
+ "receiveShare": "Receive a share",
+ "receiveShareHint": "Type the code your friend gave you. Before anything is added you see what it brings and choose what you want.",
+ "shareCodeHint": "SHARE CODE (8 LETTERS)",
+ "shareStepsCode": "Your friend, on their JIMMY, goes to Add-ons → Receive a share and types this code (or scans the QR with the JIMMY phone app). It lasts 7 days and works in any home.\nChoose below what goes (OK ticks or unticks).",
+ "shareCodeFailed": "Couldn't create the code. Check the connection.",
+ "shareNothingTicked": "Tick at least one thing to share.",
+ "shareErr_code": "That code doesn't exist or is older than 7 days.",
+ "shareErr_self": "That code is yours. Give it to a friend.",
+ "shareErr_busy": "You already have a share waiting for an answer.",
+ "shareErr_nothing": "You already have everything that code brings.",
+ "shareErr_signin": "Sign in to receive shares.",
+ "shareErr_off": "Accounts aren't set up on this JIMMY."
 }

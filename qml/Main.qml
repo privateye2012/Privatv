@@ -292,6 +292,24 @@ ApplicationWindow {
         target: Social
         function onIncoming(what) { friendCard.add(what) }
     }
+    // A share code from a friend (typed in Extensões, a jimmytv://partilha
+    // link or the camera): the "Receber" question shows if it brings anything.
+    function redeemShare(code, done) {
+        if (!Social.available) {
+            toast(Social.cloud ? I18n.s.shareErr_signin : I18n.s.shareErr_off)
+            if (Social.cloud) showAccount()
+            if (done) done(false)
+            return
+        }
+        Social.redeemShare(code, function(r) {
+            if (!r.ok) toast(I18n.s["shareErr_" + r.error] || I18n.s.friendErr_network)
+            if (done) done(r.ok)
+        })
+    }
+    Connections {
+        target: Social
+        function onShareLinked(code) { win.redeemShare(code) }
+    }
     function showAccount() { accountDialog.open(false) }
     // First start: sign in, create an account or carry on as a guest.
     Timer {

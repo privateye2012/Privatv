@@ -257,19 +257,22 @@ No telemóvel, o separador **Extensões** mostra as que tens (remover, mudar a o
 
 ## Partilhar com um amigo
 
-Em **Extensões**, no canto superior direito: «Partilhar com um amigo». Aparece um código QR e, ao lado, o que vai, cada um com uma caixa (OK marca ou desmarca):
+Em **Extensões**, no canto superior direito: «Partilhar com um amigo». Escolhes o que vai, cada um com uma caixa (OK marca ou desmarca):
 
 - **Extensões**;
 - **Definições**: legendas (tamanho, cor, letra), línguas, qualidade predefinida, animações e sons. Nunca vão chaves, contas, PIN nem o que depende da box (aceleração de vídeo, som, cache);
 - **Favoritos**;
 - **O que tenho visto, como sugestões**: na JIMMY do amigo aparece no Início uma linha «Sugestões de *nome da tua box*».
 
-O amigo lê o código com a câmara do telemóvel e:
+**Com conta iniciada** aparece um **código de partilha** grande (8 letras, por exemplo `QB94-N6H4`), feito com o que marcaste; se mudares as caixas, o código muda. Dás o código ao teu amigo (de viva voz, por mensagem...) e ele, na JIMMY dele, vai a **Extensões → Receber partilha** e escreve-o. Também pode ler o QR com a app JIMMY no telemóvel (`jimmytv://partilha/CÓDIGO`). Funciona **em qualquer casa** e o código vale **7 dias**; quem partilha não precisa de ter a JIMMY ligada.
 
-- **na mesma rede Wi-Fi**: escolhe a JIMMY dele e aparece um pedido na TV dele com o que lhe estás a mandar, também com caixas: ele escolhe o que quer receber e carrega em **Receber**;
-- **noutra casa**: toca em «Copiar as ligações» e cola-as no comando da JIMMY dele (Extensões), que instala as extensões de uma vez.
+Antes de entrar alguma coisa, na TV dele aparece «*Nome* quer partilhar contigo» com o que o código traz, também com caixas: ele escolhe o que quer e carrega em **Receber**.
 
-O amigo **continua com o que já tinha**: só se juntam extensões e favoritos novos, e as definições só mudam se ele deixar a caixa marcada. Com sessão iniciada, fica também na conta dele. Extensões com dados pessoais no endereço (conta ou chave de um serviço) nunca são partilhadas. O código só vale 30 minutos e enquanto o QR estiver aberto.
+**Sem conta** fica o modo antigo: o QR abre uma página servida pela tua box, que só funciona **na mesma rede Wi-Fi** (o amigo escolhe a JIMMY dele e aparece o mesmo pedido) ou, noutra casa, com «Copiar as ligações» para colar no comando da JIMMY dele. Esse QR vale 30 minutos e enquanto estiver aberto.
+
+O amigo **continua com o que já tinha**: só se juntam extensões e favoritos novos, e as definições só mudam se ele deixar a caixa marcada. Com sessão iniciada, fica também na conta dele. Extensões com dados pessoais no endereço (conta ou chave de um serviço) nunca são partilhadas.
+
+> Quem já tinha a conta configurada: volta a colar `config/firestore.rules` em Firestore → Regras e publica (há uma regra nova, `shares`). Os códigos não se podem listar: só lê uma partilha quem sabe o código, e só o dono a pode apagar.
 
 ## O jogo do Jimmy enquanto o filme abre
 

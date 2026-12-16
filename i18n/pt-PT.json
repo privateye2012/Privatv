@@ -803,5 +803,18 @@
  "supportNoPiracyTitle": "O JIMMY não incentiva a pirataria",
  "supportNoPiracy": "O JIMMY é um leitor: não aloja, não vende nem sugere filmes, séries ou canais, e vem só com extensões oficiais. O donativo apoia o trabalho na app (leitor, legendas, TV, amigos e jogos), nunca qualquer conteúdo. Usa só fontes a que tenhas direito.",
  "supportSoon": "A forma de doar vai aparecer aqui em breve. Obrigado!",
- "supportOpen": "Abrir página de donativos"
+ "supportOpen": "Abrir página de donativos",
+ "receive": "Receber",
+ "receiveShare": "Receber partilha",
+ "receiveShareHint": "Escreve o código que o teu amigo te deu. Antes de entrar alguma coisa, mostra o que traz e escolhes o que queres.",
+ "shareCodeHint": "CÓDIGO DE PARTILHA (8 LETRAS)",
+ "shareStepsCode": "O teu amigo, na JIMMY dele, vai a Extensões → Receber partilha e escreve este código (ou lê o QR com a app JIMMY no telemóvel). Vale 7 dias e serve em qualquer casa.\nEscolhe abaixo o que vai (OK marca ou desmarca).",
+ "shareCodeFailed": "Não deu para criar o código. Verifica a ligação.",
+ "shareNothingTicked": "Marca pelo menos uma coisa para partilhar.",
+ "shareErr_code": "Esse código não existe ou já passou dos 7 dias.",
+ "shareErr_self": "Esse código é teu. Dá-o a um amigo.",
+ "shareErr_busy": "Já tens uma partilha à espera de resposta.",
+ "shareErr_nothing": "Já tens tudo o que esse código traz.",
+ "shareErr_signin": "Entra na tua conta para receber partilhas.",
+ "shareErr_off": "As contas não estão ligadas nesta JIMMY."
 }

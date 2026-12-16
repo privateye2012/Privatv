@@ -11,6 +11,7 @@
 #include <functional>
 
 class Accounts;
+class AddonShare;
 class QJSEngine;
 class QNetworkAccessManager;
 class Settings;
@@ -128,9 +129,21 @@ public:
     Q_INVOKABLE void removeRec(const QString &docId);
     Q_INVOKABLE void markRecsSeen();
 
+    // Share codes ("Partilhar com um amigo", between houses): what is
+    // picked in the share dialog (AddonShare's kit) is kept for 7 days under
+    // an 8-letter code. makeShare -> {ok, code, error}; a new one replaces
+    // the last made here (which is deleted). redeemShare(code) -> {ok, error:
+    // off/signin/code/self/busy/nothing/network}: on ok, the "Receber"
+    // question (Share.offer) shows on this TV.
+    void setShare(AddonShare *share) { m_share = share; }
+    Q_INVOKABLE void makeShare(const QJSValue &callback);
+    Q_INVOKABLE void redeemShare(const QString &text, const QJSValue &callback);
+    Q_INVOKABLE static QString shareLink(const QString &code) { return QStringLiteral("jimmytv://partilha/") + code; }
+
     // Opens the camera to read a friend's QR (Android): codeScanned(code).
     Q_INVOKABLE void scan();
-    // A link (jimmytv://amigo/CODE, or the code alone) from outside.
+    // A link (jimmytv://amigo/CODE, or the code alone) from outside;
+    // jimmytv://partilha/CODE gives shareLinked(code).
     Q_INVOKABLE void handleLink(const QString &link);
     Q_INVOKABLE void clearPending();
     // Pulls the code out of what a QR holds; empty when it is not one.
@@ -164,6 +177,7 @@ signals:
     void busyChanged();
     void pendingCodeChanged();
     void codeScanned(const QString &code);
+    void shareLinked(const QString &code);      // a share code from a link or the camera
     void scanFailed(const QString &why);
 
 private:
@@ -199,6 +213,8 @@ private:
 
     Settings *m_settings;
     Accounts *m_accounts;
+    AddonShare *m_share = nullptr;
+    QString m_lastShare;            // the share code made last (replaced by the next one)
     QNetworkAccessManager *m_nam;
     QJSEngine *m_engine = nullptr;
 

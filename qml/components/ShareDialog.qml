@@ -2,9 +2,13 @@ import QtQuick
 import PrivaTV
 import PrivaTV.Core
 
-// "Partilhar as tuas extensões com um amigo": a QR code the friend reads
-// with the phone (same Wi-Fi), which opens a page to send the add-ons to
-// their JIMMY or copy the links for later.
+// "Partilhar com um amigo".
+// With an account: a share code (8 letters) made from what is ticked; the
+// friend types it in their JIMMY (Extensões → Receber partilha), in any
+// house, for 7 days, or reads the QR with JIMMY on the phone. Ticking
+// something else makes a new code.
+// Without an account: a QR the friend reads with the phone on the same
+// Wi-Fi, which opens a page to send it to their JIMMY or copy the links.
 FocusScope {
     id: dlg
     anchors.fill: parent
@@ -12,6 +16,25 @@ FocusScope {
     z: 100
 
     property var info: ({})
+    readonly property bool cloudMode: Social.available
+    property string code: ""             // the share code (cloud mode)
+    property bool making: false
+    property bool failed: false
+    function makeCode() {
+        if (!cloudMode || !visible) return
+        making = true
+        failed = false
+        Social.makeShare(function(r) {
+            dlg.making = false
+            if (r.ok) dlg.code = r.code
+            else { dlg.code = ""; dlg.failed = true }
+        })
+    }
+    Timer { id: remake; interval: 900; onTriggered: dlg.makeCode() }
+    // What can be shared at all (with nothing ticked, no code).
+    readonly property bool anything: (include.addons && (info.shared || []).length > 0)
+                                     || include.settings || (include.favorites && info.favorites > 0)
+                                     || (include.picks && info.picks > 0)
     // What goes along: add-ons always offered; the rest the person picks.
     property var include: ({ addons: true, settings: false, favorites: false, picks: false })
     function toggle(key) {
@@ -19,6 +42,7 @@ FocusScope {
         c[key] = !c[key]
         include = c
         info = Share.setInclude(include)
+        if (cloudMode) { code = ""; if (anything) { making = true; remake.restart() } else { making = false; remake.stop() } }
     }
     property Item returnFocus: null
     property Item firstPart: null
@@ -28,6 +52,8 @@ FocusScope {
         info = Share.start(include)
         returnFocus = Window.activeFocusItem
         visible = true
+        code = ""
+        if (cloudMode && anything) makeCode()
         Qt.callLater(function() { partAddons.forceActiveFocus() })
     }
     function close() {
@@ -76,8 +102,10 @@ FocusScope {
             Image {
                 anchors.fill: parent
                 anchors.margins: Theme.px(12)
-                visible: !!dlg.info.url && dlg.info.remoteOn && (dlg.info.shared || []).length > 0
-                source: visible ? "image://qr/" + encodeURIComponent(dlg.info.url) : ""
+                visible: dlg.cloudMode ? dlg.code !== ""
+                                       : !!dlg.info.url && dlg.info.remoteOn && (dlg.info.shared || []).length > 0
+                source: !visible ? "" : dlg.cloudMode ? "image://qr/" + encodeURIComponent(Social.shareLink(dlg.code))
+                                                      : "image://qr/" + encodeURIComponent(dlg.info.url)
                 sourceSize.width: 512; sourceSize.height: 512
                 smooth: false
                 fillMode: Image.PreserveAspectFit
@@ -97,24 +125,34 @@ FocusScope {
                 color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
                 wrapMode: Text.WordWrap
             }
+            // The code, big, to read out or type.
+            Text {
+                visible: dlg.cloudMode
+                text: dlg.code ? dlg.code.slice(0, 4) + "-" + dlg.code.slice(4)
+                      : dlg.making ? "…" : dlg.failed ? I18n.s.shareCodeFailed : !dlg.anything ? I18n.s.shareNothingTicked : "…"
+                color: dlg.code ? Theme.text : Theme.dim
+                font.pixelSize: dlg.code ? Theme.px(Theme.phone ? 46 : 60) : Theme.fontNormal
+                font.bold: true
+                font.letterSpacing: dlg.code ? Theme.px(4) : 0
+            }
             Text {
                 width: parent.width
-                visible: !dlg.info.remoteOn
+                visible: !dlg.cloudMode && !dlg.info.remoteOn
                 text: I18n.s.shareNeedsRemote
                 color: "#fbbf24"; font.pixelSize: Theme.fontNormal
                 wrapMode: Text.WordWrap
             }
             Text {
                 width: parent.width
-                visible: !!dlg.info.remoteOn
-                text: I18n.s.shareSteps
+                visible: dlg.cloudMode || !!dlg.info.remoteOn
+                text: dlg.cloudMode ? I18n.s.shareStepsCode : I18n.s.shareSteps
                 color: Theme.text; font.pixelSize: Theme.fontSmall
                 wrapMode: Text.WordWrap
                 lineHeight: 1.25
             }
             // What goes: a tick per part, OK switches it.
             Column {
-                visible: !!dlg.info.remoteOn
+                visible: dlg.cloudMode || !!dlg.info.remoteOn
                 spacing: 0
                 Repeater {
                     id: parts
@@ -140,7 +178,7 @@ FocusScope {
             }
             Text {
                 width: parent.width
-                visible: !!dlg.info.remoteOn
+                visible: dlg.cloudMode || !!dlg.info.remoteOn
                 text: (dlg.info.shared || []).length
                       ? I18n.s.shareGoes.arg((dlg.info.shared || []).length) + "  " + (dlg.info.shared || []).join(" · ")
                       : I18n.s.shareNothing
@@ -158,7 +196,7 @@ FocusScope {
             }
             Text {
                 width: parent.width
-                visible: !!dlg.info.remoteOn
+                visible: dlg.cloudMode || !!dlg.info.remoteOn
                 text: I18n.s.shareKeepsAll
                 color: Theme.dim; font.pixelSize: Theme.px(17)
                 wrapMode: Text.WordWrap

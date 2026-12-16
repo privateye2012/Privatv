@@ -46,12 +46,14 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
-            <!-- A friend's invite (their QR): jimmytv://amigo/<code> -->
+            <!-- A friend's invite (their QR): jimmytv://amigo/<code>; what a
+                 friend shares (add-ons, settings...): jimmytv://partilha/<code> -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="jimmytv" android:host="amigo"/>
+                <data android:scheme="jimmytv" android:host="partilha"/>
             </intent-filter>
             <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --"/>
             <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --"/>

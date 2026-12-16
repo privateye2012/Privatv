@@ -200,6 +200,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Arcade", arcade);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Accounts", accounts);
     auto *social = new Social(settings, accounts, nam, &app);
+    social->setShare(share);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Social", social);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Remote", remote);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Tmdb", tmdb);
