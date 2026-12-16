@@ -315,11 +315,23 @@ FocusScope {
             }
         }
 
+        // Phone: the games as one line (the cards above are for the TV).
+        Text {
+            id: phoneGames
+            visible: Theme.phone
+            anchors { left: header.left; top: header.bottom; topMargin: Theme.px(26) }
+            height: visible ? implicitHeight : 0
+            text: "▶  " + I18n.s.gamesTitle + "  ›"
+            color: Theme.accent2
+            font.pixelSize: Theme.fontNormal; font.bold: true
+            MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(14); onClicked: gamesPopup.open() }
+        }
+
         // ------------------------------------------------------------ tabs: big counters
 
         Row {
             id: tabRow
-            anchors { left: header.left; top: Theme.phone ? header.bottom : statsBand.bottom; topMargin: Theme.px(30) }
+            anchors { left: header.left; top: Theme.phone ? phoneGames.bottom : statsBand.bottom; topMargin: Theme.px(30) }
             spacing: Theme.px(Theme.phone ? 12 : 20)
             readonly property real tileW: (header.width - spacing * (page.tabs.length - 1)) / page.tabs.length
 
@@ -751,7 +763,7 @@ FocusScope {
         visible: false
         z: 10
         function open() { visible = true; forceActiveFocus() }
-        function close() { visible = false; gameTile.forceActiveFocus() }
+        function close() { visible = false; (Theme.phone ? page : gameTile).forceActiveFocus() }
 
         Rectangle { anchors.fill: parent; color: Theme.bg }
         MouseArea { anchors.fill: parent }   // nothing underneath
@@ -866,6 +878,18 @@ FocusScope {
             Text {
                 text: I18n.s.gameHintProfile
                 color: Theme.dim; font.pixelSize: Theme.fontSmall
+            }
+        }
+        // Phone: the arrows on the screen (no OK: the maze needs none).
+        TouchPad {
+            anchors.fill: parent
+            visible: Qt.platform.os === "android"
+            showOk: false
+            onDown: (bit) => {
+                if (bit === Games.LEFT) profileGame.turn(-1, 0)
+                else if (bit === Games.RIGHT) profileGame.turn(1, 0)
+                else if (bit === Games.UP) profileGame.turn(0, -1)
+                else if (bit === Games.DOWN) profileGame.turn(0, 1)
             }
         }
         Keys.onPressed: (event) => {

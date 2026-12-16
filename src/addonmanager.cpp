@@ -944,7 +944,30 @@ void AddonManager::loadSubtitles(const QString &type, const QString &videoId, co
     loadSubtitles(type, videoId, std::function<void(QVariantList)>([this, cb](QVariantList l) { call(cb, {QVariant(l)}); }));
 }
 
-void AddonManager::loadSubtitles(const QString &type, const QString &videoId, std::function<void(QVariantList)> cb)
+void AddonManager::loadSubtitlesFor(const QString &type, const QString &videoId, const QString &filename,
+                                    double size, const QJSValue &callback)
+{
+    QStringList parts;
+    if (size > 0)
+        parts << QStringLiteral("videoSize=") + QString::number(qint64(size));
+    // Only a real file name (not an address or a number).
+    const QString name = filename.section(QLatin1Char('/'), -1).section(QLatin1Char('?'), 0, 0);
+    if (name.contains(QLatin1Char('.')) && name.size() > 4)
+        parts << QStringLiteral("filename=") + QString::fromUtf8(QUrl::toPercentEncoding(name));
+    QJSValue cb = callback;
+    const QString extra = parts.join(QLatin1Char('&'));
+    loadSubtitles(type, videoId, std::function<void(QVariantList)>([this, cb, type, videoId, extra](QVariantList l) {
+        if (!l.isEmpty() || extra.isEmpty()) {
+            call(cb, {QVariant(l)});
+            return;
+        }
+        // Nothing with the file's details: ask again without them.
+        loadSubtitles(type, videoId, std::function<void(QVariantList)>([this, cb](QVariantList l2) { call(cb, {QVariant(l2)}); }));
+    }), extra);
+}
+
+void AddonManager::loadSubtitles(const QString &type, const QString &videoId, std::function<void(QVariantList)> cb,
+                                 const QString &extra)
 {
     struct State {
         int pending = 0;
@@ -955,10 +978,13 @@ void AddonManager::loadSubtitles(const QString &type, const QString &videoId, st
         if (!supports(a.manifest, "subtitles", type, videoId))
             continue;
         ++st->pending;
-        getJson(resourceUrl(a, "subtitles", type, videoId), [=](QJsonObject o, QString) {
+        getJson(resourceUrl(a, "subtitles", type, videoId, extra), [=](QJsonObject o, QString) {
             for (const QJsonValue &v : o["subtitles"].toArray()) {
                 const QJsonObject s = v.toObject();
-                if (!s["url"].toString().isEmpty())
+                bool dup = false;
+                for (const QVariant &have : std::as_const(st->subs))
+                    dup = dup || have.toMap().value("url") == s["url"].toString();
+                if (!s["url"].toString().isEmpty() && !dup)
                     st->subs.append(QVariantMap{{"url", s["url"].toString()}, {"lang", s["lang"].toString()},
                                                 {"id", s["id"].toString()}});
             }

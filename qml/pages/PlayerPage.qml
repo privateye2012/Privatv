@@ -657,7 +657,7 @@ FocusScope {
         subtitlesLoaded = true
         var saved = savedSubs()
         if (!meta.type) { if (saved) restoreEmbedded(saved); return }
-        Addons.loadSubtitles(meta.type, videoId, function(subs) {
+        Addons.loadSubtitlesFor(meta.type, videoId, String(mpv.getProp("filename") || ""), Number(mpv.getProp("file-size")) || 0, function(subs) {
             function langs(v) { return String(v || "").split(",").map(function(s) { return s.trim() }).filter(function(s) { return s && s !== "none" }) }
             var main = langs(Settings.values.subLang)
             // The secondary language is only for when the main one has none.
@@ -668,7 +668,7 @@ FocusScope {
                 var isSecond = p >= main.length
                 for (var i = 0; i < subs.length; ++i) {
                     var l = subs[i].lang
-                    if (l === prefs[p] && (count[l] || 0) < (isSecond ? 2 : 3)) {
+                    if (l === prefs[p] && (count[l] || 0) < (isSecond ? 2 : 5)) {
                         picked.push(subs[i]); count[l] = (count[l] || 0) + 1
                     }
                 }
@@ -770,13 +770,65 @@ FocusScope {
         cursorShape: page.controlsVisible ? Qt.ArrowCursor : Qt.BlankCursor
         onPositionChanged: page.showControls()
         // Touch (Android): the first tap shows the controls, the next pauses.
-        onClicked: {
-            var touch = Qt.platform.os === "android"
-            if (touch && !page.controlsVisible) { page.showControls(); return }
+        // Two quick taps on the left or right side go back or forward 10 s
+        // (and each tap after that, 10 s more), as in other players.
+        property real tapX: 0
+        property bool seeking: false
+        function side(x) { return x < width * 0.35 ? -1 : x > width * 0.65 ? 1 : 0 }
+        function singleTap() {
+            if (!page.controlsVisible) { page.showControls(); return }
             page.toVideo(); mpv.togglePause(); page.showControls()
         }
+        onClicked: (m) => {
+            var touch = Qt.platform.os === "android"
+            if (!touch) { page.toVideo(); mpv.togglePause(); page.showControls(); return }
+            var sd = side(m.x)
+            if (sd !== 0 && !page.isLive && (tapWait.running || seeking) && side(tapX) === sd) {
+                tapWait.stop()
+                seeking = true
+                seekWindow.restart()
+                mpv.seekRelative(sd * (Settings.values.seekStep || 10))
+                tapSeek.show(sd)
+                return
+            }
+            tapX = m.x
+            if (sd === 0 || page.isLive) singleTap()
+            else tapWait.restart()
+        }
+        Timer { id: tapWait; interval: 280; onTriggered: parent.singleTap() }
+        Timer { id: seekWindow; interval: 700; onTriggered: parent.seeking = false }
         onDoubleClicked: if (Qt.platform.os !== "android") Theme.nav.visibility = Theme.nav.visibility === 5 ? 2 : 5
         onWheel: (wheel) => page.changeVolume(wheel.angleDelta.y > 0 ? 5 : -5)
+    }
+
+    // "10 s" on the side tapped twice (touch).
+    Item {
+        id: tapSeek
+        anchors.fill: parent
+        property int dir: 0
+        property int total: 0
+        function show(d) {
+            total = d === dir && fade.running ? total + (Settings.values.seekStep || 10) : (Settings.values.seekStep || 10)
+            dir = d
+            opacity = 1
+            fade.restart()
+        }
+        opacity: 0
+        visible: opacity > 0
+        Timer { id: fade; interval: 800; onTriggered: tapSeek.opacity = 0 }
+        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Rectangle {
+            width: parent.width * 0.35; height: parent.height
+            x: tapSeek.dir < 0 ? 0 : parent.width - width
+            color: "#30ffffff"
+            radius: height / 2
+            Text {
+                anchors.centerIn: parent
+                text: tapSeek.dir < 0 ? "«  " + tapSeek.total + " s" : tapSeek.total + " s  »"
+                color: "white"; font.pixelSize: Theme.fontLarge; font.bold: true
+                style: Text.Outline; styleColor: "#80000000"
+            }
+        }
     }
 
     // ------------------------------------------------------------ overlay
@@ -1664,6 +1716,22 @@ FocusScope {
                 height: width * rows / cols
 
             }
+        }
+        // Phone: the remote's arrows and OK on the screen for the game.
+        TouchPad {
+            anchors.fill: parent
+            z: 5
+            visible: Qt.platform.os === "android" && page.gameOn
+            bottomGap: Theme.px(110)      // above the film's line
+            onDown: (bit) => {
+                if (bit === Games.OK && page.ready) { page.startFilm(); return }
+                if (page.loadGame !== "maze") { arcadeBox.press(bit); return }
+                if (bit === Games.LEFT) loadingGame.turn(-1, 0)
+                else if (bit === Games.RIGHT) loadingGame.turn(1, 0)
+                else if (bit === Games.UP) loadingGame.turn(0, -1)
+                else if (bit === Games.DOWN) loadingGame.turn(0, 1)
+            }
+            onUp: (bit) => { if (page.loadGame !== "maze") arcadeBox.release(bit) }
         }
         // While the game is on: the film's line in one slim bar at the bottom.
         Item {

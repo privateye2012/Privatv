@@ -114,6 +114,14 @@ FocusScope {
         if (b) { if (!event.isAutoRepeat) host.keyUp(b); event.accepted = true }
     }
 
+    // Phone: the remote's arrows and OK on the screen.
+    TouchPad {
+        anchors.fill: parent
+        visible: Qt.platform.os === "android" && page.state_ === "play" && !page.replay
+        onDown: (bit) => host.keyDown(bit)
+        onUp: (bit) => host.keyUp(bit)
+    }
+
     // Replays: who played it, and how fast it goes.
     Text {
         visible: page.replay !== null && page.state_ === "play"

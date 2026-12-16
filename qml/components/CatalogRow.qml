@@ -112,7 +112,7 @@ FocusScope {
     ListView {
         id: list
         anchors { top: header.bottom; topMargin: Theme.px(16); left: parent.left; right: parent.right }
-        height: (row.landscape ? Theme.px(340) * 9 / 16 : Theme.px(190) * 1.5) + Theme.px(Theme.phone ? 16 : row.landscape ? 34 : 60)
+        height: (row.landscape ? Theme.px(340) * 9 / 16 : Theme.px(Theme.phone ? 236 : 190) * 1.5) + Theme.px(Theme.phone ? 16 : row.landscape ? 34 : 60)
         orientation: ListView.Horizontal
         spacing: Theme.px(Theme.phone ? 18 : 22)
         focus: true

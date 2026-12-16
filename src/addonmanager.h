@@ -72,6 +72,10 @@ public:
     Q_INVOKABLE void loadStreams(const QString &type, const QString &videoId,
                                  const QJSValue &onGroup, const QJSValue &onDone);
     Q_INVOKABLE void loadSubtitles(const QString &type, const QString &videoId, const QJSValue &callback);
+    // The same, telling the add-ons the file's name and size (as Stremio
+    // does): OpenSubtitles then also finds subtitles made for that release.
+    Q_INVOKABLE void loadSubtitlesFor(const QString &type, const QString &videoId, const QString &filename,
+                                      double size, const QJSValue &callback);
 
     // The same calls for C++ (the phone page uses them).
     void loadCatalog(const QString &transportUrl, const QString &type, const QString &id, int skip,
@@ -87,7 +91,8 @@ public:
     void loadMeta(const QString &type, const QString &id, std::function<void(QVariant)> done);
     void loadStreams(const QString &type, const QString &videoId, std::function<void(QVariantMap)> onGroup,
                      std::function<void()> onDone);
-    void loadSubtitles(const QString &type, const QString &videoId, std::function<void(QVariantList)> done);
+    void loadSubtitles(const QString &type, const QString &videoId, std::function<void(QVariantList)> done,
+                       const QString &extra = QString());
 
 signals:
     void addonsChanged();

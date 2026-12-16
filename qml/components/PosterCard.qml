@@ -10,7 +10,7 @@ Item {
     function light(u) {
         u = String(u || "")
         if (u.indexOf("image.tmdb.org/t/p/") >= 0)
-            return u.replace(/\/t\/p\/(w\d+|original)\//, card.landscape ? "/t/p/w300/" : "/t/p/w185/")
+            return u.replace(/\/t\/p\/(w\d+|original)\//, card.landscape ? "/t/p/w300/" : Theme.phone ? "/t/p/w342/" : "/t/p/w185/")
         if (u.indexOf("images.metahub.space/") >= 0)
             return u.replace("/poster/large/", "/poster/medium/")
                     .replace("/background/large/", "/background/medium/")
@@ -29,7 +29,8 @@ Item {
     readonly property int seenEpisodes: isSeries && !st.watched ? st.episodesWatched : 0
     readonly property real shownProgress: card.progress >= 0 ? card.progress : (st.watching ? st.progress : -1)
 
-    width: Theme.px(landscape ? 340 : 190)
+    // Phone: bigger posters (a little over two and a half across).
+    width: Theme.px(landscape ? 340 : Theme.phone ? 236 : 190)
     // Phone: the picture only (touch: no frame, no growing).
     height: frame.height + Theme.px(Theme.phone ? 8 : card.wide ? 14 : 52)
     // TV, wide card: the title's logo on the picture, no name under it.
@@ -104,6 +105,20 @@ Item {
             sourceSize.height: Math.round(height * (Theme.phone ? Math.min(2, Screen.devicePixelRatio) : 0.8))
             opacity: status === Image.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+            // A network that drops a request now and then (phones): try
+            // again a couple of times before leaving the coloured tile.
+            property int tries: 0
+            onStatusChanged: if (status === Image.Error && tries < 2) retry.restart()
+            Timer {
+                id: retry
+                interval: 1500 + poster.tries * 2500
+                onTriggered: {
+                    var u = poster.source
+                    poster.tries++
+                    poster.source = ""
+                    poster.source = u
+                }
+            }
         }
 
         Item {

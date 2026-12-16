@@ -579,7 +579,7 @@ FocusScope {
         Rectangle {
             id: sym
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Theme.px(Theme.phone ? 46 : 58); height: width
+            width: Theme.px(Theme.phone ? 64 : 58); height: width
             radius: width / 2
             color: act.activeFocus ? Theme.text : (act.lit ? "#33ffffff" : "#26000000")
             border.width: Math.max(1, Theme.px(2))
@@ -600,7 +600,7 @@ FocusScope {
             anchors { top: sym.bottom; topMargin: Theme.px(6); horizontalCenter: parent.horizontalCenter }
             text: act.caption
             color: act.lit ? Theme.text : Theme.dim
-            font.pixelSize: Theme.px(17)
+            font.pixelSize: Theme.px(Theme.phone ? 21 : 17)
             font.bold: act.activeFocus
         }
         // Thin line under the focused one, instead of a button shape.
@@ -990,9 +990,10 @@ FocusScope {
 
                 Rectangle { x: Theme.px(30); width: parent.width - Theme.px(60); height: 1; color: "#22ffffff" }
 
-                // Films: every source, one under the other.
+                // Films: no list of sources here, as on the TV: "Ver" picks
+                // the best one by itself.
                 SourceRow {
-                    visible: !page.isSeries
+                    visible: false
                     x: Theme.px(30); width: parent.width - Theme.px(60)
                     meta: page.meta
                     videoId: page.isSeries ? "" : page.preview.id
@@ -1004,7 +1005,7 @@ FocusScope {
                     id: pseasons
                     visible: page.isSeries && page.seasons.length > 0
                     x: Theme.px(30); width: parent.width - Theme.px(60)
-                    height: Theme.px(64)
+                    height: Theme.px(76)
                     contentWidth: seasonRow.width
                     flickableDirection: Flickable.HorizontalFlick
                     boundsBehavior: Flickable.StopAtBounds
@@ -1023,7 +1024,7 @@ FocusScope {
                                     id: st
                                     text: modelData === 0 ? I18n.s.specials : I18n.s.season + " " + modelData
                                     color: parent.on ? Theme.text : Theme.dim
-                                    font.pixelSize: Theme.fontNormal; font.bold: parent.on
+                                    font.pixelSize: Theme.px(30); font.bold: parent.on
                                 }
                                 Rectangle {
                                     anchors { top: st.bottom; topMargin: Theme.px(8); horizontalCenter: st.horizontalCenter }
