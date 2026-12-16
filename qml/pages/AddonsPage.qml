@@ -151,7 +151,7 @@ FocusScope {
         spacing: Theme.px(16)
         TextField {
             id: urlField
-            width: page.width - Theme.px(400)
+            width: Theme.phone ? page.width - heading.x - Theme.px(24) - installBtn.width - installRow.spacing : page.width - Theme.px(400)
             height: Theme.px(68)
             placeholderText: I18n.s.addonUrlHint
             placeholderTextColor: Theme.dim
@@ -222,17 +222,22 @@ FocusScope {
         TextField {
             id: findField
             width: Theme.px(420); height: Theme.px(60)
-            placeholderText: "🔍  " + I18n.s.addonsSearch
+            placeholderText: I18n.s.addonsSearch
             placeholderTextColor: Theme.dim
             color: Theme.text
             font.pixelSize: Theme.fontSmall
-            leftPadding: Theme.px(20)
+            leftPadding: Theme.px(62)
             onTextChanged: { page.query = text; list.currentIndex = 0 }
             background: Rectangle {
                 radius: Theme.px(14)
                 color: Theme.panel
                 border.color: findField.activeFocus ? Theme.focus : Theme.panel2
                 border.width: Theme.px(3)
+                LineIcon {
+                    anchors { left: parent.left; leftMargin: Theme.px(22); verticalCenter: parent.verticalCenter }
+                    width: Theme.px(28); height: width
+                    name: "search"; color: Theme.dim
+                }
             }
             Keys.onUpPressed: tabDiscover.forceActiveFocus()
             Keys.onDownPressed: list.forceActiveFocus()

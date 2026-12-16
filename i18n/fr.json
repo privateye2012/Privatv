@@ -712,5 +712,7 @@
  "gameTitleArcade": "Pendant le chargement : %1",
  "gamesMine": "MES JEUX · RECORDS",
  "gamesChoose": "▶ Choisir un jeu",
- "gamesTitle": "Les jeux de Jimmy"
+ "gamesTitle": "Les jeux de Jimmy",
+ "seeAllShort": "Tout voir",
+ "seeDetails": "Voir les détails"
 }

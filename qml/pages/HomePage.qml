@@ -1,6 +1,7 @@
 import QtQuick
 import PrivaTV
 import PrivaTV.Core
+import QtQuick.Window
 
 // Home, Movies and Series: a large backdrop of the selected title on top
 // and catalog rows below, like Stremio's board.
@@ -141,7 +142,6 @@ FocusScope {
     onAtTopChanged: if (atTop && featured.length) showSlide(slide)
     // The slide show: the first catalog of this page.
     function loadFeatured() {
-        if (Theme.phone) return
         var cats = Addons.boardCatalogs(filterType, "")
         if (!cats.length) return
         var c = cats[0]
@@ -150,7 +150,7 @@ FocusScope {
             if (!withPictures.length) return
             var first = !page.featured.length
             page.featured = withPictures
-            if (first && (page.atTop || !page.hero)) page.showSlide(0)
+            if (first && !Theme.phone && (page.atTop || !page.hero)) page.showSlide(0)
         })
     }
     Timer {
@@ -422,49 +422,31 @@ FocusScope {
     // ------------------------------------------------------------ rows
 
     // ------------------------------------------------------------ phone header
-    // Upright phone: the logo and a search line on top, then the kinds of
-    // title as words (the one open underlined), then the rows.
+    // Upright phone: the name and a magnifier on top, then the kinds of
+    // title as words (the one open underlined), then the slide show and rows.
     Item {
         id: phoneHead
         visible: Theme.phone
         anchors { top: parent.top; left: parent.left; right: parent.right }
-        height: visible ? searchLine.height + kinds.height + Theme.px(56) : 0
+        height: visible ? brand.height + kinds.height + Theme.px(70) : 0
 
-        Image {
-            id: phoneLogo
-            x: Theme.px(24); y: Theme.px(24)
-            width: Theme.px(64); height: width
-            anchors.verticalCenter: searchLine.verticalCenter
-            source: "qrc:/PrivaTV/assets/jimmy-logo.png"
-            sourceSize.width: 128; sourceSize.height: 128
-            mipmap: true
+        Row {
+            id: brand
+            x: Theme.px(28); y: Theme.px(30)
+            Text { text: "Jimmy"; color: Theme.text; font.pixelSize: Theme.fontTitle * 0.78; font.bold: true }
+            Text { text: "TV"; color: Theme.accent2; font.pixelSize: Theme.fontTitle * 0.78; font.bold: true }
         }
-        Rectangle {
-            id: searchLine
-            anchors { left: phoneLogo.right; leftMargin: Theme.px(18); right: parent.right; rightMargin: Theme.px(24); top: parent.top; topMargin: Theme.px(24) }
-            height: Theme.px(76)
-            radius: height / 2
-            color: Theme.panel
-            border.color: "#26ffffff"; border.width: 1
-            Text {
-                anchors { left: parent.left; leftMargin: Theme.px(30); verticalCenter: parent.verticalCenter; right: glass.left; rightMargin: Theme.px(12) }
-                text: I18n.s.searchAnything
-                color: Theme.dim
-                font.pixelSize: Theme.fontNormal
-                elide: Text.ElideRight
-            }
-            LineIcon {
-                id: glass
-                anchors { right: parent.right; rightMargin: Theme.px(26); verticalCenter: parent.verticalCenter }
-                width: Theme.px(36); height: width
-                name: "search"; color: Theme.text
-            }
-            MouseArea { anchors.fill: parent; onClicked: Theme.nav.selectSection("search", true) }
+        LineIcon {
+            id: glass
+            anchors { right: parent.right; rightMargin: Theme.px(30); verticalCenter: brand.verticalCenter }
+            width: Theme.px(44); height: width
+            name: "search"; color: Theme.text
+            MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(20); onClicked: Theme.nav.selectSection("search", true) }
         }
         Row {
             id: kinds
-            anchors { left: parent.left; leftMargin: Theme.px(24); top: searchLine.bottom; topMargin: Theme.px(26) }
-            spacing: Theme.px(34)
+            anchors { left: parent.left; leftMargin: Theme.px(28); top: brand.bottom; topMargin: Theme.px(26) }
+            spacing: Theme.px(36)
             Repeater {
                 model: [{ key: "home", label: I18n.s.allGenres }, { key: "movies", label: I18n.s.movies },
                         { key: "series", label: I18n.s.series }, { key: "tv", label: I18n.s.tv }, { key: "arcade", label: I18n.s.arcade }]
@@ -503,12 +485,15 @@ FocusScope {
         cacheBuffer: Theme.px(700)
         boundsBehavior: Flickable.StopAtBounds
         keyNavigationEnabled: true
-        highlightRangeMode: ListView.ApplyRange
+        // Phone: moved by the finger only (the slide show on top stays in view).
+        highlightRangeMode: Theme.phone ? ListView.NoHighlightRange : ListView.ApplyRange
         preferredHighlightBegin: Theme.px(10)
         preferredHighlightEnd: Theme.px(400)
         highlightMoveDuration: Theme.normal
         highlightMoveVelocity: -1
-        topMargin: Theme.px(20)
+        topMargin: Theme.px(Theme.phone ? 14 : 20)
+        // Phone: the slide show is the top of the list and scrolls with it.
+        header: Theme.phone ? phoneHero : null
 
         delegate: Loader {
             id: rowLoader
@@ -543,6 +528,125 @@ FocusScope {
             else if (Theme.phone) event.accepted = false
             else if (page.featured.length) heroNav.forceActiveFocus()
             else if (bell.visible) bell.forceActiveFocus()
+        }
+    }
+
+    // ------------------------------------------------------------ phone slide show
+    // A wide picture per title (swipe, or it moves on by itself), its logo,
+    // kind and year, and "Ver detalhes". Dots under it.
+    Component {
+        id: phoneHero
+        Item {
+            id: ph
+            width: rowsView.width
+            height: page.featured.length ? heroList.height + dots.height + Theme.px(52) : 0
+            visible: page.featured.length > 0
+            // It arrives after the rows: show it, unless the user scrolled on.
+            onHeightChanged: if (!rowsView.moving && rowsView.contentY < rowsView.originY + Theme.px(200)) Qt.callLater(rowsView.positionViewAtBeginning)
+            ListView {
+                id: heroList
+                width: parent.width - Theme.px(24)
+                height: Math.round(width * 0.7)
+                orientation: ListView.Horizontal
+                snapMode: ListView.SnapOneItem
+                highlightRangeMode: ListView.StrictlyEnforceRange
+                highlightMoveDuration: Theme.slow
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                model: page.featured
+                delegate: Item {
+                    id: slideItem
+                    required property var modelData
+                    width: heroList.width; height: heroList.height
+                    Rectangle { anchors.fill: parent; color: Theme.panel }
+                    Image {
+                        anchors.fill: parent
+                        source: Theme.backdropOf(slideItem.modelData)
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        sourceSize.width: Math.round(width * Math.min(2, Screen.devicePixelRatio))
+                        opacity: status === Image.Ready ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            GradientStop { position: 0.3; color: "#000c0d13" }
+                            GradientStop { position: 1.0; color: "#e60c0d13" }
+                        }
+                    }
+                    Column {
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.px(30) }
+                        spacing: Theme.px(10)
+                        Item {
+                            width: parent.width; height: Theme.px(84)
+                            Image {
+                                id: heroLogo
+                                height: parent.height; width: Math.min(parent.width * 0.62, implicitWidth * height / Math.max(1, implicitHeight))
+                                anchors.bottom: parent.bottom
+                                source: Theme.logoOf(slideItem.modelData)
+                                fillMode: Image.PreserveAspectFit
+                                horizontalAlignment: Image.AlignLeft
+                                asynchronous: true
+                                visible: status === Image.Ready
+                            }
+                            Text {
+                                visible: heroLogo.status !== Image.Ready
+                                anchors.bottom: parent.bottom
+                                width: parent.width
+                                text: slideItem.modelData.name || ""
+                                color: "white"
+                                font.pixelSize: Theme.fontTitle * 0.72; font.bold: true
+                                wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                                style: Text.Raised; styleColor: "#80000000"
+                            }
+                        }
+                        Text {
+                            text: (slideItem.modelData.type === "series" ? I18n.s.show : I18n.s.movie)
+                                  + (slideItem.modelData.releaseInfo || slideItem.modelData.year ? "  ·  " + String(slideItem.modelData.releaseInfo || slideItem.modelData.year).slice(0, 4) : "")
+                            color: "#d8d8e4"
+                            font.pixelSize: Theme.fontSmall
+                        }
+                        Rectangle {
+                            width: goRow.width + Theme.px(48); height: Theme.px(68)
+                            radius: Theme.px(16)
+                            color: goArea.pressed ? Qt.darker(Theme.accent, 1.2) : Theme.accent
+                            Row {
+                                id: goRow
+                                anchors.centerIn: parent
+                                spacing: Theme.px(8)
+                                Text { text: I18n.s.seeDetails; color: "white"; font.pixelSize: Theme.fontSmall * 1.05; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+                                LineIcon { width: Theme.px(24); height: width; name: "chevron"; color: "white"; anchors.verticalCenter: parent.verticalCenter }
+                            }
+                            MouseArea { id: goArea; anchors.fill: parent; anchors.margins: -Theme.px(8); onClicked: Theme.nav.openItem(slideItem.modelData) }
+                        }
+                    }
+                    // A tap on the picture opens it too.
+                    MouseArea { anchors.fill: parent; z: -1; onClicked: Theme.nav.openItem(slideItem.modelData) }
+                }
+                RoundCorners { radius: Theme.px(26) }
+            }
+            Row {
+                id: dots
+                anchors { top: heroList.bottom; topMargin: Theme.px(18); horizontalCenter: heroList.horizontalCenter }
+                spacing: Theme.px(10)
+                Repeater {
+                    model: page.featured.length
+                    Rectangle {
+                        required property int index
+                        readonly property bool on: heroList.currentIndex === index
+                        width: on ? Theme.px(30) : Theme.px(12); height: Theme.px(12); radius: height / 2
+                        color: on ? Theme.accent : "#4dffffff"
+                        Behavior on width { NumberAnimation { duration: Theme.normal } }
+                    }
+                }
+            }
+            Timer {
+                interval: 7000
+                repeat: true
+                running: page.visible && !Theme.nav.playing && page.featured.length > 1 && !heroList.moving
+                onTriggered: heroList.currentIndex = (heroList.currentIndex + 1) % page.featured.length
+            }
         }
     }
 

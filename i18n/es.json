@@ -712,5 +712,7 @@
  "gameTitleArcade": "Mientras carga la película: %1",
  "gamesMine": "MIS JUEGOS · RÉCORDS",
  "gamesChoose": "▶ Elegir juego",
- "gamesTitle": "Juegos de Jimmy"
+ "gamesTitle": "Juegos de Jimmy",
+ "seeAllShort": "Ver todo",
+ "seeDetails": "Ver detalles"
 }

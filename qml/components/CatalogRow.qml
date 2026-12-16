@@ -89,14 +89,14 @@ FocusScope {
         width: allText.implicitWidth + Theme.px(30); height: allText.implicitHeight
         Text {
             id: allText
-            text: I18n.s.seeAll
-            color: Theme.dim
+            text: I18n.s.seeAllShort
+            color: Theme.accent2
             font.pixelSize: Theme.fontSmall; font.bold: true
         }
         LineIcon {
             anchors { left: allText.right; leftMargin: Theme.px(6); verticalCenter: allText.verticalCenter }
             width: Theme.px(22); height: width
-            name: "chevron"; color: Theme.dim
+            name: "chevron"; color: Theme.accent2
         }
         MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(16); onClicked: Theme.nav.openCatalog(row.descriptor, row.title) }
     }
@@ -112,7 +112,7 @@ FocusScope {
     ListView {
         id: list
         anchors { top: header.bottom; topMargin: Theme.px(16); left: parent.left; right: parent.right }
-        height: (row.landscape ? Theme.px(340) * 9 / 16 : Theme.px(Theme.phone ? 236 : 190) * 1.5) + Theme.px(Theme.phone ? 16 : row.landscape ? 34 : 60)
+        height: (row.landscape ? Theme.px(340) * 9 / 16 : Theme.px(Theme.phone ? 206 : 190) * 1.5) + Theme.px(Theme.phone ? 16 : row.landscape ? 34 : 60)
         orientation: ListView.Horizontal
         spacing: Theme.px(Theme.phone ? 18 : 22)
         focus: true

@@ -30,7 +30,7 @@ Item {
     readonly property real shownProgress: card.progress >= 0 ? card.progress : (st.watching ? st.progress : -1)
 
     // Phone: bigger posters (a little over two and a half across).
-    width: Theme.px(landscape ? 340 : Theme.phone ? 236 : 190)
+    width: Theme.px(landscape ? 340 : Theme.phone ? 206 : 190)
     // Phone: the picture only (touch: no frame, no growing).
     height: frame.height + Theme.px(Theme.phone ? 8 : card.wide ? 14 : 52)
     // TV, wide card: the title's logo on the picture, no name under it.
@@ -164,6 +164,9 @@ Item {
                 GradientStop { position: 1.0; color: "#c0000000" }
             }
         }
+
+        // Phone: softly rounded posters.
+        RoundCorners { visible: Theme.phone; radius: Theme.px(18) }
 
         // Watching: pill top-left and the progress line at the bottom.
         // An alert: which episode is out, or the quality now there.
