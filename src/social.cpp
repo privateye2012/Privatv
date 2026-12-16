@@ -163,6 +163,9 @@ void Social::reset()
     m_dismissed.clear();
     m_messages.clear();
     m_open.clear();
+    m_lastAt.clear();
+    m_chatsKnown = false;
+    m_recsKnown = false;
     m_msgCursor.clear();
     m_recCursor.clear();
     m_fast.stop();
@@ -912,6 +915,23 @@ void Social::loadChats()
         std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
             return a.toMap().value("at").toLongLong() > b.toMap().value("at").toLongLong();
         });
+        // A message that came in since the last look: the card (and chime).
+        for (const QVariant &v : list) {
+            const QVariantMap c = v.toMap();
+            const QString id = c.value("id").toString();
+            const qint64 at = c.value("at").toLongLong();
+            const QString from = c.value("lastFrom").toString();
+            const bool fresh = m_chatsKnown && at > m_lastAt.value(id, 0) && c.value("unread").toBool();
+            m_lastAt[id] = at;
+            if (!fresh)
+                continue;
+            QString fromName = friendName(m_friends, from);
+            if (fromName.isEmpty())
+                fromName = c.value("names").toMap().value(from).toString();
+            emit incoming(QVariantMap{{"kind", "message"}, {"chatId", id}, {"title", c.value("title")},
+                                      {"group", c.value("group")}, {"fromName", fromName}, {"text", c.value("last")}});
+        }
+        m_chatsKnown = true;
         if (list != m_chats) {
             m_chats = list;
             emit chatsChanged();
@@ -1235,7 +1255,11 @@ void Social::loadRecs()
             {"field", QJsonObject{{"fieldPath", "at"}}}, {"op", "GREATER_THAN"},
             {"value", QJsonObject{{"timestampValue", m_recCursor}}}}}};
     query(root() + QStringLiteral("/recs/") + me, q, [this, me](bool ok, const QVariantList &rows) {
-        if (!ok || me != uid() || (rows.isEmpty() && !m_recCursor.isEmpty()))
+        if (!ok || me != uid())
+            return;
+        const bool first = !m_recsKnown;           // what was there before: no card
+        m_recsKnown = true;
+        if (rows.isEmpty())
             return;
         QVariantList list = m_recs;
         for (const QVariant &r : rows) {
@@ -1253,8 +1277,9 @@ void Social::loadRecs()
             if (!name.isEmpty())
                 m["fromName"] = name;
             list << m;
-            if (m.value("atRaw").toString() > m_recCursor)
-                m_recCursor = m.value("atRaw").toString();
+            if (!first)
+                emit incoming(QVariantMap{{"kind", "rec"}, {"fromName", m.value("fromName")}, {"name", m.value("name")},
+                                          {"poster", m.value("poster")}, {"type", m.value("type")}, {"id", m.value("id")}});
         }
         std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
             return a.toMap().value("at").toLongLong() > b.toMap().value("at").toLongLong();

@@ -385,6 +385,7 @@ Com conta, no menu **Amigos** (no telemóvel, o balão de conversa no topo do In
 - **Conversas** a dois ou em **grupo** (até 8 pessoas, só com amigos de quem cria o grupo). Uma bolinha vermelha mostra o que há de novo.
 - **Partilhar** um filme ou série (na página do título, ao lado de Favorito e Mais tarde): **Na conversa** (aparece como um cartão que abre o título) ou **Na lista** do amigo, que o vê em Amigos → Aconselhados e na fila **Aconselhado pelos amigos** do Início.
 - Os nomes mostrados são os que cada um escolhe (Mudar nome); o e-mail nunca aparece aos outros.
+- **Avisos**: uma mensagem ou recomendação nova de um amigo aparece num cartão no canto (no telemóvel, no topo; um toque abre a conversa), com um toque curto (no Android, o som de notificação do telemóvel). **Durante um filme não aparece nada nem toca nada**: quando o filme acaba, aparece um só cartão com o que chegou entretanto. O som desliga-se em Definições → Avisos → Som das mensagens de amigos.
 
 O Firestore não avisa sozinho, por isso a app vai ver as novidades de 2 em 2 minutos enquanto alguém a usa (e de 5 em 5 segundos com uma conversa aberta); parada há mais de 20 minutos, não gasta leituras.
 

@@ -792,5 +792,15 @@
  "cancelRequest": "Cancelar solicitud",
  "friendRequest": "Solicitud de amistad",
  "friendRequestAsk": "%1 quiere ser tu amigo. ¿Aceptar?",
- "friendRequestHint": "Al aceptar podréis chatear y enviaros películas y series."
+ "friendRequestHint": "Al aceptar podréis chatear y enviaros películas y series.",
+ "friendsWhileFilm": "Mientras veías la película",
+ "friendsNews": "Novedades de amigos",
+ "recFrom": "%1 te recomendó",
+ "messageFrom": "Mensaje de %1",
+ "messageIn": "%1 en %2",
+ "newMessagesN": "%1 mensajes nuevos",
+ "newRecsN": "%1 recomendaciones nuevas",
+ "friendsWhere": "Para responder: Amigos",
+ "friendSoundSet": "Sonido de los mensajes de amigos",
+ "friendSoundSetHint": "Un tono corto cuando un amigo te escribe. Nunca durante una película: el aviso aparece cuando termina."
 }

@@ -121,6 +121,7 @@ qt_add_qml_module(privatv
         qml/pages/ChatPage.qml
         qml/components/FriendShareDialog.qml
         qml/components/FriendRequestNotice.qml
+        qml/components/FriendMessageCard.qml
         qml/pages/CatalogPage.qml
         qml/pages/StreamsPage.qml
         qml/pages/PlayerPage.qml

@@ -627,6 +627,14 @@ FocusScope {
                     value: Settings.values.alertPhone !== false
                     onChosen: (v) => Settings.set("alertPhone", v)
                 }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.friendSoundSet
+                    hint: I18n.s.friendSoundSetHint
+                    options: page.onOff()
+                    value: Settings.values.friendSound !== false
+                    onChosen: (v) => { Settings.set("friendSound", v); if (v) NavSound.play(3) }
+                }
             }
             Column {
                 readonly property string cat: "tv"

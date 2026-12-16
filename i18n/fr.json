@@ -792,5 +792,15 @@
  "cancelRequest": "Annuler la demande",
  "friendRequest": "Demande d'ami",
  "friendRequestAsk": "%1 veut être ton ami. Accepter ?",
- "friendRequestHint": "Une fois acceptée, vous pourrez discuter et vous envoyer des films et des séries."
+ "friendRequestHint": "Une fois acceptée, vous pourrez discuter et vous envoyer des films et des séries.",
+ "friendsWhileFilm": "Pendant ton film",
+ "friendsNews": "Nouvelles de tes amis",
+ "recFrom": "%1 te recommande",
+ "messageFrom": "Message de %1",
+ "messageIn": "%1 dans %2",
+ "newMessagesN": "%1 nouveaux messages",
+ "newRecsN": "%1 nouvelles recommandations",
+ "friendsWhere": "Pour répondre : Amis",
+ "friendSoundSet": "Son des messages d'amis",
+ "friendSoundSetHint": "Un court signal quand un ami t'écrit. Jamais pendant un film : l'avis s'affiche quand il se termine."
 }

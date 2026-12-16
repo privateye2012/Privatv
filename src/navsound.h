@@ -11,13 +11,15 @@ class Settings;
 // (OK) and going back. Played straight to ALSA from a worker thread, so a
 // key press never waits for audio. Off while a film is playing
 // ("suppressed", set from QML) and when the "navSounds" setting is off.
+// Also the chime of a friend's message (its own setting, "friendSound";
+// on Android, the phone's own notification sound).
 class NavSound : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool suppressed READ suppressed WRITE setSuppressed NOTIFY suppressedChanged)
 
 public:
-    enum Kind { Move, Select, Back };
+    enum Kind { Move, Select, Back, Message };
     Q_ENUM(Kind)
 
     NavSound(Settings *settings, QObject *parent = nullptr);
@@ -41,7 +43,7 @@ private:
 
     Settings *m_settings;
     bool m_suppressed = false;
-    QByteArray m_pcm[3];
+    QByteArray m_pcm[4];
 
     std::thread m_thread;
     std::mutex m_mutex;

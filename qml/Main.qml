@@ -281,6 +281,17 @@ ApplicationWindow {
         held: win.playing || (!!stack.currentItem && stack.currentItem.objectName === "friendsPage")
               || accountDialog.visible || offerDialog.visible || updateDialog.visible
     }
+    // A friend wrote or recommended something: a card and a chime, but not
+    // during a film (afterwards, one card with what came in).
+    FriendMessageCard {
+        id: friendCard
+        held: win.playing
+        anchors.topMargin: alertCard.visible ? alertCard.height : 0
+    }
+    Connections {
+        target: Social
+        function onIncoming(what) { friendCard.add(what) }
+    }
     function showAccount() { accountDialog.open(false) }
     // First start: sign in, create an account or carry on as a guest.
     Timer {

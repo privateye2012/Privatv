@@ -792,5 +792,15 @@
  "cancelRequest": "Cancelar pedido",
  "friendRequest": "Pedido de amizade",
  "friendRequestAsk": "%1 quer ser teu amigo. Aceitar?",
- "friendRequestHint": "Depois de aceitar podem conversar e mandar filmes e séries um ao outro."
+ "friendRequestHint": "Depois de aceitar podem conversar e mandar filmes e séries um ao outro.",
+ "friendsWhileFilm": "Enquanto vias o filme",
+ "friendsNews": "Novidades dos amigos",
+ "recFrom": "%1 aconselhou-te",
+ "messageFrom": "Mensagem de %1",
+ "messageIn": "%1 em %2",
+ "newMessagesN": "%1 mensagens novas",
+ "newRecsN": "%1 recomendações novas",
+ "friendsWhere": "Para responder: Amigos",
+ "friendSoundSet": "Som das mensagens de amigos",
+ "friendSoundSetHint": "Um toque curto quando um amigo te escreve. Nunca durante um filme: o aviso aparece quando o filme acaba."
 }

@@ -152,6 +152,11 @@ signals:
     void chatsChanged();
     void recsChanged();
     void requestsChanged();
+    // Something new from a friend while the app is open, for the card and
+    // the chime: {kind: "message", chatId, title, group, fromName, text}
+    // or {kind: "rec", fromName, name, poster, type, id}. Not for what was
+    // already there when the app started, nor for the chat that is open.
+    void incoming(const QVariantMap &what);
     void blockedChanged();
     void unreadChanged();
     void openChatChanged();
@@ -205,6 +210,9 @@ private:
     int m_busy = 0;
     bool m_meLoaded = false;
     QHash<QString, qint64> m_seen;   // chat id -> last message seen (ms)
+    QHash<QString, qint64> m_lastAt; // chat id -> its last message already told about
+    bool m_chatsKnown = false;
+    bool m_recsKnown = false;       // the first list (what was there before) is told about by the badge only
     qint64 m_recsSeen = 0;
     QTimer m_slow, m_fast;
     qint64 m_lastInput = 0;

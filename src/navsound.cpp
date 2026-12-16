@@ -8,6 +8,10 @@
 #ifdef PRIVATV_HAVE_ALSA
 #include <alsa/asoundlib.h>
 #endif
+#ifdef Q_OS_ANDROID
+#include <QJniObject>
+#include <QtCore/qcoreapplication_platform.h>
+#endif
 
 static constexpr int kRate = 48000;
 
@@ -17,6 +21,7 @@ NavSound::NavSound(Settings *settings, QObject *parent)
     m_pcm[Move] = synth(Move);
     m_pcm[Select] = synth(Select);
     m_pcm[Back] = synth(Back);
+    m_pcm[Message] = synth(Message);
 #ifdef PRIVATV_HAVE_ALSA
     m_thread = std::thread([this] { run(); });
 #endif
@@ -52,6 +57,7 @@ QByteArray NavSound::synth(Kind kind)
     case Move:   tones = {{1750, 28}}; gain = 0.11; break;
     case Select: tones = {{880, 45}, {1320, 70}}; break;
     case Back:   tones = {{1100, 45}, {740, 70}}; break;
+    case Message: tones = {{988, 110}, {1319, 240}}; gain = 0.2; break;   // a friend wrote
     }
     QByteArray out;
     for (const Tone &t : tones) {
@@ -75,10 +81,20 @@ QByteArray NavSound::synth(Kind kind)
 
 void NavSound::play(int kind)
 {
-#ifdef PRIVATV_HAVE_ALSA
-    if (kind < Move || kind > Back || m_suppressed)
+    if (kind == Message && (m_suppressed || m_settings->value("friendSound").toBool() == false))
         return;
-    if (!m_settings->value("navSounds").toBool())
+#ifdef Q_OS_ANDROID
+    if (kind == Message) {
+        const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+        QJniObject::callStaticMethod<void>("pt/jimmy/tv/JimmyAndroid", "notifySound",
+                                           "(Landroid/content/Context;)V", ctx.object());
+        return;
+    }
+#endif
+#ifdef PRIVATV_HAVE_ALSA
+    if (kind < Move || kind > Message || m_suppressed)
+        return;
+    if (kind != Message && !m_settings->value("navSounds").toBool())
         return;
     {
         std::lock_guard<std::mutex> lock(m_mutex);

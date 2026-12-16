@@ -51,6 +51,18 @@ public class JimmyAndroid {
 
     // ---------------------------------------------------------- friends
 
+    // A friend wrote: the phone's own notification sound (its volume and
+    // "do not disturb" apply). The app never calls it during a film.
+    public static void notifySound(Context c) {
+        try {
+            Uri u = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION);
+            android.media.Ringtone r = android.media.RingtoneManager.getRingtone(c.getApplicationContext(), u);
+            if (r != null) r.play();
+        } catch (Exception e) {
+            // no sound, nothing else to do
+        }
+    }
+
     // What the camera read: the text of the QR, or "!cancel" / "!error".
     private static native void scanned(String text);
 

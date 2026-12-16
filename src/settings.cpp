@@ -12,7 +12,7 @@ bool Settings::isDeviceKey(const QString &key)
     static const QSet<QString> device{"uiScale", "hwdec", "lowPower", "cacheSecs", "audioDevice",
                                       "streamingServer", "remoteEnabled", "remotePort", "remotePin",
                                       "animations", "navSounds", "guestChosen", "passthrough",
-                                      "heroTrailer"};
+                                      "heroTrailer", "friendSound"};
     return device.contains(key);
 }
 
@@ -157,6 +157,7 @@ QVariantMap Settings::defaults()
         {"alertPopup", true},           // the card in the corner when one arrives
         {"alertBell", true},            // the bell on Início
         {"alertPhone", true},           // on the phone remote
+        {"friendSound", true},          // a chime when a friend writes (never during a film)
         {"arcadeName", QString()},      // the name in the arcade ranking ("" = one made up)
         {"arcadeBests", QString()},     // JSON: best of each game this month
         {"tvFavorites", QStringList{}},   // live TV: favourite channels (names)

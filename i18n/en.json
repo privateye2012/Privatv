@@ -792,5 +792,15 @@
  "cancelRequest": "Cancel request",
  "friendRequest": "Friend request",
  "friendRequestAsk": "%1 wants to be your friend. Accept?",
- "friendRequestHint": "Once you accept you can chat and send each other films and series."
+ "friendRequestHint": "Once you accept you can chat and send each other films and series.",
+ "friendsWhileFilm": "While you were watching",
+ "friendsNews": "News from friends",
+ "recFrom": "%1 recommended",
+ "messageFrom": "Message from %1",
+ "messageIn": "%1 in %2",
+ "newMessagesN": "%1 new messages",
+ "newRecsN": "%1 new recommendations",
+ "friendsWhere": "To reply: Friends",
+ "friendSoundSet": "Sound for friends' messages",
+ "friendSoundSetHint": "A short chime when a friend writes to you. Never during a film: the notice shows when the film ends."
 }
