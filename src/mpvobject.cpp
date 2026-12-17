@@ -170,19 +170,31 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
         QDir().mkpath(dir + QStringLiteral("/fonts"));
         const QString font = dir + QStringLiteral("/subfont.ttf");
         if (!QFile::exists(font) || QFileInfo(font).size() == 0) {
-            for (const char *f : {"Roboto-Regular.ttf", "NotoSans-Regular.ttf", "DroidSans.ttf", "Roboto-Medium.ttf"}) {
-                const QString src = QStringLiteral("/system/fonts/") + QLatin1String(f);
-                if (QFile::exists(src)) {
+            QStringList tries;
+            for (const char *f : {"Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSans-Regular.ttf",
+                                  "DroidSans.ttf", "Roboto-Medium.ttf"})
+                tries << QStringLiteral("/system/fonts/") + QLatin1String(f);
+            // Phones without those names: any plain (not bold or italic) font.
+            for (const QFileInfo &fi : QDir(QStringLiteral("/system/fonts")).entryInfoList({"*Regular.ttf", "*.ttf"}, QDir::Files))
+                if (!fi.fileName().contains(QLatin1String("Emoji")) && !fi.fileName().contains(QLatin1String("Bold"))
+                    && !fi.fileName().contains(QLatin1String("Italic")))
+                    tries << fi.absoluteFilePath();
+            for (const QString &src : std::as_const(tries)) {
+                if (QFileInfo(src).size() > 10000) {
                     QFile::remove(font);
                     QFile::copy(src, font);
-                    QFile::copy(src, dir + QStringLiteral("/fonts/") + QLatin1String(f));
-                    break;
+                    QFile::copy(src, dir + QStringLiteral("/fonts/") + QFileInfo(src).fileName());
+                    if (QFileInfo(font).size() > 0)
+                        break;
                 }
             }
         }
         mpv_set_option_string(h, "config", "yes");
         mpv_set_option_string(h, "config-dir", dir.toUtf8().constData());
         mpv_set_option_string(h, "sub-fonts-dir", (dir + QStringLiteral("/fonts")).toUtf8().constData());
+        // No fontconfig on Android: libass then uses only that folder and
+        // subfont.ttf, instead of looking for a system it cannot find.
+        mpv_set_option_string(h, "sub-font-provider", "none");
         if (!QFile::exists(font))
             qWarning("PrivaTV: no font found for the subtitles");
     }

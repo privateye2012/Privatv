@@ -3,7 +3,10 @@
 #include "settings.h"
 #include "tmdb.h"
 
+#include <QCryptographicHash>
+#include <QDir>
 #include <QFile>
+#include <QStringDecoder>
 #include <QSet>
 #include <QJSEngine>
 #include <QDateTime>
@@ -1027,6 +1030,84 @@ void AddonManager::loadSubtitlesFor(const QString &type, const QString &videoId,
         // Nothing with the file's details: ask again without them.
         loadSubtitles(type, videoId, std::function<void(QVariantList)>([this, cb](QVariantList l2) { call(cb, {QVariant(l2)}); }));
     }), extra);
+}
+
+void AddonManager::fetchSubtitle(const QString &url, const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    const QUrl u(url);
+    if (!u.isValid() || !(u.scheme() == QLatin1String("http") || u.scheme() == QLatin1String("https"))) {
+        call(cb, {QString()});
+        return;
+    }
+    const QString dir = Paths::cacheDir() + QStringLiteral("/subs");
+    QDir().mkpath(dir);
+    // Once a run: files older than a month go.
+    static bool pruned = false;
+    if (!pruned) {
+        pruned = true;
+        const QDateTime old = QDateTime::currentDateTime().addDays(-30);
+        for (const QFileInfo &fi : QDir(dir).entryInfoList(QDir::Files))
+            if (fi.lastModified() < old)
+                QFile::remove(fi.absoluteFilePath());
+    }
+    const QString base = dir + QLatin1Char('/')
+        + QString::fromLatin1(QCryptographicHash::hash(url.toUtf8(), QCryptographicHash::Sha1).toHex().left(20));
+    for (const char *ext : {".srt", ".vtt", ".ass", ".ssa", ".sub"}) {
+        const QString have = base + QLatin1String(ext);
+        if (QFileInfo(have).size() > 0) {
+            call(cb, {have});
+            return;
+        }
+    }
+    QNetworkRequest req(u);
+    req.setTransferTimeout(15000);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    QNetworkReply *reply = m_nam->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, cb, base, u] {
+        reply->deleteLater();
+        QByteArray data = reply->readAll();
+        if (reply->error() != QNetworkReply::NoError || data.trimmed().isEmpty() || data.size() > 8 * 1024 * 1024) {
+            qWarning("PrivaTV: subtitle download failed (%s): %s", qPrintable(u.host()),
+                     qPrintable(reply->errorString()));
+            call(cb, {QString()});
+            return;
+        }
+        // Letters: anything that is not UTF-8 is taken as Windows-1252
+        // (what most Portuguese .srt files without UTF-8 are in).
+        if (data.startsWith("\xEF\xBB\xBF"))
+            data.remove(0, 3);
+        QStringDecoder utf8(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
+        QString text = utf8.decode(data);
+        if (utf8.hasError()) {
+            QStringDecoder latin(QStringDecoder::Latin1);
+            text = latin.decode(data);
+            static const char16_t cp1252[32] = {
+                0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
+                0x2039, 0x0152, 0x8D, 0x017D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
+                0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178};
+            for (QChar &c : text)
+                if (c.unicode() >= 0x80 && c.unicode() < 0xA0)
+                    c = QChar(cp1252[c.unicode() - 0x80]);
+        }
+        // Which format: the address, else what the file starts with.
+        const QString path = u.path().toLower();
+        const QString head = text.left(400).trimmed();
+        QString ext = QStringLiteral(".srt");
+        if (path.endsWith(QLatin1String(".vtt")) || head.startsWith(QLatin1String("WEBVTT")))
+            ext = QStringLiteral(".vtt");
+        else if (head.startsWith(QLatin1String("[Script Info]"), Qt::CaseInsensitive))
+            ext = path.endsWith(QLatin1String(".ssa")) ? QStringLiteral(".ssa") : QStringLiteral(".ass");
+        else if (head.startsWith(QLatin1Char('{')))
+            ext = QStringLiteral(".sub");
+        QFile f(base + ext);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(text.toUtf8()) < 0) {
+            call(cb, {QString()});
+            return;
+        }
+        f.close();
+        call(cb, {f.fileName()});
+    });
 }
 
 void AddonManager::loadSubtitles(const QString &type, const QString &videoId, std::function<void(QVariantList)> cb,

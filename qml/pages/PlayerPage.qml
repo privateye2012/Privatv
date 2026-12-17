@@ -37,7 +37,7 @@ FocusScope {
     // Paused with the episodes along the bottom: higher still. mpv counts
     // in a 720-high screen; the bar's top is where the controls start.
     readonly property int subMargin: !controlsVisible || height <= 0 ? 34
-        : Math.max(130, Math.round((height - seekArea.y) / height * 720) + 16)
+        : Math.min(240, Math.max(130, Math.round((height - seekArea.y) / height * 720) + 16))
     onSubMarginChanged: mpv.setProp("sub-margin-y", subMargin)
     property bool menuOpen: false
     // The player's own sizes, bigger than the menus elsewhere: for fingers
@@ -243,6 +243,7 @@ FocusScope {
     function load(u, hdrs) {
         errorText = ""
         subtitlesLoaded = false
+        subGen++
         started = false
         wasReady = false
         subDelay = 0; subSpeed = 1
@@ -454,7 +455,13 @@ FocusScope {
     property bool shareDone: false
     property bool communityApply: false
     function currentSub() { return mpv.tracks.filter(function(t) { return t.type === "sub" && t.selected })[0] }
-    function subUrlOf(t) { return t && t.external ? String(t["external-filename"] || "") : "" }
+    // Subtitles from add-ons play from a downloaded copy: its address.
+    property var subUrls: ({})
+    property int subGen: 0
+    function subUrlOf(t) {
+        var f = t && t.external ? String(t["external-filename"] || "") : ""
+        return subUrls[f] || f
+    }
     readonly property bool canShareFix: !!videoKey && subUrlOf(syncBox.current) !== "" && Accounts.loginAvailable
                                         && (Math.abs(subDelay) >= 0.05 || Math.abs(subSpeed - 1) > 0.0001) && !communityApplied
     // A different subtitle: its timing starts from zero (or the community's).
@@ -646,7 +653,7 @@ FocusScope {
         var t = all.filter(function(t) { return t.selected })[0]
         var sub
         if (!t) sub = { kind: "none" }
-        else if (t.external && t["external-filename"]) sub = { kind: "ext", url: String(t["external-filename"]), lang: t.lang || "", title: t.title || "" }
+        else if (t.external && t["external-filename"]) sub = { kind: "ext", url: subUrlOf(t), lang: t.lang || "", title: t.title || "" }
         else sub = { kind: "emb", lang: t.lang || "", title: t.title || "",
                      index: all.filter(function(x) { return !x.external }).indexOf(t) }
         Library.saveSubtitle(subKey, { sub: sub, delay: subDelay, speed: subSpeed })
@@ -712,16 +719,46 @@ FocusScope {
                 if (savedExt && picked.indexOf(savedExt) < 0) picked.push(savedExt)
             }
             var restored = !savedExt && saved ? page.restoreEmbedded(saved) : false
-            for (var k = 0; k < picked.length; ++k) {
-                var sel = savedExt ? picked[k] === savedExt
+            // Each file is downloaded by the app first and mpv gets it from
+            // the disk (the address stays what is remembered and voted on).
+            // The one to show goes in as soon as it is here; the others
+            // follow, in order, once they all are.
+            var gen = page.subGen, left = picked.length, done = []
+            function add(k) {
+                var it = picked[k]
+                if (!it || done[k] === undefined) return
+                var sel = savedExt ? it === savedExt
                                    : (k === 0 && !keepEmbedded && !restored && Settings.values.autoSubs)
-                mpv.command(["sub-add", picked[k].url, sel ? "select" : "auto",
-                             (names[picked[k].lang] || picked[k].lang) + " · " + (k + 1), picked[k].lang])
+                var file = done[k] || it.url
+                if (done[k]) page.subUrls[file] = it.url
+                mpv.command(["sub-add", file, sel ? "select" : "auto",
+                             (names[it.lang] || it.lang) + " · " + (k + 1), it.lang])
+                if (sel) {
+                    if (savedExt) page.applySavedTiming(saved)
+                    // Your own fix wins; otherwise the community's is used.
+                    page.communityApply = !savedExt
+                    communityTimer.restart()
+                }
+                done[k] = undefined
+                picked[k] = null
             }
-            if (savedExt) page.applySavedTiming(saved)
-            // Your own fix wins; otherwise the community's is used.
-            page.communityApply = !savedExt
-            communityTimer.restart()
+            function isSel(k) {
+                return savedExt ? picked[k] === savedExt
+                                : (k === 0 && !keepEmbedded && !restored && Settings.values.autoSubs)
+            }
+            if (!picked.length) { page.communityApply = !savedExt; communityTimer.restart(); return }
+            var selIdx = -1
+            for (var q = 0; q < picked.length; ++q) if (isSel(q)) selIdx = q
+            if (selIdx < 0) { page.communityApply = true; communityTimer.restart() }
+            picked.forEach(function(it, k) {
+                Addons.fetchSubtitle(it.url, function(file) {
+                    if (gen !== page.subGen) return
+                    done[k] = file || ""
+                    if (k === selIdx) add(k)
+                    if (--left === 0)
+                        for (var j = 0; j < picked.length; ++j) add(j)
+                })
+            })
         })
     }
 

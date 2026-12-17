@@ -76,6 +76,11 @@ public:
     // does): OpenSubtitles then also finds subtitles made for that release.
     Q_INVOKABLE void loadSubtitlesFor(const QString &type, const QString &videoId, const QString &filename,
                                       double size, const QJSValue &callback);
+    // Downloads one subtitle file into the cache and answers with its path
+    // ("" if it failed). mpv then reads a file on disk: no network of its
+    // own (on Android its ffmpeg has had trouble with some servers), the
+    // right extension for the format and the letters in UTF-8.
+    Q_INVOKABLE void fetchSubtitle(const QString &url, const QJSValue &callback);
 
     // The same calls for C++ (the phone page uses them).
     void loadCatalog(const QString &transportUrl, const QString &type, const QString &id, int skip,
