@@ -55,13 +55,17 @@ private:
     void run(const QStringList &args, std::function<void(int, QString)> done);
     void setState(const QString &s);
     void poll();
+    void failWithLog(const QString &why);
     static QString findSource();
+    static QString installedCommit();
 
     Settings *m_settings;
     QString m_src;
     QString m_state, m_step, m_detail, m_local, m_remote;
     int m_progress = -1;
     bool m_manual = false;
+    bool m_pending = false;   // the folder is ahead of what runs (an update stopped half way)
+    int m_polls = 0;
     QTimer m_checkTimer, m_pollTimer;
     QNetworkAccessManager *m_nam = nullptr;
     QString m_apkUrl;

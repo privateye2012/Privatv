@@ -82,6 +82,11 @@ echo "    memória livre: ${AVAIL_MB} MB, $JOBS de cada vez"
 find "$SRC/build" -name "*.o" -size 0 -delete 2>/dev/null || true
 cmake --build "$SRC/build" -j"$JOBS"
 install -m 755 "$SRC/build/privatv" /usr/local/bin/privatv
+# The commit that runs now (the in-app updater compares with it).
+mkdir -p /var/lib/privatv
+git -c safe.directory="$SRC" -C "$SRC" rev-parse HEAD > /var/lib/privatv/installed-commit 2>/dev/null || true
+# Run by hand: an in-app update left half way is over now.
+[ -z "${PRIVATV_NO_RESTART:-}" ] && rm -f /var/tmp/jimmy-update.state /var/tmp/jimmy-update.step
 
 if [ "$WITH_SERVICE" -eq 0 ]; then
     echo "Instalado em /usr/local/bin/privatv"

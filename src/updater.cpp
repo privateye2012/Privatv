@@ -12,6 +12,7 @@
 #include <QNetworkRequest>
 #include <QSaveFile>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -25,6 +26,21 @@
 static const char *kStateFile = "/var/tmp/jimmy-update.state";
 static const char *kStepFile = "/var/tmp/jimmy-update.step";
 static const char *kLogFile = "/var/tmp/jimmy-update.log";
+// The commit that is really installed (deploy/update.sh and install.sh).
+static const char *kInstalledFile = "/var/lib/privatv/installed-commit";
+// No new line in the log for this long: the build is stuck, stop it.
+static const qint64 kStuckSecs = 40 * 60;
+
+static QString logTail(int lines)
+{
+    QFile log(QString::fromLatin1(kLogFile));
+    if (!log.open(QIODevice::ReadOnly))
+        return QString();
+    if (log.size() > 8192)
+        log.seek(log.size() - 8192);
+    const QStringList all = QString::fromUtf8(log.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    return all.mid(qMax(0, all.size() - lines)).join(QLatin1Char('\n'));
+}
 
 static QString readSmall(const char *path)
 {
@@ -56,7 +72,8 @@ Updater::Updater(Settings *settings, QObject *parent)
     return;
 #endif
 
-    if (!m_src.isEmpty())
+    m_local = installedCommit();
+    if (!m_src.isEmpty() && m_local.isEmpty())
         run({QStringLiteral("git"), QStringLiteral("-c"), QStringLiteral("safe.directory=*"), QStringLiteral("-C"),
              m_src, QStringLiteral("rev-parse"), QStringLiteral("HEAD")}, [this](int code, const QString &out) {
             if (code == 0 && m_local.isEmpty()) {
@@ -71,11 +88,45 @@ Updater::Updater(Settings *settings, QObject *parent)
         QFile::remove(QString::fromLatin1(kStateFile));
         QFile::remove(QString::fromLatin1(kStepFile));
         QTimer::singleShot(4000, this, &Updater::finished);
+    } else if (st == QLatin1String("failed")) {
+        // Failed while the app was stopped (the full installer): say so once.
+        QFile::remove(QString::fromLatin1(kStateFile));
+        QTimer::singleShot(5000, this, [this] { failWithLog(QString()); });
     } else if (st == QLatin1String("running")) {
-        // Still building (the app was restarted by hand meanwhile).
+        // Still building (the app was restarted by hand meanwhile)? Or did
+        // it stop half way (box switched off, frozen)? Then the file stays
+        // "running" for good: forget it, and the next check offers the
+        // update again.
         setState(QStringLiteral("updating"));
-        m_pollTimer.start();
+        run({QStringLiteral("systemctl"), QStringLiteral("is-active"), QStringLiteral("--quiet"),
+             QStringLiteral("jimmy-update.service")}, [this](int code, const QString &) {
+            if (code == 0) {
+                m_pollTimer.start();
+                return;
+            }
+            QFile::remove(QString::fromLatin1(kStateFile));
+            QFile::remove(QString::fromLatin1(kStepFile));
+            m_step.clear();
+            m_progress = -1;
+            setState(QString());
+        });
     }
+}
+
+QString Updater::installedCommit()
+{
+    const QString c = readSmall(kInstalledFile);
+    static const QRegularExpression sha(QStringLiteral("^[0-9a-f]{40}$"));
+    return sha.match(c).hasMatch() ? c : QString();
+}
+
+void Updater::failWithLog(const QString &why)
+{
+    m_pollTimer.stop();
+    m_detail = logTail(6);
+    if (!why.isEmpty())
+        m_detail += (m_detail.isEmpty() ? QString() : QStringLiteral("\n")) + why;
+    setState(QStringLiteral("failed"));
 }
 
 // The folder the box was installed from (install.sh passes it on).
@@ -152,13 +203,29 @@ void Updater::check(bool manual)
     // The folder may belong to another user than the app (root): only read.
     const QStringList git{QStringLiteral("git"), QStringLiteral("-c"), QStringLiteral("safe.directory=*"),
                           QStringLiteral("-C"), m_src};
-    run(git + QStringList{"rev-parse", "HEAD"}, [this, git](int code, const QString &local) {
-        if (code != 0) {
+    run(git + QStringList{"log", "-1", "--format=%H %ct", "HEAD"}, [this, git](int code, const QString &out) {
+        const QString head = out.section(QLatin1Char(' '), 0, 0);
+        if (code != 0 || head.size() < 40) {
             m_detail = QStringLiteral("git");
             setState(QStringLiteral("error"));
             return;
         }
-        m_local = local;
+        // The folder can be ahead of what runs: an update that downloaded
+        // the new version and then stopped half way (frozen, switched off).
+        // Then it is still to be installed, even if GitHub has nothing newer.
+        const QString installed = installedCommit();
+        if (!installed.isEmpty()) {
+            m_pending = installed != head;
+            m_local = installed;
+        } else {
+            // Installed before the commit was written down: a program older
+            // than the newest change in the folder was never rebuilt.
+            const qint64 committed = out.section(QLatin1Char(' '), 1, 1).toLongLong();
+            const QDateTime built = QFileInfo(QStringLiteral("/usr/local/bin/privatv")).lastModified();
+            m_pending = built.isValid() && committed > 0 && built.toSecsSinceEpoch() < committed;
+            m_local = head;
+        }
+        emit changed();
         run(git + QStringList{"rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"},
             [this, git](int code, const QString &upstream) {
             // e.g. origin/main
@@ -172,11 +239,11 @@ void Updater::check(bool manual)
                     return setState(QStringLiteral("error"));
                 }
                 m_remote = sha;
-                if (sha == m_local)
+                if (sha == m_local && !m_pending)
                     return setState(QStringLiteral("latest"));
                 // The box may be ahead (changes made on it): not an update.
                 run(git + QStringList{"merge-base", "--is-ancestor", sha, "HEAD"}, [this](int code, const QString &) {
-                    if (code == 0)
+                    if (code == 0 && !m_pending)
                         return setState(QStringLiteral("latest"));
                     setState(QStringLiteral("available"));
                     if (!m_manual && m_remote != m_settings->value("updateLater").toString())
@@ -202,6 +269,7 @@ void Updater::update()
     QFile::remove(QString::fromLatin1(kStateFile));
     m_step = QString();
     m_progress = -1;
+    m_polls = 0;
     m_detail = QString();
     setState(QStringLiteral("updating"));
     // Its own unit: systemd would otherwise stop it with the app.
@@ -243,6 +311,28 @@ void Updater::poll()
         m_pollTimer.stop();
         setState(QStringLiteral("failed"));
         return;
+    }
+    // Every half minute: is the update still alive? Killed without a word
+    // (out of memory, stopped by hand), the state stays "running" forever and
+    // the bar never moves again.
+    if (st == QLatin1String("running") && ++m_polls % 20 == 0) {
+        const QFileInfo logInfo(QString::fromLatin1(kLogFile));
+        const bool stuck = logInfo.exists()
+                           && logInfo.lastModified().secsTo(QDateTime::currentDateTime()) > kStuckSecs;
+        run({QStringLiteral("systemctl"), QStringLiteral("is-active"), QStringLiteral("--quiet"),
+             QStringLiteral("jimmy-update.service")}, [this, stuck](int code, const QString &) {
+            if (m_state != QLatin1String("updating") || readSmall(kStateFile) != QLatin1String("running"))
+                return;
+            if (code != 0) {
+                QFile::remove(QString::fromLatin1(kStateFile));
+                return failWithLog(QStringLiteral("A atualização parou a meio."));
+            }
+            if (stuck) {
+                // Its trap writes "failed" and puts the folder back.
+                run({QStringLiteral("systemctl"), QStringLiteral("stop"), QStringLiteral("jimmy-update.service")},
+                    [](int, const QString &) {});
+            }
+        });
     }
     // "done": the app is about to be restarted with the new version.
     emit changed();
