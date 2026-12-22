@@ -46,6 +46,9 @@ public:
     // With a genre: only the catalogs that can be filtered by it.
     Q_INVOKABLE QVariantList boardCatalogs(const QString &type = QString(), const QString &genre = QString()) const;
     // The genres the catalogs of one type can be filtered by (Action, Comedy...).
+    // Live TV catalogs (types "tv" and "channel") for the TV page, add-on by
+    // add-on, each followed by its genres as catalogs of their own.
+    Q_INVOKABLE QVariantList tvCatalogs() const;
     Q_INVOKABLE QStringList genres(const QString &type) const;
     Q_INVOKABLE void loadCatalog(const QString &transportUrl, const QString &type, const QString &id,
                                  int skip, const QJSValue &callback);

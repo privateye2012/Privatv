@@ -14,6 +14,7 @@ FocusScope {
     property var channels: channelsOf(group)
     property int tick: 0     // refreshes "now playing" every minute
     property bool gridMode: false
+    property bool startGrid: false       // straight to the guide
 
     Timer { interval: 60000; repeat: true; running: true; onTriggered: page.tick++ }
 
@@ -64,7 +65,10 @@ FocusScope {
     }
 
     Component.onCompleted: {
+        for (var i = 0; i < groupModel.length; ++i)
+            if (groupModel[i].name === group) groupList.currentIndex = i
         goToLast()
+        if (startGrid && Iptv.channelCount > 0) { openGrid(); return }
         ;(Iptv.channelCount > 0 || Theme.phone ? channelList : groupList).forceActiveFocus()
     }
     // The groups, for both layouts.

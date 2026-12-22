@@ -35,7 +35,10 @@ Item {
     // Phone: the picture only (touch: no frame, no growing).
     height: frame.height + Theme.px(Theme.phone ? 8 : card.wide ? 14 : 52)
     // TV, wide card: the title's logo on the picture, no name under it.
-    readonly property bool wide: card.landscape && !Theme.phone
+    readonly property bool wide: card.landscape && (!Theme.phone || card.isTv)
+    // A channel: its picture is a logo, shown whole on a plain tile.
+    readonly property bool isTv: card.item.type === "tv" || card.item.type === "channel"
+    readonly property bool logoTile: card.isTv && !card.item.background
     z: activeFocus ? 2 : 1
 
     Item {
@@ -92,11 +95,22 @@ Item {
             }
         }
 
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.px(8)
+            visible: card.logoTile && poster.status === Image.Ready
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#3a3d52" }
+                GradientStop { position: 1.0; color: "#232536" }
+            }
+        }
         Image {
             id: poster
             anchors.fill: parent
+            anchors.margins: card.logoTile ? Theme.px(18) : 0
+            anchors.bottomMargin: card.logoTile ? Theme.px(card.landscape ? 52 : 18) : 0
             source: card.light(card.landscape ? (Theme.backdropOf(card.item) || card.item.poster || "") : (card.item.poster || ""))
-            fillMode: Image.PreserveAspectCrop
+            fillMode: card.logoTile ? Image.PreserveAspectFit : Image.PreserveAspectCrop
             asynchronous: true
             cache: true
             // Decode at display size only: saves a lot of memory and time.
@@ -131,6 +145,7 @@ Item {
             Rectangle {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                 height: parent.height * 0.6
+                visible: !card.logoTile
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: "#00000000" }
                     GradientStop { position: 1.0; color: "#b0000000" }
@@ -140,7 +155,7 @@ Item {
                 id: cardLogo
                 anchors { left: parent.left; bottom: parent.bottom; margins: Theme.px(14); bottomMargin: Theme.px(card.shownProgress >= 0 ? 18 : 12) }
                 width: parent.width * 0.62; height: parent.height * 0.36
-                source: card.wide ? Theme.logoOf(card.item) : ""
+                source: card.wide && !card.isTv ? Theme.logoOf(card.item) : ""
                 fillMode: Image.PreserveAspectFit
                 horizontalAlignment: Image.AlignLeft
                 verticalAlignment: Image.AlignBottom

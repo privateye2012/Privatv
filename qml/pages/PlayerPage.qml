@@ -74,9 +74,10 @@ FocusScope {
             // A trailer in the original language gets YouTube's subtitles in
             // the chosen language (made by YouTube when there are none);
             // a dubbed or subtitled one is shown as it is.
-            var sl = Tmdb.language().split("-")[0]
+            var langs = WebTrailer.captionLanguages(Settings.values.subLang || "") || Tmdb.language()
+            var sl = langs.split(",")[0].split("-")[0]
             mpv.setProp("ytdl-raw-options", trailerSubs ? "write-subs=,write-auto-subs=,sub-langs=" + sl + ".*" : "")
-            mpv.setProp("slang", Tmdb.language() + "," + sl + "," + (sl === "pt" ? "pt-BR," : "") + "en")
+            mpv.setProp("slang", langs + "," + sl + ",en")
             mpv.setProp("sid", trailerSubs ? "auto" : "no")
         }
         if (auto && !url) { findSources(); return }
@@ -259,7 +260,7 @@ FocusScope {
     }
 
     function saveProgress() {
-        if (isLive || isTrailer || !meta.id || mpv.duration <= 0) return
+        if (isLive || isTrailer || !meta.id || mpv.duration <= 0 || meta.type === "tv") return      // (a channel has no "where I was")
         Library.saveProgress(meta, videoId, videoTitle, mpv.position, mpv.duration)
     }
 

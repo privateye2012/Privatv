@@ -143,6 +143,7 @@
  "pairFailed": "Impossible d'appairer",
  "unavailable": "Indisponible",
  "trailerDub": "VF",
+ "trailerFailed": "Impossible d'ouvrir la bande-annonce.",
  "trailerSub": "VOSTFR",
  "trailerAutoSubs": "sous-titres auto",
  "updateTitle": "Une nouvelle version de JIMMY est disponible",

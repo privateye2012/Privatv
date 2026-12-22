@@ -3,11 +3,13 @@ import PrivaTV
 import PrivaTV.Core
 import QtQuick.Window
 
-// Home, Movies and Series: a large backdrop of the selected title on top
-// and catalog rows below, like Stremio's board.
+// Home, Movies, Series and TV: a large backdrop of the selected title on
+// top and catalog rows below, like Stremio's board. TV: the user's channels
+// by category, then the TV add-ons, each under its name.
 FocusScope {
     id: page
-    property string filterType: ""     // "" = everything, "movie", "series"
+    property string filterType: ""     // "" = everything, "movie", "series", "tv"
+    readonly property bool tv: filterType === "tv"
     property var rows: []
     property var hero: null
     property string heroDescription: ""   // synopsis in the chosen language
@@ -18,7 +20,53 @@ FocusScope {
         build()
         loadFeatured()
         // Start on the first posters; the genres are one step up.
-        if (rows.length > 1 && rows[0].kind === "genres") rowsView.currentIndex = 1
+        if (rows.length > 1 && (rows[0].kind === "genres" || rows[0].kind === "tvbar")) rowsView.currentIndex = firstRow()
+    }
+    // The first row with something in it (not a bar or an add-on's name).
+    function firstRow() {
+        for (var i = 0; i < rows.length; ++i)
+            if (rows[i].kind !== "genres" && rows[i].kind !== "tvbar" && rows[i].kind !== "addon") return i
+        return 0
+    }
+
+    // ------------------------------------------------ TV
+    readonly property string favKey: tv ? (Settings.values.tvFavorites || []).join("|") : ""
+    onFavKeyChanged: if (tv && rows.length) rebuildTv()
+    Connections {
+        target: page.tv ? Iptv : null
+        function onChannelsChanged() { page.rebuildTv() }
+    }
+    function rebuildTv() {
+        var i = rowsView.currentIndex, had = rows.length > 1
+        build()
+        rowsView.currentIndex = had ? Math.min(i, rows.length - 1) : firstRow()
+    }
+    function buildTv() {
+        var r = [{ kind: "tvbar" }]
+        if (Iptv.channelCount > 0) {
+            if (Theme.nav.channelsOf("\u2605").length)
+                r.push({ kind: "tv", group: "\u2605", name: "★  " + I18n.s.tvFavorites })
+            var groups = Iptv.groups
+            for (var g = 0; g < groups.length; ++g)
+                r.push({ kind: "tv", group: groups[g].name, name: groups[g].name })
+        }
+        var cats = Addons.tvCatalogs(), last = ""
+        for (var i = 0; i < cats.length; ++i) {
+            var c = cats[i]
+            if (c.addon !== last) r.push({ kind: "addon", name: c.addonName, logo: c.addonLogo })
+            last = c.addon
+            r.push({ kind: "catalog", addon: c.addon, type: c.type, id: c.id, name: c.name, genre: c.genre })
+        }
+        rows = r
+    }
+    // What is on now on a channel, for the top of the page.
+    function devRow(i) { rowsView.currentIndex = i === undefined ? rows.length - 1 : Number(i) }     // screenshots
+    function devOpen() { Theme.nav.openItem(hero) }
+    function onNow(h) {
+        if (!h || !h.live || !Iptv.epgLoaded) return ""
+        var nn = Iptv.nowNext(h.epgKey)
+        var line = function(p) { return Qt.formatTime(p.start, "hh:mm") + "  " + p.title }
+        return [nn.now, nn.next].filter(function(p) { return !!p }).map(line).join("\n")
     }
 
     // Add-ons name their catalogs in English ("Popular", "Top Rated
@@ -42,6 +90,8 @@ FocusScope {
         if (d.kind === "because") return I18n.s.becauseWatched.replace("%1", d.name)
         if (d.pickFrom) return I18n.s.picksFrom.arg(d.pickFrom)
         var name = page.catName(d.name)
+        if (d.kind === "tv") return d.name
+        if (page.tv) return d.genre ? page.genreName(d.genre) : (name || I18n.s.tv)
         if (d.genre) return page.genreName(d.genre) + " · " + name
         if (page.filterType !== "") return name
         var type = d.type === "movie" ? I18n.s.movies : d.type === "series" ? I18n.s.series : d.type
@@ -49,6 +99,7 @@ FocusScope {
     }
 
     function build() {
+        if (tv) { buildTv(); return }
         var r = []
         if (filterType === "" && Library.continueWatching.length > 0)
             r.push({ kind: "continue" })
@@ -83,6 +134,7 @@ FocusScope {
         var cats = Addons.boardCatalogs(filterType, genre)
         for (var i = 0; i < cats.length; ++i) {
             var c = cats[i]
+            if (c.type === "tv" || c.type === "channel") continue      // on the TV page
             r.push({ kind: "catalog", addon: c.addon, type: c.type, id: c.id, name: c.name, genre: c.genre })
             // "Porque viste X" after the first catalog row: the last title
             // seen (or being watched) of the kind this page shows.
@@ -138,7 +190,8 @@ FocusScope {
     property var featured: []          // the slide show
     property int slide: 0
     readonly property bool atTop: heroNav.activeFocus
-    readonly property bool cinema: trailer.playing && !trailer.web && atTop
+    readonly property bool fullTrailer: trailer.playing && !trailer.web
+    readonly property bool cinema: fullTrailer && atTop
     function setHero(item) {
         focused = item
         if (!hero) hero = item
@@ -153,7 +206,8 @@ FocusScope {
     onAtTopChanged: if (atTop && featured.length) showSlide(slide)
     // The slide show: the first catalog of this page.
     function loadFeatured() {
-        var cats = Addons.boardCatalogs(filterType, "")
+        if (tv) return
+        var cats = Addons.boardCatalogs(filterType, "").filter(function(c) { return c.type !== "tv" && c.type !== "channel" })
         if (!cats.length) return
         var c = cats[0]
         Addons.loadCatalogGenre(c.addon, c.type, c.id, 0, "", function(list) {
@@ -179,7 +233,8 @@ FocusScope {
             page.hero = page.focused
             page.heroDescription = ""
             var h = page.hero
-            if (h && h.id) Tmdb.describe(h.type, h.id, h.description || "", function(t) { if (t && page.hero === h) page.heroDescription = t })
+            if (page.tv) page.heroDescription = page.onNow(h)
+            else if (h && h.id) Tmdb.describe(h.type, h.id, h.description || "", function(t) { if (t && page.hero === h) page.heroDescription = t })
             trailer.later(h)
             // Its page opens at once if chosen (a series' details are big).
             if (h && h.id && h.type === "series") Addons.prefetchMeta(h.type, h.id)
@@ -196,13 +251,15 @@ FocusScope {
         }
     }
 
-    // The trailer, in the picture's place, 3 s after landing on a title
-    // (the whole screen, behind the title's text and the rows).
+    // The trailer, in the picture's place, 2 s after landing on a title (3 at
+    // most, with the time to load). The whole screen, behind the title's text
+    // and the rows; on Android TV beside the text, over the picture.
     BackTrailer {
         id: trailer
         anchors.fill: parent
-        delay: 2350      // + the 650 ms before it: 3 s on a title
-        allowed: Settings.values.heroTrailer !== false && page.visible && !Theme.nav.playing
+        delay: 1350      // + the 650 ms before it
+        keepWeb: page.visible && !Theme.nav.playing && Qt.application.state === Qt.ApplicationActive
+        allowed: Settings.values.heroTrailer !== false && !page.tv && page.visible && !Theme.nav.playing
                  // Android's player is on top of everything: only while the
                  // page has the remote (no menu or question open).
                  && (!web || (page.activeFocus && Qt.application.state === Qt.ApplicationActive))
@@ -212,12 +269,13 @@ FocusScope {
     Item {
         id: webPlace
         anchors { right: parent.right; top: parent.top }
-        width: Math.round(Math.min(parent.width * 0.56, heroArea.height * 0.95 * 16 / 9)); height: Math.round(width * 9 / 16)
+        // A bit wider than 16:9: what is over is cut at the top and bottom.
+        width: Math.round(parent.width * 0.6); height: Math.round(Math.min(heroArea.height, width * 9 / 16))
     }
     // Over the trailer: darker towards the bottom, so the rows read well.
     Rectangle {
         anchors.fill: parent
-        visible: trailer.playing
+        visible: page.fullTrailer
         gradient: Gradient {
             GradientStop { position: 0.0; color: "#000c0d13" }
             GradientStop { position: 0.45; color: "#200c0d13" }
@@ -229,7 +287,7 @@ FocusScope {
     Item {
         id: heroArea
         anchors { top: parent.top; left: parent.left; right: parent.right }
-        height: parent.height * 0.56
+        height: parent.height * (page.tv ? 0.46 : 0.56)
         clip: true
         visible: !Theme.phone
 
@@ -243,7 +301,7 @@ FocusScope {
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             sourceSize.width: 1280
-            opacity: page.front === 0 && status === Image.Ready && !trailer.playing ? 1 : 0
+            opacity: page.front === 0 && status === Image.Ready && !page.fullTrailer ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.slow } }
             onStatusChanged: {
                 if (String(source) !== page.pendingBackdrop) return
@@ -259,13 +317,24 @@ FocusScope {
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             sourceSize.width: 1280
-            opacity: page.front === 1 && status === Image.Ready && !trailer.playing ? 1 : 0
+            opacity: page.front === 1 && status === Image.Ready && !page.fullTrailer ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.slow } }
             onStatusChanged: {
                 if (String(source) !== page.pendingBackdrop) return
                 if (status === Image.Ready) page.front = 1
                 else if (status === Image.Error) page.front = -1     // not the last title's
             }
+        }
+        // A channel has a logo rather than a picture.
+        Image {
+            anchors { right: parent.right; rightMargin: Theme.px(120); verticalCenter: parent.verticalCenter; verticalCenterOffset: -Theme.px(20) }
+            width: parent.width * 0.3; height: parent.height * 0.5
+            source: page.tv && page.hero && !page.hero.background ? (page.hero.poster || page.hero.logo || "") : ""
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            sourceSize.height: Math.round(height)
+            opacity: status === Image.Ready ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
         }
         // Fades so the text is readable and the picture melts into the page.
         Rectangle {
@@ -282,7 +351,7 @@ FocusScope {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
             height: parent.height * 0.5
             // Off while the trailer plays: it carries on under the rows.
-            opacity: trailer.playing ? 0 : 1
+            opacity: page.fullTrailer ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: Theme.slow } }
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "#000c0d13" }
@@ -300,7 +369,7 @@ FocusScope {
 
         Column {
             id: heroText
-            anchors { left: parent.left; leftMargin: Theme.px(70); top: parent.top; topMargin: Theme.px(150) }
+            anchors { left: parent.left; leftMargin: Theme.px(70); top: parent.top; topMargin: Theme.px(page.tv ? 80 : 150) }
             width: parent.width * 0.42
             spacing: Theme.px(16)
             opacity: page.hero ? 1 : 0
@@ -314,7 +383,7 @@ FocusScope {
                     id: heroLogo
                     anchors { left: parent.left; bottom: parent.bottom }
                     width: Math.min(parent.width * 0.85, Theme.px(560)); height: parent.height
-                    source: Theme.logoOf(page.hero)
+                    source: page.tv ? "" : Theme.logoOf(page.hero)
                     fillMode: Image.PreserveAspectFit
                     horizontalAlignment: Image.AlignLeft
                     verticalAlignment: Image.AlignBottom
@@ -344,7 +413,7 @@ FocusScope {
                         var parts = []
                         if (h.genres && h.genres.length) parts.push(page.genreName(h.genres[0]))
                         if (h.releaseInfo) parts.push(String(h.releaseInfo))
-                        if (h.type) parts.push(h.type === "movie" ? I18n.s.movie : I18n.s.show)
+                        if (h.type) parts.push(h.type === "movie" ? I18n.s.movie : h.type === "series" ? I18n.s.show : I18n.s.tv)
                         if (h.videoTitle) parts.push(h.videoTitle)
                         return parts
                     }
@@ -373,10 +442,8 @@ FocusScope {
                 }
             }
             Text {
-                width: parent.width
-                // The trailer speaks for itself: the text steps aside.
-                opacity: trailer.playing ? 0 : 1
-                Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+                // Android TV: beside the trailer, not under it.
+                width: trailer.web ? webPlace.x + webPlace.width * 0.06 - heroText.x : parent.width
                 text: page.heroDescription || (page.hero ? (page.hero.description || "") : "")
                 color: "#d8d8e2"
                 font.pixelSize: Theme.fontNormal
@@ -404,7 +471,7 @@ FocusScope {
         }
         // Playing: a small word in the corner.
         Text {
-            visible: trailer.playing
+            visible: page.fullTrailer
             anchors { right: parent.right; rightMargin: Theme.px(60); bottom: parent.bottom; bottomMargin: Theme.px(96) }
             text: "▶ Trailer"
             color: "#d0ffffff"
@@ -417,7 +484,7 @@ FocusScope {
     FocusScope {
         id: heroNav
         visible: !Theme.phone
-        focus: !Theme.phone
+        focus: !Theme.phone && !page.tv
         anchors { left: parent.left; top: heroArea.top; right: parent.right; bottom: heroArea.bottom; bottomMargin: Theme.px(70) }
         // Focused: a line under the title's text.
         Rectangle {
@@ -532,7 +599,7 @@ FocusScope {
         anchors { top: Theme.phone ? phoneHead.bottom : heroArea.bottom; topMargin: Theme.phone ? 0 : (page.cinema ? page.height * 0.3 : -Theme.px(70))
                   left: parent.left; leftMargin: Theme.phone ? Theme.px(24) : Theme.px(60); right: parent.right; bottom: parent.bottom }
         model: page.rows
-        focus: Theme.phone           // the TV starts on the slide show
+        focus: Theme.phone || page.tv    // elsewhere: starts on the slide show
         clip: true
         spacing: Theme.px(8)
         cacheBuffer: Theme.px(700)
@@ -555,7 +622,35 @@ FocusScope {
             width: rowsView.width
             focus: ListView.isCurrentItem
             readonly property bool empty: item ? !!item.empty : true
-            sourceComponent: modelData.kind === "genres" ? genreBar : catalogRow
+            sourceComponent: modelData.kind === "genres" ? genreBar : modelData.kind === "tvbar" ? tvBar
+                             : modelData.kind === "addon" ? addonName : catalogRow
+            // An add-on's name over its catalogs ("empty": ↑↓ pass by it).
+            Component {
+                id: addonName
+                Item {
+                    readonly property bool empty: true
+                    width: rowsView.width; height: Theme.px(96)
+                    Row {
+                        anchors { left: parent.left; leftMargin: Theme.px(8); bottom: parent.bottom; bottomMargin: Theme.px(14) }
+                        spacing: Theme.px(16)
+                        Image {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: status === Image.Ready
+                            width: Theme.px(48); height: width
+                            source: rowLoader.modelData.logo || ""
+                            sourceSize.width: 96; sourceSize.height: 96
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: rowLoader.modelData.name || ""
+                            color: Theme.accent2
+                            font.pixelSize: Theme.fontLarge * 1.15; font.bold: true
+                        }
+                    }
+                }
+            }
             Component {
                 id: catalogRow
                 CatalogRow {
@@ -830,6 +925,54 @@ FocusScope {
                     focus: ListView.isCurrentItem
                     onClicked: page.pickGenre(modelData)
                 }
+            }
+        }
+    }
+    // TV: the last channel, the whole list and the guide (or, with no
+    // channels yet, where to add them).
+    Component {
+        id: tvBar
+        FocusScope {
+            id: bar
+            readonly property bool empty: false
+            readonly property bool any: Iptv.channelCount > 0
+            focus: true
+            width: rowsView.width
+            height: buttons.height + (hint.visible ? hint.height + Theme.px(20) : 0) + Theme.px(24)
+            Row {
+                id: buttons
+                spacing: Theme.px(6)
+                TvButton {
+                    id: lastBtn
+                    readonly property string last: Settings.values.tvLast || ""
+                    visible: bar.any && last !== "" && !Theme.phone
+                    text: "▶  " + last
+                    onClicked: Theme.nav.playChannel({ name: last, group: "" })
+                    KeyNavigation.right: listBtn
+                }
+                TvButton {
+                    id: listBtn
+                    focus: true
+                    text: bar.any ? "≡  " + I18n.s.allChannels : I18n.s.settings
+                    onClicked: bar.any ? Theme.nav.openChannels("") : Theme.nav.selectSection("settings", true)
+                    KeyNavigation.right: guideBtn
+                    Keys.onLeftPressed: (event) => { if (lastBtn.visible) lastBtn.forceActiveFocus(); else event.accepted = false }
+                }
+                TvButton {
+                    id: guideBtn
+                    text: bar.any ? "▦  " + I18n.s.tvGuide : I18n.s.addons
+                    onClicked: bar.any ? Theme.nav.openChannels("", true) : Theme.nav.selectSection("addons", true)
+                    KeyNavigation.left: listBtn
+                }
+            }
+            Text {
+                id: hint
+                visible: !bar.any
+                anchors { top: buttons.bottom; topMargin: Theme.px(16); left: parent.left; leftMargin: Theme.px(8) }
+                width: parent.width - Theme.px(60)
+                text: Iptv.loading ? I18n.s.loading : I18n.s.noChannels + " " + I18n.s.noChannelsHint
+                color: Theme.dim; font.pixelSize: Theme.fontNormal
+                wrapMode: Text.WordWrap
             }
         }
     }

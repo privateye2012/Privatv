@@ -531,6 +531,46 @@ QVariantList AddonManager::boardCatalogs(const QString &type, const QString &gen
     return out;
 }
 
+QVariantList AddonManager::tvCatalogs() const
+{
+    QVariantList out;
+    for (const Addon &a : m_addons) {
+        for (const QJsonValue &cv : a.manifest["catalogs"].toArray()) {
+            const QJsonObject c = cv.toObject();
+            const QString type = c["type"].toString();
+            if (type != QLatin1String("tv") && type != QLatin1String("channel"))
+                continue;
+            QStringList required;
+            for (const QJsonValue &e : c["extra"].toArray())
+                if (e.toObject()["isRequired"].toBool())
+                    required << e.toObject()["name"].toString();
+            for (const QJsonValue &e : c["extraRequired"].toArray())
+                required << e.toString();
+            required.removeAll(QString());
+            const bool needsGenre = required.removeAll(QStringLiteral("genre")) > 0;
+            if (!required.isEmpty())
+                continue;       // search only
+            QStringList genres;
+            if (!needsGenre)
+                genres << QString();
+            for (const QJsonValue &o : genreExtra(c)["options"].toArray())
+                if (!o.toString().isEmpty() && !genres.contains(o.toString()) && genres.size() < 40)
+                    genres << o.toString();
+            for (const QString &g : std::as_const(genres))
+                out.append(QVariantMap{
+                    {"addon", a.transportUrl},
+                    {"addonName", a.manifest["name"].toString()},
+                    {"addonLogo", a.manifest["logo"].toString()},
+                    {"type", type},
+                    {"id", c["id"].toString()},
+                    {"name", c["name"].toString()},
+                    {"genre", g},
+                });
+        }
+    }
+    return out;
+}
+
 QStringList AddonManager::genres(const QString &type) const
 {
     QStringList out;

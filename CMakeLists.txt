@@ -128,6 +128,7 @@ qt_add_qml_module(privatv
         qml/pages/StreamsPage.qml
         qml/pages/PlayerPage.qml
         qml/pages/TvPage.qml
+        qml/pages/TrailerPage.qml
         qml/pages/SearchPage.qml
         qml/pages/CalendarPage.qml
         qml/pages/AddonsPage.qml

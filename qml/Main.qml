@@ -75,7 +75,23 @@ ApplicationWindow {
         if (!fullScreen) sidebar.forceActiveFocus()
     }
     function openItem(item) {
+        if (item && item.live) { playChannel(item); return }
         stack.push(detailPage, { preview: item })
+    }
+    // Live TV: a channel of the user's list, among its group's (to zap).
+    function channelsOf(group) {
+        if (group !== "\u2605") return Iptv.channels(group)
+        var f = Settings.values.tvFavorites || []
+        return Iptv.channels("").filter(function(c) { return f.indexOf(c.name) >= 0 })
+    }
+    function playChannel(item) {
+        var list = channelsOf(item.group)
+        for (var i = 0; i < list.length; ++i)
+            if (list[i].name === item.name && (!item.url || list[i].url === item.url)) { play({ channels: list, channelIndex: i }); return }
+    }
+    // The channels as a list with the guide.
+    function openChannels(group, guide) {
+        stack.push(channelsPage, { group: group || "", startGrid: !!guide })
     }
     // Phone: "Ver tudo" on a row.
     function openCatalog(descriptor, title) {
@@ -105,6 +121,10 @@ ApplicationWindow {
     function autoPlay(meta, videoId, videoTitle) {
         stack.push(playerPage, { auto: true, meta: meta, videoId: videoId, videoTitle: videoTitle,
                                  title: meta.name || "", subtitle: videoTitle && videoTitle !== meta.name ? videoTitle : "" })
+    }
+    // Android: a YouTube trailer inside the app.
+    function playWebTrailer(keys, title, subtitles) {
+        stack.push(trailerPage, { keys: keys, title: title, subtitles: subtitles })
     }
     function play(params) {
         stack.push(playerPage, params)
@@ -384,7 +404,8 @@ ApplicationWindow {
     Component { id: homePage; HomePage { filterType: "" } }
     Component { id: moviesPage; HomePage { filterType: "movie" } }
     Component { id: seriesPage; HomePage { filterType: "series" } }
-    Component { id: tvPage; TvPage {} }
+    Component { id: tvPage; HomePage { filterType: "tv" } }
+    Component { id: channelsPage; TvPage {} }
     Component { id: searchPage; SearchPage {} }
     Component { id: addonsPage; AddonsPage {} }
     Component { id: profilePage; ProfilePage {} }
@@ -399,4 +420,5 @@ ApplicationWindow {
     Component { id: catalogPage; CatalogPage {} }
     Component { id: streamsPage; StreamsPage {} }
     Component { id: playerPage; PlayerPage {} }
+    Component { id: trailerPage; TrailerPage {} }
 }

@@ -6,81 +6,157 @@ import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+
 // A title's trailer on Android TV: YouTube's embedded player in a WebView
-// over the page's picture. It is invisible until the video really plays,
-// and never takes the focus (the remote stays with the app).
+// over the page's picture (assets/trailer.html, with its edges fading into
+// the page). It never takes the focus (the remote stays with the app).
+//
+// To start quickly it is kept from one title to the next, and a trailer is
+// loaded ahead, hidden and silent: "reveal" shows it when it is time.
+// The Trailer button uses it too, on the whole screen ("full").
 public class JimmyTrailer {
     // what: "started", "ended" or "failed".
     private static native void event(String key, String what);
 
-    private static final long GIVE_UP_MS = 20000;
+    private static final long GIVE_UP_MS = 15000;
     private static final Handler ui = new Handler(Looper.getMainLooper());
-    private static WebView web;          // only touched on the UI thread
-    private static int turn = 0;         // events of an older trailer are ignored
+    // All of these only on the UI thread.
+    private static WebView web;
+    private static boolean pageReady = false, playerReady = false, shown = false;
+    private static String kind = "";     // how the player was made: full, touch
+    private static String key = "";      // the trailer loading or playing
+    private static int turn = 0;         // what an older trailer says is ignored
+    private static String pending = "";  // scripts for when the page is there
 
-    public static void play(Context c, final String key, final int x, final int y, final int w, final int h,
-                            final int volume) {
-        if (!(c instanceof Activity) || !key.matches("[A-Za-z0-9_-]{6,20}")) {
-            event(key, "failed");
-            return;
-        }
-        final Activity a = (Activity) c;
+    // Gets the player ready (nothing on screen).
+    public static void prepare(final Context c, final int x, final int y, final int w, final int h,
+                               final boolean full, final boolean touch) {
+        if (!(c instanceof Activity)) return;
+        ui.post(new Runnable() {
+            public void run() { create((Activity) c, x, y, w, h, full, touch); }
+        });
+    }
+
+    // langs: subtitle languages in order ("pt-PT,pt,en"); empty for none.
+    public static void load(final Context c, final String k, final int volume, final String langs) {
         ui.post(new Runnable() {
             public void run() {
-                remove();
-                final int mine = ++turn;
-                try {
-                    WebView v = new WebView(a);     // throws where there is no WebView
-                    web = v;
-                    v.setFocusable(false);
-                    v.setFocusableInTouchMode(false);
-                    v.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-                    v.setBackgroundColor(Color.BLACK);
-                    v.setAlpha(0f);
-                    WebSettings s = v.getSettings();
-                    s.setJavaScriptEnabled(true);
-                    s.setDomStorageEnabled(true);
-                    s.setMediaPlaybackRequiresUserGesture(false);
-                    s.setAllowFileAccess(false);
-                    s.setAllowContentAccess(false);
-                    v.addJavascriptInterface(new Bridge(key, mine), "Jimmy");
-                    FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(w, h, Gravity.TOP | Gravity.LEFT);
-                    p.leftMargin = x;
-                    p.topMargin = y;
-                    a.addContentView(v, p);
-                    // YouTube wants to know which app embeds it (the referrer).
-                    v.loadDataWithBaseURL("https://" + a.getPackageName(), page(key, volume), "text/html", "utf-8", null);
-                    ui.postDelayed(new Runnable() {
-                        public void run() { if (mine == turn && web != null && web.getAlpha() == 0f) finish(key, mine, "failed"); }
-                    }, GIVE_UP_MS);
-                } catch (Throwable t) {
-                    finish(key, mine, "failed");
+                hide();
+                if (web == null || !k.matches("[A-Za-z0-9_-]{6,20}") || !langs.matches("[A-Za-z,-]*")) {
+                    event(k, "failed");
+                    return;
                 }
+                key = k;
+                final int mine = turn;
+                script("load('" + k + "'," + mine + "," + volume + ",'" + langs + "');");
+                ui.postDelayed(new Runnable() {
+                    public void run() { if (mine == turn && !shown) finish("failed"); }
+                }, GIVE_UP_MS);
             }
         });
     }
 
-    public static void stop(Context c) {
+    public static void command(Context c, final String what) {
         ui.post(new Runnable() {
-            public void run() { ++turn; remove(); }
+            public void run() {
+                if (shown && what.matches("toggle|back|forward")) script("command('" + what + "');");
+            }
         });
     }
 
-    private static void finish(String key, int mine, String what) {
-        if (mine != turn) return;
-        ++turn;
-        remove();
-        event(key, what);
+    public static void reveal(Context c) {
+        ui.post(new Runnable() {
+            public void run() { if (!key.isEmpty()) script("reveal();"); }
+        });
     }
 
-    private static void remove() {
+    // Off the screen; the player stays ready for the next one.
+    public static void stop(Context c) {
+        ui.post(new Runnable() {
+            public void run() { hide(); }
+        });
+    }
+
+    // Gone, with its memory (a film needs it).
+    public static void release(Context c) {
+        ui.post(new Runnable() {
+            public void run() { hide(); destroy(); }
+        });
+    }
+
+    private static void create(Activity a, int x, int y, int w, int h, boolean full, boolean touch) {
+        String k = full + "," + touch;
+        if (web != null && !k.equals(kind)) { hide(); destroy(); }
+        kind = k;
+        if (web != null) {
+            FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) web.getLayoutParams();
+            if (p.leftMargin == x && p.topMargin == y && p.width == w && p.height == h) return;
+            p.leftMargin = x; p.topMargin = y; p.width = w; p.height = h;
+            web.setLayoutParams(p);
+            return;
+        }
+        try {
+            WebView v = new WebView(a);     // throws where there is no WebView
+            web = v;
+            v.setFocusable(false);
+            v.setFocusableInTouchMode(false);
+            v.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            v.setBackgroundColor(Color.TRANSPARENT);
+            v.setAlpha(0f);
+            WebSettings s = v.getSettings();
+            s.setJavaScriptEnabled(true);
+            s.setDomStorageEnabled(true);
+            s.setMediaPlaybackRequiresUserGesture(false);
+            s.setAllowFileAccess(false);
+            s.setAllowContentAccess(false);
+            v.addJavascriptInterface(new Bridge(), "Jimmy");
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(w, h, Gravity.TOP | Gravity.LEFT);
+            p.leftMargin = x;
+            p.topMargin = y;
+            a.addContentView(v, p);
+            // YouTube wants to know which app embeds it (the referrer).
+            v.loadDataWithBaseURL("https://" + a.getPackageName(), page(a).replace("/*MODE*/", "full = " + full + "; touch = " + touch + ";"), "text/html", "utf-8", null);
+        } catch (Throwable t) {
+            destroy();
+        }
+    }
+
+    private static void script(String js) {
+        if (web == null) return;
+        if (pageReady) web.evaluateJavascript(js, null);
+        else pending += js;
+    }
+
+    private static void hide() {
+        ++turn;
+        key = "";
+        shown = false;
+        pending = "";
+        if (web == null) return;
+        web.animate().cancel();
+        web.setAlpha(0f);
+        script("halt();");
+    }
+
+    private static void finish(String what) {
+        String k = key;
+        hide();
+        // No player (no network when it opened): from scratch next time.
+        if (!playerReady) destroy();
+        event(k, what);
+    }
+
+    private static void destroy() {
+        pageReady = playerReady = false;
+        pending = "";
         if (web == null) return;
         WebView v = web;
         web = null;
@@ -91,38 +167,47 @@ public class JimmyTrailer {
     }
 
     private static class Bridge {
-        private final String key;
-        private final int mine;
-        Bridge(String key, int mine) { this.key = key; this.mine = mine; }
-
         // The player's words, on a thread of the WebView's.
         @JavascriptInterface
-        public void say(final String what) {
+        public void say(final int whose, final String what) {
             ui.post(new Runnable() {
                 public void run() {
-                    if (mine != turn || web == null) return;
+                    if (web == null) return;
+                    if ("page".equals(what)) {
+                        pageReady = true;
+                        String js = pending;
+                        pending = "";
+                        if (!js.isEmpty()) web.evaluateJavascript(js, null);
+                        return;
+                    }
+                    if ("ready".equals(what)) { playerReady = true; return; }
+                    if ("dead".equals(what)) {
+                        if (key.isEmpty()) destroy(); else finish("failed");
+                        return;
+                    }
+                    if (whose != turn || key.isEmpty()) return;
                     if ("started".equals(what)) {
-                        if (web.getAlpha() > 0f) return;     // playing again after a pause to load
-                        web.animate().alpha(1f).setDuration(400);
-                        web.setAlpha(0.01f);
+                        if (shown) return;
+                        shown = true;
+                        web.animate().alpha(1f).setDuration(500);
                         event(key, "started");
                     } else {
-                        finish(key, mine, "ended".equals(what) ? "ended" : "failed");
+                        finish("ended".equals(what) ? "ended" : "failed");
                     }
                 }
             });
         }
     }
 
-    private static String page(String key, int volume) {
-        return "<!DOCTYPE html><html><head><meta name=referrer content=strict-origin-when-cross-origin>"
-            + "<style>html,body,#p{margin:0;width:100%;height:100%;background:#000;overflow:hidden;border:0}</style></head>"
-            + "<body><div id=p></div><script>"
-            + "function onYouTubeIframeAPIReady(){new YT.Player('p',{videoId:'" + key + "',"
-            + "playerVars:{autoplay:1,controls:0,disablekb:1,fs:0,rel:0,playsinline:1,iv_load_policy:3},"
-            + "events:{onReady:function(e){e.target.setVolume(" + volume + ");e.target.playVideo()},"
-            + "onStateChange:function(e){if(e.data===1)Jimmy.say('started');else if(e.data===0)Jimmy.say('ended')},"
-            + "onError:function(){Jimmy.say('failed')}}})}"
-            + "</script><script src='https://www.youtube.com/iframe_api' onerror=\"Jimmy.say('failed')\"></script></body></html>";
+    private static String page(Context c) throws java.io.IOException {
+        InputStream in = c.getAssets().open("trailer.html");
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] b = new byte[4096];
+            for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+            return out.toString("UTF-8");
+        } finally {
+            in.close();
+        }
     }
 }

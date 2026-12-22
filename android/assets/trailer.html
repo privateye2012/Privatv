@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html><head>
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden }
+/* The left and bottom edges melt into the app's page behind. */
+#side { position: absolute; inset: 0; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.25) 10%, rgba(0,0,0,.8) 24%, #000 34%) }
+#foot { position: absolute; inset: 0; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to top, transparent 0%, #000 7%) }
+/* As wide as the area; a little taller than it, cut evenly. */
+#box { position: absolute; left: 0; width: 100%; height: 56.25vw; top: calc((100vh - 56.25vw) / 2); background: #000 }
+/* On its own, the whole screen. */
+.full #side, .full #foot { -webkit-mask-image: none; background: #000 }
+.full #box { top: 0; height: 100% }
+#p { width: 100%; height: 100%; border: 0; display: block }
+</style></head>
+<body><div id="side"><div id="foot"><div id="box"><div id="p"></div></div></div></div>
+<script>
+// load(): plays it silently until the first picture, then pauses.
+// reveal(): from the start, with sound. The app shows it on "started".
+var full = false, touch = false;
+/*MODE*/
+if (full) document.body.className = "full";
+var player = null, ready = false, key = "", turn = 0, volume = 70, langs = [];
+var primed = false, wanted = false, playing = false, tries = 0, set = "", told = false;
+function say(what) { Jimmy.say(turn, what) }
+function load(k, t, v, l) {
+    key = k; turn = t; volume = v; langs = l ? l.split(",") : [];
+    primed = wanted = playing = false;
+    tries = 0; set = ""; told = false;
+    if (ready) begin();
+}
+function begin() { player.mute(); player.loadVideoById(key) }
+function reveal() { wanted = true; if (primed) go() }
+function go() {
+    playing = true;
+    player.seekTo(0, true);
+    player.setVolume(volume);
+    player.unMute();
+    player.playVideo();
+}
+function command(what) {
+    if (!ready || !playing) return;
+    if (what === "toggle") { if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo(); }
+    else player.seekTo(Math.max(0, player.getCurrentTime() + (what === "back" ? -10 : 10)), true);
+}
+function halt() {
+    key = ""; primed = wanted = playing = false;
+    if (ready) { player.mute(); player.stopVideo() }
+}
+// The app's subtitle language: the video's own, else translated by YouTube
+// into the first one.
+function captions() {
+    if (!ready || !key || !player.setOption || ++tries > 20) return;
+    try {
+        if (!langs.length) { player.unloadModule("captions"); return }
+        var list = player.getOption("captions", "tracklist") || [];
+        if (!list.length) { player.loadModule("captions"); return }     // onApiChange, then again
+        for (var i = 0; i < langs.length; ++i)
+            for (var j = 0; j < list.length; ++j)
+                if (String(list[j].languageCode).toLowerCase() === langs[i].toLowerCase()) {
+                    return track({ languageCode: list[j].languageCode });
+                }
+        track({ languageCode: list[0].languageCode,
+            translationLanguage: { languageCode: langs[0], languageName: langs[0] } });
+    } catch (e) {}
+}
+function track(t) {
+    if (set === JSON.stringify(t)) return;
+    set = JSON.stringify(t);
+    player.setOption("captions", "track", t);
+}
+function state(e) {
+    if (!key) return;
+    if (e.data === 1) {
+        if (playing) { if (told) return; told = true; set = ""; captions(); say("started"); return }
+        if (primed) return;
+        primed = true;
+        captions();
+        if (wanted) go(); else player.pauseVideo();
+    } else if (e.data === 0 && playing) say("ended");
+}
+function onYouTubeIframeAPIReady() {
+    player = new YT.Player("p", {
+        playerVars: { autoplay: 0, controls: touch ? 1 : 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3 },
+        events: {
+            onReady: function() { ready = true; Jimmy.say(0, "ready"); if (key) begin() },
+            onStateChange: state,
+            onApiChange: captions,
+            onError: function() { if (key) say("failed") }
+        }
+    });
+}
+Jimmy.say(0, "page");
+</script>
+<script src="https://www.youtube.com/iframe_api" onerror="Jimmy.say(0, 'dead')"></script>
+</body></html>

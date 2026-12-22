@@ -14,7 +14,8 @@ FocusScope {
     property bool loadingMore: false
     property bool exhausted: false
     // TV: wide pictures with the title's logo (Settings: "Cartões largos").
-    readonly property bool landscape: descriptor.kind === "continue" || descriptor.landscape === true
+    readonly property bool tv: descriptor.kind === "tv" || descriptor.type === "tv" || descriptor.type === "channel"
+    readonly property bool landscape: tv || descriptor.kind === "continue" || descriptor.landscape === true
                                       || (!Theme.phone && Settings.values.wideCards !== false && descriptor.kind !== "genres")
     readonly property bool empty: !loading && items.length === 0
     signal itemFocused(var item)
@@ -52,6 +53,13 @@ FocusScope {
             Addons.recommendFor(descriptor.type, descriptor.id, descriptor.exclude, function(r) {
                 row.loading = false
                 row.items = r.items.slice(0, 30)
+            })
+        } else if (k === "tv") {
+            // Channels of the user's list (all of them: "Ver tudo", or the
+            // list on top of the page).
+            items = Theme.nav.channelsOf(descriptor.group).slice(0, 80).map(function(c) {
+                return { live: true, type: "tv", id: "iptv:" + c.name, name: c.name, poster: c.logo || "", url: c.url,
+                         epgKey: c.epgKey || "", group: row.descriptor.group, genres: [c.group || ""] }
             })
         } else if (k === "preset") {
             if (!items.length) items = descriptor.items || []
@@ -92,7 +100,7 @@ FocusScope {
 
     // Phone: the whole catalog, as a grid.
     Item {
-        visible: Theme.phone && row.descriptor.kind === "catalog" && row.items.length >= 10
+        visible: Theme.phone && (row.descriptor.kind === "catalog" || row.descriptor.kind === "tv") && row.items.length >= 10
         anchors { right: parent.right; rightMargin: Theme.px(24); verticalCenter: header.verticalCenter }
         width: allText.implicitWidth + Theme.px(30); height: allText.implicitHeight
         Text {
@@ -106,7 +114,8 @@ FocusScope {
             width: Theme.px(22); height: width
             name: "chevron"; color: Theme.accent2
         }
-        MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(16); onClicked: Theme.nav.openCatalog(row.descriptor, row.title) }
+        MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(16); 
+                    onClicked: row.descriptor.kind === "tv" ? Theme.nav.openChannels(row.descriptor.group) : Theme.nav.openCatalog(row.descriptor, row.title) }
     }
 
     Text {

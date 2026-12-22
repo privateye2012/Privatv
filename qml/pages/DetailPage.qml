@@ -197,10 +197,17 @@ FocusScope {
 
     function playTrailer() {
         if (!trailer) return
-        // Android has no yt-dlp to read YouTube inside the app: the
-        // YouTube app (or the browser) plays it.
+        // Android has no yt-dlp: YouTube's player, inside the app. (Others
+        // of the title follow, in case one may not be shown here.)
         if (Qt.platform.os === "android") {
-            Qt.openUrlExternally("https://www.youtube.com/watch?v=" + trailer.key)
+            var keys = [trailer.key]
+            var more = (meta.trailerStreams || []).map(function(t) { return t.ytId })
+                       .concat((meta.trailers || []).map(function(t) { return t.source }))
+            for (var i = 0; i < more.length; ++i)
+                if (more[i] && keys.indexOf(more[i]) < 0) keys.push(more[i])
+            var v = Settings.values
+            Theme.nav.playWebTrailer(keys, "Trailer · " + (meta.name || ""),
+                                     trailer.subs && v.autoSubs !== false ? [v.subLang, v.subLang2].join(",") : "")
             return
         }
         Theme.nav.play({

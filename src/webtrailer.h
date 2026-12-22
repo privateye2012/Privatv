@@ -14,9 +14,21 @@ class WebTrailer : public QObject
 public:
     explicit WebTrailer(QObject *parent = nullptr);
     bool available() const;
-    // Loads it hidden; "started" says it is on screen. Pixels of the screen.
-    Q_INVOKABLE void play(const QString &key, int x, int y, int width, int height, int volume);
+    // The player, ready and hidden. Pixels of the screen.
+    // full: a trailer of its own on the whole screen (TrailerPage.qml), with
+    // YouTube's controls when touch is true, rather than one behind a page.
+    Q_INVOKABLE void prepare(int x, int y, int width, int height, bool full = false, bool touch = false);
+    // "toggle" (play/pause), "back" or "forward" (10 s).
+    Q_INVOKABLE void command(const QString &what);
+    // Loads one ahead, hidden; reveal() shows it ("started" when it is on
+    // screen). subtitles: the settings' languages ("por,pt,pt-PT,pob,pb"),
+    // or "" for none.
+    Q_INVOKABLE void load(const QString &key, int volume, const QString &subtitles);
+    Q_INVOKABLE void reveal();
     Q_INVOKABLE void stop();
+    Q_INVOKABLE void release();          // and frees the player's memory
+    // Those languages as YouTube names them ("pt-PT,pt,pt-BR").
+    Q_INVOKABLE static QString captionLanguages(const QString &subtitles);
 
 signals:
     void started(const QString &key);

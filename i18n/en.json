@@ -143,6 +143,7 @@
  "pairFailed": "Could not pair with",
  "unavailable": "Unavailable",
  "trailerDub": "dubbed",
+ "trailerFailed": "The trailer could not be opened.",
  "trailerSub": "subtitled",
  "trailerAutoSubs": "auto subtitles",
  "updateTitle": "A new version of JIMMY is available",
