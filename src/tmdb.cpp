@@ -380,16 +380,23 @@ void Tmdb::enrichOne(const QJsonObject &item, std::function<void(QJsonObject)> d
 // ---------------------------------------------------------------- Wikipedia
 
 // Tests point the Wikidata/Wikipedia requests at a local server.
-static QString wikidataApi()
+QString Tmdb::wikidataApi()
 {
     const QString t = qEnvironmentVariable("PRIVATV_WIKI_TEST");
     return t.isEmpty() ? QStringLiteral("https://www.wikidata.org/w/api.php") : t + "/wikidata/w/api.php";
 }
-static QString wikipediaApi(const QString &lang)
+QString Tmdb::wikipediaApi(const QString &lang)
 {
     const QString t = qEnvironmentVariable("PRIVATV_WIKI_TEST");
     return t.isEmpty() ? QStringLiteral("https://%1.wikipedia.org/w/api.php").arg(lang)
                        : t + "/wiki-" + lang + "/w/api.php";
+}
+
+QString Tmdb::commonsPicture(const QString &file)
+{
+    const QString t = qEnvironmentVariable("PRIVATV_WIKI_TEST");
+    return (t.isEmpty() ? QStringLiteral("https://commons.wikimedia.org") : t) + "/wiki/Special:FilePath/"
+           + QString::fromLatin1(QUrl::toPercentEncoding(file)) + "?width=500";
 }
 
 void Tmdb::getJson(const QUrl &url, std::function<void(bool, QJsonObject)> done)

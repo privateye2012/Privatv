@@ -66,7 +66,20 @@ FocusScope {
     Component.onCompleted: start()
     Component.onDestruction: { saveProgress(); flushSubs() }
 
+    // Who is in it, for the screen while it opens.
+    property var cast: []
+    property bool castWaiting: false        // still being looked up
+    function loadCast() {
+        if (isLive || isTrailer || !meta || !meta.id || (meta.type !== "movie" && meta.type !== "series")) return
+        castWaiting = true
+        Tmdb.castFacts(meta.type, meta.id, meta.cast || [], function(people) {
+            page.castWaiting = false
+            page.cast = people
+        })
+    }
+
     function start() {
+        loadCast()
         mpv.applySettings(Settings.values)
         // H.264 up to 720p from YouTube: the easiest format for the box.
         mpv.setProp("ytdl-format", "bv*[height<=720][vcodec^=avc1]+ba/b[height<=720]/b")
@@ -1443,6 +1456,15 @@ FocusScope {
     // Which game: a different one each time (the maze or one of the
     // arcade's), never the same twice in a row.
     property string loadGame: "maze"
+    // Beside the game, the cast; the game keeps the whole width when there
+    // is nobody to show (or on a phone held upright).
+    readonly property bool upright: height > width
+    readonly property real castSideWidth: upright || !(castWaiting || cast.length) ? 0
+                                          : Math.min(width * 0.23, Theme.px(420))
+    readonly property real gameWidth: width - Theme.px(120) - (castSideWidth > 0 ? castSideWidth + Theme.px(44) : 0)
+    // The games are off (or this is not the first time it opens): the
+    // film's picture, its name and the cast.
+    readonly property bool castBig: !gameOn && errorText === "" && (Settings.values.gamesOn === false || wasReady)
     readonly property bool gamePlayed: loadGame === "maze" ? loadingGame.played : arcadeBox.played
     onGameShownChanged: {
         if (!gameShown) return
@@ -1664,26 +1686,46 @@ FocusScope {
         Rectangle { anchors.fill: parent; color: Theme.bg }
         Image {
             anchors.fill: parent
-            source: page.isLive ? "" : (page.meta.background || page.meta.poster || "")
+            source: page.isLive ? "" : page.upright && page.meta.poster ? page.meta.poster
+                                : (Theme.backdropOf(page.meta) || page.meta.poster || "")
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            sourceSize.width: 1280
-            opacity: status === Image.Ready ? 0.45 : 0
+            sourceSize.width: 1920
+            // Behind the game it only sets the mood; without one it is
+            // what there is to see.
+            opacity: status !== Image.Ready ? 0 : page.gameOn ? 0.4 : 0.9
             Behavior on opacity { NumberAnimation { duration: Theme.slow } }
         }
         Rectangle {
             anchors.fill: parent
             gradient: Gradient {
-                GradientStop { position: 0.0; color: "#600c0d13" }
-                GradientStop { position: 1.0; color: "#f00c0d13" }
+                GradientStop { position: 0.0; color: page.gameOn ? "#600c0d13" : "#200c0d13" }
+                GradientStop { position: 0.4; color: page.gameOn ? "#980c0d13" : "#500c0d13" }
+                GradientStop { position: 1.0; color: "#f40c0d13" }
             }
+        }
+        // Beside the game (made a little smaller for it).
+        CastFacts {
+            id: castSide
+            side: true
+            photoPart: page.touch ? 0.42 : 0.72      // (the OK button is below)
+            u: page.touch ? page.cu * 0.72 : Theme.u
+            people: page.cast
+            running: visible && loadingScreen.visible
+            visible: opacity > 0
+            opacity: page.gameOn && any && page.castSideWidth > 0 ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+            width: page.castSideWidth
+            x: gameBox.x + gameBox.width + Theme.px(44)
+            y: page.touch ? Theme.px(36) : gameBox.y + Theme.px(66) + Math.max(0, (gameBox.height - Theme.px(66) - height) / 2)
+            height: implicitHeight
         }
         Column {
             id: gameBox
             visible: opacity > 0
             opacity: page.gameOn ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.px(36) }
+            anchors { horizontalCenter: parent.horizontalCenter; horizontalCenterOffset: page.castSideWidth > 0 ? -(page.castSideWidth + Theme.px(44)) / 2 : 0; top: parent.top; topMargin: Theme.px(36) }
             spacing: Theme.px(14)
             Item {
                 width: page.loadGame === "maze" ? loadingGame.width : arcadeBox.width; height: Theme.px(52)
@@ -1739,7 +1781,7 @@ FocusScope {
             Item {
                 id: arcadeBox
                 visible: page.loadGame !== "maze"
-                width: Math.min(page.width - Theme.px(120), (page.height - Theme.px(36 + 52 + 14 + 120)) * 16 / 9)
+                width: Math.min(page.gameWidth, (page.height - Theme.px(36 + 52 + 14 + 120)) * 16 / 9)
                 height: visible ? width * 9 / 16 : 0
                 clip: true
                 property bool played: false
@@ -1779,7 +1821,7 @@ FocusScope {
                 visible: page.loadGame === "maze"
                 active: page.gameOn && page.loadGame === "maze"
                 // Header above, the film's line below: the board takes the rest.
-                width: Math.min(page.width - Theme.px(120), (page.height - Theme.px(36 + 52 + 14 + 120)) * cols / rows)
+                width: Math.min(page.gameWidth, (page.height - Theme.px(36 + 52 + 14 + 120)) * cols / rows)
                 height: width * rows / cols
 
             }
@@ -1844,14 +1886,32 @@ FocusScope {
                 elide: Text.ElideRight
             }
         }
+        CastFacts {
+            id: castCard
+            readonly property bool shown: page.castBig && any
+            u: page.touch ? page.cu * 0.9 : Theme.u
+            people: page.cast
+            running: visible && loadingScreen.visible
+            visible: opacity > 0
+            opacity: shown ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+            width: page.upright ? page.width - Theme.px(180) : page.width * 0.4
+            height: implicitHeight
+            x: page.upright ? Theme.px(90) : page.width - width - Theme.px(90)
+            y: (page.upright ? titleBox.y - Theme.px(60) : page.height - Theme.px(110)) - height
+        }
         Column {
+            id: titleBox
             visible: !page.gameOn
             anchors { left: parent.left; leftMargin: Theme.px(90); bottom: parent.bottom; bottomMargin: Theme.px(110) }
+            width: castCard.shown && !page.upright ? page.width * 0.6 - Theme.px(240) : page.width - Theme.px(180)
             spacing: Theme.px(14)
             Text {
+                width: parent.width
                 text: page.title
                 color: Theme.text
-                font.pixelSize: Theme.fontTitle; font.bold: true
+                font.pixelSize: page.castBig ? Theme.fontTitle * 1.35 : Theme.fontTitle; font.bold: true
+                wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight
             }
             Text {
                 visible: text !== ""

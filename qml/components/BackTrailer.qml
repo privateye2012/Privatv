@@ -24,6 +24,8 @@ Item {
     property var tried: []
     property bool triedLocal: false
     signal finished()
+    // (Not on Android, where sounds mix.)
+    Binding { target: NavSound; property: "sharing"; value: true; when: bt.busy && !bt.web }
     // Android TV: YouTube's own player, over this item (its left edge fades
     // into the page). Without it, no trailer there.
     property Item webArea: null

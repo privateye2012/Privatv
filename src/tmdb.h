@@ -7,6 +7,7 @@
 #include <QTimer>
 #include <QVariantMap>
 #include <functional>
+#include <memory>
 
 class QNetworkAccessManager;
 class QNetworkRequest;
@@ -49,6 +50,13 @@ public:
     void describe(const QString &type, const QString &id, const QString &current,
                   std::function<void(QString)> done);
 
+    // The cast, each with what there is to tell about them (castfacts.cpp):
+    // [{name, character, photo, born, place, premiere, awards, awardCount,
+    // height, languages, instruments, bio}]; only {name} of `names` when
+    // nobody knows the title.
+    Q_INVOKABLE void castFacts(const QString &type, const QString &id, const QStringList &names,
+                               const QJSValue &callback);
+
     // The content language, e.g. "pt-PT".
     Q_INVOKABLE QString language() const;
     // Each episode of a season in the chosen language, as {episodeNumber:
@@ -81,6 +89,13 @@ private:
     void scheduleSave();
     void getJson(const QUrl &url, std::function<void(bool ok, QJsonObject)> done);
     void wikiInfo(const QString &id, std::function<void(Wiki)> done);
+    static QString wikidataApi();
+    static QString wikipediaApi(const QString &lang);
+    static QString commonsPicture(const QString &file);
+    struct CastJob;
+    void castFromTmdb(qint64 tmdbId, bool isTv, const QString &id, std::shared_ptr<CastJob> job);
+    void castFromWikidata(const QString &id, std::shared_ptr<CastJob> job);
+    void castPeople(const QStringList &found, std::shared_ptr<CastJob> job);
     void findVideos(qint64 tmdbId, bool isTv, QStringList languages,
                     std::function<void(QVariantMap)> done);
     void searchYoutube(const QStringList &titles, const QString &year, bool series,
@@ -93,6 +108,7 @@ private:
     QHash<QString, Wiki> m_wiki;                 // "pt|tt123"
     QHash<QString, QList<std::function<void(Wiki)>>> m_wikiWaiting;
     QHash<QString, QVariantMap> m_trailers;      // "pt-PT|tt123"
+    QHash<QString, QVariantList> m_castFacts;    // "pt-PT|tt123"
     QTimer m_saveTimer;
     QJSEngine *m_engine = nullptr;
     QHash<QString, QVariantMap> m_runtimes;   // id|season -> {episode: minutes}
