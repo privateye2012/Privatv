@@ -23,8 +23,10 @@ class MpvObject : public QQuickFramebufferObject
     Q_PROPERTY(QString hwdecCurrent READ hwdecCurrent NOTIFY hwdecCurrentChanged)
     // True once the video output shows frames (until then: loading screen).
     Q_PROPERTY(bool videoReady READ videoReady NOTIFY videoReadyChanged)
+    Q_PROPERTY(bool androidVideo READ isAndroidVideo CONSTANT)
 
 public:
+    bool isAndroidVideo() const;
     explicit MpvObject(QQuickItem *parent = nullptr);
     ~MpvObject() override;
 
@@ -50,6 +52,10 @@ public:
     Q_INVOKABLE void play(const QString &url, double startSeconds = 0);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void togglePause();
+    Q_INVOKABLE void setPaused(bool paused);
+    // Android: the film is there but does not move; another way (1, 2...).
+    // False when there is nothing left to try.
+    Q_INVOKABLE bool unstick(int step);
     Q_INVOKABLE void seekRelative(double seconds);
     Q_INVOKABLE void seekAbsolute(double seconds);
     Q_INVOKABLE void addSubtitle(const QString &url, const QString &title, const QString &lang);
@@ -85,6 +91,7 @@ private:
     bool m_buffering = false;
     bool m_pausedForCache = false;
     bool m_live = false;
+    static bool s_noHwdec;          // Android: this TV's decoder gave no picture
     QString m_cacheSecs = QStringLiteral("30");
     int m_bufferingPercent = 0;
     double m_cachedUntil = 0;

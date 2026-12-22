@@ -1,5 +1,6 @@
 import QtQuick
 import PrivaTV
+import PrivaTV.Core
 import "Games.js" as Games
 
 // Chuva de Ossos — bones (and slippers) fall from purple clouds.

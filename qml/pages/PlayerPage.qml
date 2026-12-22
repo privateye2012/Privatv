@@ -208,16 +208,18 @@ FocusScope {
             var b = mpv.buffering
             if (b === page.wasBuffering) return
             page.wasBuffering = b
-            if (!b || !page.auto || !page.ready || page.gameOn) return
             var now = Date.now()
             page.stallSince = now
+            if (!b || !page.auto || !page.ready || page.gameOn) return
             page.stalls = page.stalls.filter(function(t) { return now - t < 180000 }).concat([now])
             if (page.stalls.length >= 3) page.stepDown()
         }
     }
     Timer {
         interval: 1000; repeat: true
-        running: page.auto && mpv.buffering && page.ready
+        running: page.auto && mpv.buffering && page.ready && !page.gameOn && !mpv.paused
+        // (Waiting for OK in the game is no stall: the time counts from here.)
+        onRunningChanged: if (running) page.stallSince = Date.now()
         onTriggered: if (Date.now() - page.stallSince > 20000) page.stepDown()
     }
     function stepDown() {
@@ -1464,7 +1466,7 @@ FocusScope {
     readonly property real gameWidth: width - Theme.px(120) - (castSideWidth > 0 ? castSideWidth + Theme.px(44) : 0)
     // The games are off (or this is not the first time it opens): the
     // film's picture, its name and the cast.
-    readonly property bool castBig: !gameOn && errorText === "" && (Settings.values.gamesOn === false || wasReady)
+    readonly property bool castBig: !gameOn && errorText === "" && (Settings.values.gamesOn === false || wasReady || gameLeft)
     readonly property bool gamePlayed: loadGame === "maze" ? loadingGame.played : arcadeBox.played
     onGameShownChanged: {
         if (!gameShown) return
@@ -1478,7 +1480,7 @@ FocusScope {
     readonly property bool gameOn: gameShown && !isLive && errorText === "" && (!ready || gameHold)
     Timer {
         interval: 1500
-        running: Settings.values.gamesOn !== false && !page.ready && !page.wasReady && !page.isLive && page.errorText === "" && !page.gameShown
+        running: Settings.values.gamesOn !== false && !page.ready && !page.wasReady && !page.isLive && page.errorText === "" && !page.gameShown && !page.gameLeft
         onTriggered: page.gameShown = true
     }
     // The game takes over: no menu, no bar, and every key goes to it (not to
@@ -1497,14 +1499,49 @@ FocusScope {
             // The film waits (paused, still loading more) while the person
             // plays; OK starts it. Nobody playing: it starts by itself.
             gameHold = true
-            mpv.setProp("pause", true)
+            mpv.setPaused(true)
             if (!page.gamePlayed) gameHoldTimer.restart()
         }
     }
     function startFilm() {
         gameHoldTimer.stop()
         gameHold = false; gameShown = false
-        mpv.setProp("pause", false)
+        gameLeft = true
+        mpv.setPaused(false)
+    }
+    // The person chose the film over the game: another source of the same
+    // film (or a lower quality) does not bring the game back.
+    property bool gameLeft: false
+    onVideoIdChanged: gameLeft = false
+
+    // The film is there (loaded ahead) but no picture comes, or it stands
+    // still: another decoder, then another sound output, then another source.
+    property int stillFor: 0
+    property int stillStep: 0
+    property double stillAt: -1
+    onUrlChanged: { stillFor = 0; stillStep = 0 }
+    Timer {
+        interval: 1000; repeat: true
+        running: page.started && page.errorText === "" && !page.isLive && mpv.androidVideo
+        onTriggered: page.checkStill()
+    }
+    function checkStill() {
+        var ahead = mpv.cachedUntil > mpv.position + 3
+        // Standing still with film to show, or sound and no picture.
+        var blind = !mpv.videoReady && mpv.position > 2 && mpv.tracks.some(function(t) { return t.type === "video" && t.selected })
+        if (mpv.paused || mpv.buffering || !(blind || (ahead && mpv.position === stillAt))) {
+            stillAt = mpv.position
+            stillFor = 0
+            return
+        }
+        if (++stillFor < 5) return
+        stillFor = 0
+        if (stillStep < 2) {
+            while (stillStep < 2) if (mpv.unstick(++stillStep)) return
+        } else if (stillStep === 2) {
+            stillStep = 3
+            if (!mpv.videoReady) tryNext()
+        }
     }
     Timer {
         id: gameHoldTimer
@@ -1681,7 +1718,9 @@ FocusScope {
         anchors.fill: parent
         opacity: page.ready && page.errorText === "" && !page.gameHold ? 0 : 1
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+        // (Android: at once. Fading it over the film's first frames is the
+        // heaviest moment for a TV's processor.)
+        Behavior on opacity { enabled: !mpv.androidVideo; NumberAnimation { duration: Theme.slow } }
 
         Rectangle { anchors.fill: parent; color: Theme.bg }
         Image {
@@ -2389,7 +2428,7 @@ FocusScope {
         }
         if (page.gameOn && page.loadGame !== "maze") {
             if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space) {
-                if (page.ready) { page.startFilm(); event.accepted = true; return }
+                if (page.ready || page.gameHold) { page.startFilm(); event.accepted = true; return }
             }
             var bit = page.gameBit(k)
             if (bit) { if (!event.isAutoRepeat) arcadeBox.press(bit); event.accepted = true; return }
@@ -2400,7 +2439,7 @@ FocusScope {
             if (k === Qt.Key_Up) { loadingGame.turn(0, -1); event.accepted = true; return }
             if (k === Qt.Key_Down) { loadingGame.turn(0, 1); event.accepted = true; return }
             if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space) {
-                if (page.ready) page.startFilm()
+                if (page.ready || page.gameHold) page.startFilm()
                 event.accepted = true; return
             }
         }

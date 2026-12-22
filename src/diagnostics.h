@@ -13,6 +13,10 @@ class Diagnostics : public QObject
 public:
     explicit Diagnostics(QObject *parent = nullptr);
     static void install();                  // catch the app's messages from the start
+    // Notes in the log (and in a file, for when the app had to be killed)
+    // that the app stopped answering, and whether it was drawing the video.
+    static void watchForFreezes();
+    static void drawingVideo(bool on);      // from the render thread
     QString log() const;
 
     // TLS support, Qt version, platform: one line each.

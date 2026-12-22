@@ -9,12 +9,25 @@
 #include <QSslSocket>
 #include <QStandardPaths>
 #include <QSysInfo>
+#include <QCoreApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QTimer>
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <thread>
 
 namespace {
 QMutex g_mutex;
 QStringList g_lines;
 QtMessageHandler g_previous = nullptr;
 QPointer<Diagnostics> g_instance;
+std::atomic<qint64> g_beat{0};          // the app's last sign of life (ms)
+std::atomic<qint64> g_drawing{0};       // drawing a video frame since (0: no)
+QElapsedTimer g_clock;
 
 void handler(QtMsgType type, const QMessageLogContext &ctx, const QString &msg)
 {
@@ -34,6 +47,50 @@ void handler(QtMsgType type, const QMessageLogContext &ctx, const QString &msg)
 void Diagnostics::install()
 {
     g_previous = qInstallMessageHandler(handler);
+}
+
+void Diagnostics::drawingVideo(bool on)
+{
+    g_drawing = on && g_clock.isValid() ? g_clock.elapsed() : 0;
+}
+
+void Diagnostics::watchForFreezes()
+{
+    const QString file = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/freeze.log");
+    QDir().mkpath(QFileInfo(file).path());
+    QFile old(file);
+    if (old.open(QIODevice::ReadOnly)) {
+        const QStringList lines = QString::fromUtf8(old.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        for (const QString &l : lines.mid(qMax(0, int(lines.size()) - 10)))
+            qWarning("(da última vez) %s", qPrintable(l));
+        old.close();
+        old.remove();
+    }
+    g_clock.start();
+    auto *beat = new QTimer(qApp);
+    QObject::connect(beat, &QTimer::timeout, qApp, [] { g_beat = g_clock.elapsed(); });
+    beat->start(500);
+    auto quit = std::make_shared<std::atomic<bool>>(false);
+    QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [quit] { *quit = true; });
+    std::thread([file, quit] {
+        qint64 told = -1;
+        while (!*quit) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            const qint64 now = g_clock.elapsed(), beat = g_beat, draw = g_drawing;
+            if (now - beat < 4000 || beat == told)
+                continue;
+            // (In the background Android stops the app's timers, not the
+            // clock: such a note is harmless, "sem desenhar".)
+            told = beat;
+            const QString line = QDateTime::currentDateTime().toString(QStringLiteral("dd/MM HH:mm:ss "))
+                + QStringLiteral("a app parou de responder")
+                + (draw > 0 ? QStringLiteral(" a desenhar o vídeo há %1 ms").arg(now - draw) : QStringLiteral(" (sem desenhar vídeo)"));
+            QFile f(file);
+            if (f.open(QIODevice::WriteOnly | QIODevice::Append))
+                f.write(line.toUtf8() + '\n');
+            qWarning("%s", qPrintable(line));
+        }
+    }).detach();
 }
 
 Diagnostics::Diagnostics(QObject *parent) : QObject(parent), m_nam(new QNetworkAccessManager(this))

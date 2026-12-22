@@ -119,6 +119,7 @@ int main(int argc, char *argv[])
     app.setApplicationName(QStringLiteral("PrivaTV")); // keeps the data folders of existing installs
     app.setApplicationDisplayName(QStringLiteral("JIMMY"));
     app.setApplicationVersion(QStringLiteral(PRIVATV_VERSION));
+    Diagnostics::watchForFreezes();
 
     // libmpv needs C number formatting (decimal point, not comma).
     std::setlocale(LC_NUMERIC, "C");

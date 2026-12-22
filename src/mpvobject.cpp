@@ -1,5 +1,6 @@
 #include <cmath>
 #include "mpvobject.h"
+#include "diagnostics.h"
 
 #include <QDir>
 #include <QFile>
@@ -11,6 +12,17 @@
 #include <QQuickWindow>
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
+
+// Android (or, to try the same on a PC, PRIVATV_ANDROID_VIDEO=1).
+static bool androidVideo()
+{
+#ifdef Q_OS_ANDROID
+    return true;
+#else
+    static const bool on = qEnvironmentVariableIsSet("PRIVATV_ANDROID_VIDEO");
+    return on;
+#endif
+}
 
 namespace {
 
@@ -103,12 +115,19 @@ public:
         QOpenGLFramebufferObject *fbo = framebufferObject();
         mpv_opengl_fbo mpfbo{static_cast<int>(fbo->handle()), fbo->width(), fbo->height(), 0};
         int flipY = 0;
+        int wait = androidVideo() ? 0 : 1;
         mpv_render_param params[] = {
             {MPV_RENDER_PARAM_OPENGL_FBO, &mpfbo},
             {MPV_RENDER_PARAM_FLIP_Y, &flipY},
+            // By default this waits until it is time to show the frame,
+            // and the whole app with it: on a TV with a slow processor it
+            // stood still. (The other half: video-timing-offset, below.)
+            {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &wait},
             {MPV_RENDER_PARAM_INVALID, nullptr},
         };
+        Diagnostics::drawingVideo(true);
         mpv_render_context_render(m_ctx, params);
+        Diagnostics::drawingVideo(false);
         if (win)
             win->endExternalCommands();
     }
@@ -126,6 +145,8 @@ private:
 };
 
 } // namespace
+
+bool MpvObject::s_noHwdec = false;
 
 MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
 {
@@ -156,6 +177,8 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
     mpv_set_option_string(h, "cache-pause-wait", "2");
     // YouTube is only for trailers: do not ask yt-dlp about other links.
     mpv_set_option_string(h, "script-opts", "ytdl_hook-try_ytdl_first=no");
+    if (androidVideo())
+        mpv_set_option_string(h, "video-timing-offset", "0");
     // PRIVATV_MPV_AO=null: play without sound (machines with no audio device).
     if (qEnvironmentVariableIsSet("PRIVATV_MPV_AO"))
         mpv_set_option_string(h, "ao", qgetenv("PRIVATV_MPV_AO").constData());
@@ -345,7 +368,7 @@ void MpvObject::applySettings(const QVariantMap &s)
     // Android's hardware decoder (MediaCodec), copied into the picture mpv
     // draws inside the app; "no" stays software.
     if (hwdec != QLatin1String("no"))
-        hwdec = QStringLiteral("mediacodec-copy");
+        hwdec = s_noHwdec ? QStringLiteral("no") : QStringLiteral("mediacodec-copy");
 #endif
     set("hwdec", hwdec);
     set("alang", s.value("audioLang").toString());
@@ -478,6 +501,45 @@ void MpvObject::setLive(bool live)
 void MpvObject::stop()
 {
     command({"stop"});
+}
+
+bool MpvObject::isAndroidVideo() const { return androidVideo(); }
+
+// Without waiting for the player (it may be busy opening the sound or the
+// decoder, and the app would stand still with it).
+void MpvObject::setPaused(bool paused)
+{
+    command({"set", "pause", paused ? "yes" : "no"});
+}
+
+// The decoders of some TVs take the film and never give a picture, and mpv
+// only changes by itself when they say so. First without them (for the rest
+// of this run), then with Android's other sound output.
+bool MpvObject::unstick(int step)
+{
+    if (!androidVideo())
+        return false;
+    // (Only what is already known here: asking a stuck player would wait.)
+    QString video;
+    for (const QVariant &t : std::as_const(m_tracks))
+        if (t.toMap().value("type") == QLatin1String("video") && t.toMap().value("selected").toBool())
+            video = QStringLiteral("%1 %2x%3").arg(t.toMap().value("codec").toString(), t.toMap().value("demux-w").toString(),
+                                                   t.toMap().value("demux-h").toString());
+    qWarning("vídeo parado aos %.1f s (carregado até %.1f): %s, descodificador %s; tentativa %d", m_position,
+             m_cachedUntil, qPrintable(video), qPrintable(m_hwdecCurrent), step);
+    if (step == 1) {
+        if (s_noHwdec)
+            return false;
+        s_noHwdec = true;
+        command({"set", "hwdec", "no"});
+        return true;
+    }
+    if (step == 2) {
+        command({"set", "ao", "opensles,audiotrack"});
+        command({"ao-reload"});
+        return true;
+    }
+    return false;
 }
 
 void MpvObject::togglePause()
