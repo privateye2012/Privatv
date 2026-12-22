@@ -339,6 +339,15 @@ FocusScope {
                 }
                 OptionRow {
                     objectName: "row"; width: col.width
+                    visible: TvHome.available
+                    label: I18n.s.tvHomeSet
+                    hint: I18n.s.tvHomeSetHint
+                    options: page.onOff()
+                    value: Settings.values.tvHome !== false
+                    onChosen: (v) => Settings.set("tvHome", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
                     label: I18n.s.gamesSet
                     hint: I18n.s.gamesSetHint
                     options: page.onOff()

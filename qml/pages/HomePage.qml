@@ -509,7 +509,7 @@ FocusScope {
     // ------------------------------------------------------------ rows
 
     // ------------------------------------------------------------ phone header
-    // Upright phone: the name and a magnifier on top, then the kinds of
+    // Upright phone: the name and the chats on top, then the kinds of
     // title as words (the one open underlined), then the slide show and rows.
     Item {
         id: phoneHead
@@ -532,17 +532,10 @@ FocusScope {
             Text { text: "Jimmy"; color: Theme.text; font.pixelSize: Theme.fontTitle * 0.78; font.bold: true }
             Text { text: "TV"; color: Theme.accent2; font.pixelSize: Theme.fontTitle * 0.78; font.bold: true }
         }
-        LineIcon {
-            id: glass
-            anchors { right: parent.right; rightMargin: Theme.px(30); verticalCenter: brand.verticalCenter }
-            width: Theme.px(44); height: width
-            name: "search"; color: Theme.text
-            MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(20); onClicked: Theme.nav.selectSection("search", true) }
-        }
         // Amigos: chats and what friends recommended, with a count of what is new.
         LineIcon {
             id: chatIcon
-            anchors { right: glass.left; rightMargin: Theme.px(40); verticalCenter: brand.verticalCenter }
+            anchors { right: parent.right; rightMargin: Theme.px(30); verticalCenter: brand.verticalCenter }
             width: Theme.px(46); height: width
             name: "chat"; color: Theme.text
             MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(18); onClicked: Theme.nav.openFriends() }

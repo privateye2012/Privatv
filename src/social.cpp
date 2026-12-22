@@ -4,6 +4,7 @@
 #include "paths.h"
 #include "settings.h"
 
+#include <QUrl>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QEvent>
@@ -1351,6 +1352,15 @@ void Social::handleScan(const QString &text)
 
 void Social::handleLink(const QString &link)
 {
+    // A title chosen on the TV's home screen: jimmytv://ver/<type>/<id>[?play=1].
+    const QUrl url(link);
+    if (url.host() == QLatin1String("ver")) {
+        const QStringList p = url.path(QUrl::FullyEncoded).split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        if (p.size() == 2)
+            emit titleLinked(QUrl::fromPercentEncoding(p[0].toUtf8()), QUrl::fromPercentEncoding(p[1].toUtf8()),
+                             url.query() == QLatin1String("play=1"));
+        return;
+    }
     if (link.contains(QLatin1String("partilha"), Qt::CaseInsensitive)) {
         const QString share = codeFrom(link);
         if (!share.isEmpty())

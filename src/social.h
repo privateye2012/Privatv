@@ -177,6 +177,7 @@ signals:
     void busyChanged();
     void pendingCodeChanged();
     void codeScanned(const QString &code);
+    void titleLinked(const QString &type, const QString &id, bool play);   // from the TV's home screen
     void shareLinked(const QString &code);      // a share code from a link or the camera
     void scanFailed(const QString &why);
 

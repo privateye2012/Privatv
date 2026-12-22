@@ -64,6 +64,7 @@ qt_add_executable(privatv
     src/systemcontrol.h src/systemcontrol.cpp
     src/updater.h src/updater.cpp
     src/webtrailer.h src/webtrailer.cpp
+    src/tvhome.h src/tvhome.cpp
     src/aiassistant.h src/aiassistant.cpp
     src/subsync.h src/subsync.cpp
     src/addonshare.h src/addonshare.cpp
@@ -89,6 +90,7 @@ qt_add_qml_module(privatv
         qml/components/CatalogRow.qml
         qml/components/SideBar.qml
         qml/components/TvButton.qml
+        qml/components/TvHomeFeed.qml
         qml/components/OptionRow.qml
         qml/components/TextRow.qml
         qml/components/Toast.qml

@@ -185,6 +185,7 @@ QVariantMap Settings::defaults()
         // Interface
         {"animations", true},
         {"navSounds", true},            // sounds when moving in the menus
+        {"tvHome", true},               // JIMMY on Google TV's home screen
         {"gamesOn", true},              // the arcade, and the game while a film opens
         {"heroTrailer", true},          // Início: the trailer plays after a moment on a title
         {"wideCards", true},            // Início: wide pictures with the title's logo

@@ -332,6 +332,18 @@ ApplicationWindow {
     Connections {
         target: Social
         function onShareLinked(code) { win.redeemShare(code) }
+        // From Google TV's home screen: its page, and straight on from where
+        // it was left when it came from "Continue watching".
+        function onTitleLinked(type, id, play) {
+            var it = Library.continueWatching.filter(function(m) { return m.id === id })[0]
+            win.selectSection(win.startSection, true)
+            win.openItem(it || { type: type, id: id })
+            if (play && it) win.autoPlay(it, it.videoId || it.id, it.videoTitle || "")
+        }
+    }
+    Loader {
+        active: TvHome.available
+        sourceComponent: TvHomeFeed { held: win.playing }
     }
     function showAccount() { accountDialog.open(false) }
     // First start: sign in, create an account or carry on as a guest.
