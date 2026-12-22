@@ -13,13 +13,8 @@ ApplicationWindow {
     color: Theme.bg
 
     property string section: "home"
-    // Without add-ons that give videos, JIMMY is the calendar of series and
-    // films: it opens on the calendar. (WatchHub and YouTube, official and
-    // legal, do not count.)
-    readonly property bool calendarMode: !Addons.addons.some(function(a) {
-        return a.streams && a.id !== "org.stremio.watchhub" && a.id !== "com.linvo.stremiochannels"
-    })
-    readonly property string startSection: calendarMode ? "calendar" : "home"
+    // Always opens on the home page (and "back" ends there).
+    readonly property string startSection: "home"
     property var calendarCache: null
     readonly property bool playing: stack.currentItem !== null && stack.currentItem.isPlayer === true
     // The whole screen: a film, or a game of the arcade.
@@ -34,10 +29,7 @@ ApplicationWindow {
         property: "u"
         value: (Theme.phone ? win.width / 720 : Math.min(win.width / 1920, win.height / 1080)) * (Settings.values.uiScale || 1)
     }
-    Component.onCompleted: {
-        Theme.nav = win
-        if (calendarMode) selectSection("calendar", true)
-    }
+    Component.onCompleted: Theme.nav = win
     // Menu sounds stay quiet while a film or channel is on.
     Binding { target: NavSound; property: "suppressed"; value: win.fullScreen }
     // While a film is on, background network work waits (Playback.active).
@@ -294,16 +286,27 @@ ApplicationWindow {
     }
     // A share code from a friend (typed in Extensões, a jimmytv://partilha
     // link or the camera): the "Receber" question shows if it brings anything.
+    // Signed in: the code works from any home. If it is not there (or there
+    // is no account): the JIMMY showing it on this same Wi-Fi.
     function redeemShare(code, done) {
+        function finish(ok, message) {
+            if (!ok) toast(message)
+            if (done) done(ok)
+        }
+        function local(message) {
+            Share.receiveCode(Social.codeFrom(code), function(r) {
+                finish(r.ok, r.error === "code" ? message : I18n.s["shareErr_" + r.error])
+            })
+        }
         if (!Social.available) {
-            toast(Social.cloud ? I18n.s.shareErr_signin : I18n.s.shareErr_off)
-            if (Social.cloud) showAccount()
-            if (done) done(false)
+            local(I18n.s.shareErr_local + (Social.cloud ? " " + I18n.s.shareErr_signin : ""))
             return
         }
         Social.redeemShare(code, function(r) {
-            if (!r.ok) toast(I18n.s["shareErr_" + r.error] || I18n.s.friendErr_network)
-            if (done) done(r.ok)
+            if (!r.ok && (r.error === "code" || r.error === "network"))
+                local(I18n.s["shareErr_" + r.error] || I18n.s.friendErr_network)
+            else
+                finish(r.ok, I18n.s["shareErr_" + r.error] || I18n.s.friendErr_network)
         })
     }
     Connections {

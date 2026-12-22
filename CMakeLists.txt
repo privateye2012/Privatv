@@ -63,6 +63,7 @@ qt_add_executable(privatv
     src/dlna.h src/dlna.cpp
     src/systemcontrol.h src/systemcontrol.cpp
     src/updater.h src/updater.cpp
+    src/webtrailer.h src/webtrailer.cpp
     src/aiassistant.h src/aiassistant.cpp
     src/subsync.h src/subsync.cpp
     src/addonshare.h src/addonshare.cpp

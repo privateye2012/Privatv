@@ -257,18 +257,18 @@ No telemóvel, o separador **Extensões** mostra as que tens (remover, mudar a o
 
 ## Partilhar com um amigo
 
-Em **Extensões**, no canto superior direito: «Partilhar com um amigo». Escolhes o que vai, cada um com uma caixa (OK marca ou desmarca):
+Em **Extensões** há dois botões, **Partilhar** e **Receber**. Em «Partilhar» escolhes o que vai, cada um com uma caixa (OK marca ou desmarca):
 
 - **Extensões**;
 - **Definições**: legendas (tamanho, cor, letra), línguas, qualidade predefinida, animações e sons. Nunca vão chaves, contas, PIN nem o que depende da box (aceleração de vídeo, som, cache);
 - **Favoritos**;
 - **O que tenho visto, como sugestões**: na JIMMY do amigo aparece no Início uma linha «Sugestões de *nome da tua box*».
 
-**Com conta iniciada** aparece um **código de partilha** grande (8 letras, por exemplo `QB94-N6H4`), feito com o que marcaste; se mudares as caixas, o código muda. Dás o código ao teu amigo (de viva voz, por mensagem...) e ele, na JIMMY dele, vai a **Extensões → Receber partilha** e escreve-o. Também pode ler o QR com a app JIMMY no telemóvel (`jimmytv://partilha/CÓDIGO`). Funciona **em qualquer casa** e o código vale **7 dias**; quem partilha não precisa de ter a JIMMY ligada.
+**Com conta iniciada** aparece um **código de partilha** grande (8 letras, por exemplo `QB94-N6H4`), feito com o que marcaste; se mudares as caixas, o código muda. Dás o código ao teu amigo (de viva voz, por mensagem...) e ele, na JIMMY dele, vai a **Extensões → Receber** e escreve-o. Também pode ler o QR com a app JIMMY no telemóvel (`jimmytv://partilha/CÓDIGO`). Funciona **em qualquer casa** e o código vale **7 dias**; quem partilha não precisa de ter a JIMMY ligada.
 
 Antes de entrar alguma coisa, na TV dele aparece «*Nome* quer partilhar contigo» com o que o código traz, também com caixas: ele escolhe o que quer e carrega em **Receber**.
 
-**Sem conta** fica o modo antigo: o QR abre uma página servida pela tua box, que só funciona **na mesma rede Wi-Fi** (o amigo escolhe a JIMMY dele e aparece o mesmo pedido) ou, noutra casa, com «Copiar as ligações» para colar no comando da JIMMY dele. Esse QR vale 30 minutos e enquanto estiver aberto.
+**Sem conta** também há código de 8 letras, mas só funciona **na mesma rede Wi-Fi**: o amigo escreve-o em **Extensões → Receber** e a JIMMY dele procura a tua na rede. O QR abre uma página servida pela tua box, onde o amigo escolhe a JIMMY dele (aparece o mesmo pedido) ou, noutra casa, usa «Copiar as ligações» para colar no comando da JIMMY dele. Este código vale 30 minutos e só enquanto o ecrã da partilha estiver aberto.
 
 O amigo **continua com o que já tinha**: só se juntam extensões e favoritos novos, e as definições só mudam se ele deixar a caixa marcada. Com sessão iniciada, fica também na conta dele. Extensões com dados pessoais no endereço (conta ou chave de um serviço) nunca são partilhadas.
 

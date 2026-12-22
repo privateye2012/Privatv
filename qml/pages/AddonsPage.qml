@@ -85,60 +85,10 @@ FocusScope {
         font.pixelSize: Theme.phone ? Theme.fontLarge * 1.3 : Theme.fontTitle
         font.bold: true
     }
-    // Top right, small: share these add-ons with a friend (QR code).
-    Item {
-        id: shareLink
-        anchors { right: parent.right; rightMargin: Theme.px(Theme.phone ? 30 : 60); verticalCenter: heading.verticalCenter }
-        width: shareText.implicitWidth; height: shareText.implicitHeight + Theme.px(8)
-        readonly property bool lit: activeFocus || shareMouse.containsMouse
-        Text {
-            id: shareText
-            text: "▦  " + (Theme.phone ? I18n.s.shareShort : I18n.s.shareLink + "  ›")
-            color: shareLink.lit ? Theme.text : Theme.accent2
-            font.pixelSize: Theme.fontSmall
-            font.bold: shareLink.lit
-        }
-        Rectangle {
-            anchors { top: shareText.bottom; topMargin: Theme.px(2); left: shareText.left }
-            width: shareLink.activeFocus ? shareText.implicitWidth : 0
-            height: Theme.px(2); color: Theme.focus
-            Behavior on width { NumberAnimation { duration: Theme.normal } }
-        }
-        MouseArea { id: shareMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: shareDialog.open() }
-        Keys.onReturnPressed: shareDialog.open()
-        Keys.onEnterPressed: shareDialog.open()
-        Keys.onDownPressed: urlField.forceActiveFocus()
-        Keys.onLeftPressed: if (receiveLink.visible) receiveLink.forceActiveFocus()
-    }
-    // Beside it: type the code a friend gave ("Receber partilha").
-    Item {
-        id: receiveLink
-        visible: Social.cloud
-        anchors { right: shareLink.left; rightMargin: Theme.px(Theme.phone ? 22 : 40); verticalCenter: heading.verticalCenter }
-        width: receiveText.implicitWidth; height: receiveText.implicitHeight + Theme.px(8)
-        readonly property bool lit: activeFocus || receiveMouse.containsMouse
-        Text {
-            id: receiveText
-            text: "⤓  " + (Theme.phone ? I18n.s.receive : I18n.s.receiveShare)
-            color: receiveLink.lit ? Theme.text : Theme.accent2
-            font.pixelSize: Theme.fontSmall
-            font.bold: receiveLink.lit
-        }
-        Rectangle {
-            anchors { top: receiveText.bottom; topMargin: Theme.px(2); left: receiveText.left }
-            width: receiveLink.activeFocus ? receiveText.implicitWidth : 0
-            height: Theme.px(2); color: Theme.focus
-            Behavior on width { NumberAnimation { duration: Theme.normal } }
-        }
-        MouseArea { id: receiveMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: receiveDialog.open() }
-        Keys.onReturnPressed: receiveDialog.open()
-        Keys.onEnterPressed: receiveDialog.open()
-        Keys.onRightPressed: shareLink.forceActiveFocus()
-        Keys.onDownPressed: urlField.forceActiveFocus()
-    }
     ReceiveShareDialog { id: receiveDialog }
     ShareDialog { id: shareDialog }
     function devShare() { shareDialog.open() }
+    function devReceive(code) { receiveDialog.open(); if (code) receiveDialog.enter(code) }
 
     Text {
         id: hint
@@ -150,12 +100,88 @@ FocusScope {
         wrapMode: Text.WordWrap
     }
 
+    // Share these add-ons with a friend, or receive theirs: code or QR.
+    Row {
+        id: shareRow
+        anchors { left: heading.left; top: hint.bottom; topMargin: Theme.px(18) }
+        spacing: Theme.px(16)
+        ShareTile {
+            id: shareTile
+            objectName: "shareTile"
+            icon: "▦"
+            title: I18n.s.shareAddons
+            subtitle: I18n.s.shareAddonsHint
+            onClicked: shareDialog.open()
+            KeyNavigation.right: receiveTile
+            Keys.onDownPressed: urlField.forceActiveFocus()
+        }
+        ShareTile {
+            id: receiveTile
+            objectName: "receiveTile"
+            icon: "⤓"
+            title: I18n.s.receiveAddons
+            subtitle: I18n.s.receiveAddonsHint
+            onClicked: receiveDialog.open()
+            KeyNavigation.left: shareTile
+            Keys.onDownPressed: urlField.forceActiveFocus()
+        }
+    }
+    component ShareTile: Rectangle {
+        id: tile
+        property string icon: ""
+        property string title: ""
+        property string subtitle: ""
+        signal clicked()
+        activeFocusOnTab: true
+        width: Theme.phone ? (page.width - Theme.px(60) - shareRow.spacing) / 2 : Theme.px(520)
+        height: Theme.px(Theme.phone ? 120 : 92)
+        radius: Theme.px(16)
+        color: tile.activeFocus || tileMouse.containsMouse ? Theme.panel2 : Theme.panel
+        border.color: tile.activeFocus ? Theme.focus : Theme.accent
+        border.width: Theme.px(tile.activeFocus ? 3 : 2)
+        Text {
+            id: tileIcon
+            anchors { left: parent.left; leftMargin: Theme.px(Theme.phone ? 16 : 24); verticalCenter: parent.verticalCenter }
+            text: tile.icon
+            color: Theme.accent2
+            font.pixelSize: Theme.px(36)
+        }
+        Column {
+            anchors { left: tileIcon.right; leftMargin: Theme.px(Theme.phone ? 12 : 20); right: parent.right; rightMargin: Theme.px(12); verticalCenter: parent.verticalCenter }
+            spacing: Theme.px(4)
+            Text {
+                width: parent.width
+                text: tile.title
+                color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+                elide: Text.ElideRight
+            }
+            Text {
+                width: parent.width
+                text: tile.subtitle
+                color: Theme.dim; font.pixelSize: Theme.px(18)
+                wrapMode: Text.WordWrap
+                maximumLineCount: Theme.phone ? 2 : 1
+                elide: Text.ElideRight
+            }
+        }
+        Keys.onReturnPressed: tile.clicked()
+        Keys.onEnterPressed: tile.clicked()
+        Keys.onSpacePressed: tile.clicked()
+        MouseArea {
+            id: tileMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: { tile.forceActiveFocus(); tile.clicked() }
+        }
+    }
+
     // The phone is the easy way to type an address.
     Rectangle {
         id: phoneTip
         // (On the phone itself: no need.)
         visible: !Theme.phone && Remote.running && Remote.addresses.length > 0
-        anchors { left: heading.left; top: hint.bottom; topMargin: Theme.px(18) }
+        anchors { left: heading.left; top: shareRow.bottom; topMargin: Theme.px(18) }
         width: Math.min(page.width - Theme.px(120), tipText.implicitWidth + Theme.px(48))
         height: visible ? tipText.implicitHeight + Theme.px(28) : 0
         radius: Theme.px(14)
@@ -175,7 +201,7 @@ FocusScope {
 
     Row {
         id: installRow
-        anchors { left: heading.left; top: phoneTip.visible ? phoneTip.bottom : hint.bottom; topMargin: Theme.px(24) }
+        anchors { left: heading.left; top: phoneTip.visible ? phoneTip.bottom : shareRow.bottom; topMargin: Theme.px(24) }
         spacing: Theme.px(16)
         TextField {
             id: urlField
@@ -195,7 +221,7 @@ FocusScope {
             }
             Keys.onReturnPressed: page.install()
             Keys.onDownPressed: tabInstalled.forceActiveFocus()
-            Keys.onUpPressed: shareLink.forceActiveFocus()
+            Keys.onUpPressed: shareTile.forceActiveFocus()
             KeyNavigation.right: installBtn
         }
         TvButton {
@@ -206,7 +232,7 @@ FocusScope {
             onClicked: page.install()
             KeyNavigation.left: urlField
             Keys.onDownPressed: tabInstalled.forceActiveFocus()
-            Keys.onUpPressed: shareLink.forceActiveFocus()
+            Keys.onUpPressed: shareTile.forceActiveFocus()
         }
     }
 

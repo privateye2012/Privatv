@@ -339,6 +339,14 @@ FocusScope {
                 }
                 OptionRow {
                     objectName: "row"; width: col.width
+                    label: I18n.s.gamesSet
+                    hint: I18n.s.gamesSetHint
+                    options: page.onOff()
+                    value: Settings.values.gamesOn !== false
+                    onChosen: (v) => Settings.set("gamesOn", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
                     visible: !Theme.phone
                     label: I18n.s.heroTrailerSet
                     hint: I18n.s.heroTrailerSetHint

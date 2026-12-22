@@ -309,7 +309,7 @@
  "subSyncFailed": "Could not sync it on my own. Use −1 s and +1 s (and −0.1 / +0.1 to fine-tune).",
  "shareLink": "Share with a friend",
  "shareTitle": "Share your add-ons with a friend",
- "shareSteps": "1. Your friend scans this code with the phone camera, on the same Wi-Fi as this box.\n2. On the page that opens, they pick their JIMMY (the request shows on their TV). For another home, they can copy the add-on links.\nChoose below what goes (OK ticks or unticks).",
+ "shareSteps": "Your friend, on their JIMMY on the same Wi-Fi, goes to Add-ons → Receive and types this code. Keep this screen open until they get it.\nOr they scan the QR with the phone camera: for another home, they can copy the add-on links.\nChoose below what goes (OK ticks or unticks).",
  "shareGoes": "Sharing %1:",
  "shareNothing": "There are no add-ons to share.",
  "shareSkipped": "Not shared (they hold personal details such as keys or accounts): %1.",
@@ -651,6 +651,8 @@
  "director": "Director",
  "cast": "Cast",
  "writer": "Writers",
+ "gamesSet": "Games",
+ "gamesSetHint": "Off: no game while a film opens, and Games leaves the menu.",
  "heroTrailerSet": "Trailer on Home",
  "heroTrailerSetHint": "Stay on a title for a few seconds and its trailer plays in the banner.",
  "wideCardsSet": "Wide cards with logo",
@@ -808,7 +810,7 @@
  "receiveShare": "Receive a share",
  "receiveShareHint": "Type the code your friend gave you. Before anything is added you see what it brings and choose what you want.",
  "shareCodeHint": "SHARE CODE (8 LETTERS)",
- "shareStepsCode": "Your friend, on their JIMMY, goes to Add-ons → Receive a share and types this code (or scans the QR with the JIMMY phone app). It lasts 7 days and works in any home.\nChoose below what goes (OK ticks or unticks).",
+ "shareStepsCode": "Your friend, on their JIMMY, goes to Add-ons → Receive and types this code (or scans the QR with the JIMMY phone app). It lasts 7 days and works in any home.\nChoose below what goes (OK ticks or unticks).",
  "shareCodeFailed": "Couldn't create the code. Check the connection.",
  "shareNothingTicked": "Tick at least one thing to share.",
  "shareErr_code": "That code doesn't exist or is older than 7 days.",
@@ -816,5 +818,10 @@
  "shareErr_busy": "You already have a share waiting for an answer.",
  "shareErr_nothing": "You already have everything that code brings.",
  "shareErr_signin": "Sign in to receive shares.",
- "shareErr_off": "Accounts aren't set up on this JIMMY."
+ "shareErr_off": "Accounts aren't set up on this JIMMY.",
+ "shareAddons": "Share",
+ "shareAddonsHint": "Shows your friend a code and a QR",
+ "receiveAddons": "Receive",
+ "receiveAddonsHint": "Type your friend's code",
+ "shareErr_local": "That code wasn't found on this Wi-Fi. Your friend must have the share open on screen."
 }

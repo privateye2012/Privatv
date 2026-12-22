@@ -138,7 +138,7 @@ FocusScope {
     property var featured: []          // the slide show
     property int slide: 0
     readonly property bool atTop: heroNav.activeFocus
-    readonly property bool cinema: trailer.playing && atTop
+    readonly property bool cinema: trailer.playing && !trailer.web && atTop
     function setHero(item) {
         focused = item
         if (!hero) hero = item
@@ -203,7 +203,16 @@ FocusScope {
         anchors.fill: parent
         delay: 2350      // + the 650 ms before it: 3 s on a title
         allowed: Settings.values.heroTrailer !== false && page.visible && !Theme.nav.playing
+                 // Android's player is on top of everything: only while the
+                 // page has the remote (no menu or question open).
+                 && (!web || (page.activeFocus && Qt.application.state === Qt.ApplicationActive))
+        webArea: webPlace
         function later(it) { start(it) }
+    }
+    Item {
+        id: webPlace
+        anchors { right: parent.right; top: parent.top }
+        width: Math.round(Math.min(parent.width * 0.56, heroArea.height * 0.95 * 16 / 9)); height: Math.round(width * 9 / 16)
     }
     // Over the trailer: darker towards the bottom, so the rows read well.
     Rectangle {
@@ -493,6 +502,7 @@ FocusScope {
             Repeater {
                 model: [{ key: "home", label: I18n.s.allGenres }, { key: "movies", label: I18n.s.movies },
                         { key: "series", label: I18n.s.series }, { key: "tv", label: I18n.s.tv }, { key: "arcade", label: I18n.s.arcade }]
+                       .filter(function(k) { return k.key !== "arcade" || Settings.values.gamesOn !== false })
                 Item {
                     required property var modelData
                     readonly property bool on: Theme.nav && Theme.nav.section === modelData.key

@@ -1,6 +1,7 @@
 import QtQuick
 import PrivaTV
 import PrivaTV.Core
+import QtQuick.Window
 
 // A title's trailer playing behind the page, in its picture's place.
 //
@@ -23,6 +24,20 @@ Item {
     property var tried: []
     property bool triedLocal: false
     signal finished()
+    // Android TV: YouTube's own player, over this item (it covers what is
+    // there: a corner of the page with only the picture). Without it, no
+    // trailer there.
+    property Item webArea: null
+    readonly property bool web: Qt.platform.os === "android"
+    property string webKey: ""
+    Connections {
+        target: bt.web ? WebTrailer : null
+        function onStarted(key) { if (key === bt.webKey) bt.playing = true }
+        function onEnded(key) { if (key === bt.webKey) { bt.stop(); bt.finished() } }
+        function onFailed(key) { if (key === bt.webKey) bt.next() }
+    }
+    function webStop() { if (webKey !== "") { webKey = ""; WebTrailer.stop() } }
+    Component.onDestruction: webStop()
 
     // Back from the player or another page: the same title again.
     onAllowedChanged: if (!allowed) stop(); else if (current) start(current)
@@ -31,7 +46,7 @@ Item {
         if (it && it === current && busy) return
         stop()
         current = it
-        if (!allowed || !it || !it.id || Theme.phone || Qt.platform.os === "android") return
+        if (!allowed || !it || !it.id || Theme.phone || (web && !(webArea && WebTrailer.available))) return
         busy = true
         dueTimer.interval = Math.max(0, delay)
         dueTimer.restart()
@@ -51,6 +66,7 @@ Item {
     }
     function next() {
         loader.active = false
+        webStop()
         ready = false
         playing = false
         if (!busy || !current) return
@@ -63,7 +79,13 @@ Item {
         var k = keys[0]
         keys = keys.slice(1)
         tried = tried.concat([k])
-        loader.url = "https://www.youtube.com/watch?v=" + k
+        if (web) {
+            // (Not before its time: it shows as soon as it plays.)
+            webKey = k
+            if (due) webPlay()
+            return
+        }
+        loader.url = "ytdl://https://www.youtube.com/watch?v=" + k      // straight to yt-dlp (sooner)
         loader.active = true
     }
     function findLocal() {
@@ -76,12 +98,18 @@ Item {
             bt.next()
         })
     }
+    function webPlay() {
+        var p = webArea.mapToItem(null, 0, 0), d = Screen.devicePixelRatio
+        WebTrailer.play(webKey, Math.round(p.x * d), Math.round(p.y * d),
+                        Math.round(webArea.width * d), Math.round(webArea.height * d), 70)
+    }
     function show() {
         if (!ready || !due || playing || !loader.item) return
         playing = true
         loader.item.setProp("pause", false)
     }
     function stop() {
+        webStop()
         dueTimer.stop()
         busy = false; due = false; ready = false; playing = false
         keys = []; tried = []; triedLocal = false
@@ -90,7 +118,7 @@ Item {
 
     Timer {
         id: dueTimer
-        onTriggered: { bt.due = true; bt.show() }
+        onTriggered: { bt.due = true; if (bt.web) { if (bt.webKey !== "") bt.webPlay() } else bt.show() }
     }
     Loader {
         id: loader

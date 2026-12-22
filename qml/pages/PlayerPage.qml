@@ -1455,7 +1455,7 @@ FocusScope {
     readonly property bool gameOn: gameShown && !isLive && errorText === "" && (!ready || gameHold)
     Timer {
         interval: 1500
-        running: !page.ready && !page.wasReady && !page.isLive && page.errorText === "" && !page.gameShown
+        running: Settings.values.gamesOn !== false && !page.ready && !page.wasReady && !page.isLive && page.errorText === "" && !page.gameShown
         onTriggered: page.gameShown = true
     }
     // The game takes over: no menu, no bar, and every key goes to it (not to
@@ -1787,7 +1787,7 @@ FocusScope {
         TouchPad {
             anchors.fill: parent
             z: 5
-            visible: Qt.platform.os === "android" && page.gameOn
+            visible: page.touch && page.gameOn
             bottomGap: Theme.px(110)      // above the film's line
             onDown: (bit) => {
                 if (bit === Games.OK && page.ready) { page.startFilm(); return }

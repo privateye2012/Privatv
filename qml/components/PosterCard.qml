@@ -5,12 +5,13 @@ import PrivaTV.Core
 // A poster in a catalog row. Grows and gets a white frame when selected.
 Item {
     id: card
-    // The smallest picture the servers offer for a card: less to download
-    // and decode while scrolling. (TMDB sizes, Cinemeta/metahub sizes.)
+    // The smallest picture the servers offer that is not smaller than the
+    // card (it would look blurred): less to download and decode while
+    // scrolling. (TMDB sizes, Cinemeta/metahub sizes.)
     function light(u) {
         u = String(u || "")
         if (u.indexOf("image.tmdb.org/t/p/") >= 0)
-            return u.replace(/\/t\/p\/(w\d+|original)\//, card.landscape ? "/t/p/w300/" : Theme.phone ? "/t/p/w342/" : "/t/p/w185/")
+            return u.replace(/\/t\/p\/(w\d+|original)\//, card.landscape ? "/t/p/w780/" : "/t/p/w342/")
         if (u.indexOf("images.metahub.space/") >= 0)
             return u.replace("/poster/large/", "/poster/medium/")
                     .replace("/background/large/", "/background/medium/")
@@ -99,10 +100,9 @@ Item {
             asynchronous: true
             cache: true
             // Decode at display size only: saves a lot of memory and time.
-            // ...and a bit below it (the box moves much more smoothly).
-            // (A phone's screen is sharp: its own pixel size.)
-            sourceSize.width: Math.round(width * (Theme.phone ? Math.min(2, Screen.devicePixelRatio) : 0.8))
-            sourceSize.height: Math.round(height * (Theme.phone ? Math.min(2, Screen.devicePixelRatio) : 0.8))
+            // (In the screen's own pixels: any less looks blurred on a TV.)
+            sourceSize.width: Math.round(width * Math.min(2, Screen.devicePixelRatio))
+            sourceSize.height: Math.round(height * Math.min(2, Screen.devicePixelRatio))
             opacity: status === Image.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
             // A network that drops a request now and then (phones): try

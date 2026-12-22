@@ -23,11 +23,19 @@ FocusScope {
         visible = false
         Theme.nav.restoreFocus(returnFocus)
     }
+    property bool looking: false
+    function enter(code) { field.text = code; go() }   // (screenshot tool)
     function go() {
+        if (looking) return
         if (!Social.codeFrom(field.text)) { Theme.nav.toast(I18n.s.shareErr_code); field.forceActiveFocus(); return }
         var code = field.text
-        visible = false               // the "Receber" question takes its place
-        Theme.nav.redeemShare(code, function(ok) { if (!ok) { dlg.visible = true; field.forceActiveFocus() } })
+        looking = true
+        // Found: the "Receber" question takes its place.
+        Theme.nav.redeemShare(code, function(ok) {
+            dlg.looking = false
+            if (ok) dlg.visible = false
+            else if (dlg.visible) field.forceActiveFocus()
+        })
     }
 
     Keys.onEscapePressed: close()
@@ -87,7 +95,7 @@ FocusScope {
                 TvButton {
                     id: okBtn
                     primary: true
-                    text: Social.busy ? I18n.s.loading : I18n.s.receive
+                    text: Social.busy || dlg.looking ? I18n.s.loading : I18n.s.receive
                     onClicked: dlg.go()
                     KeyNavigation.right: scanBtn.visible ? scanBtn : cancelBtn
                     Keys.onUpPressed: field.forceActiveFocus()

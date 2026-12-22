@@ -144,8 +144,7 @@ public:
         // Let the pieces this viewer asked for go back to normal.
         if (m_t && m_t->handle.is_valid())
             for (int p : m_scheduled)
-                if (!m_t->handle.have_piece(lt::piece_index_t(p)))
-                    m_t->handle.reset_piece_deadline(lt::piece_index_t(p));
+                m_t->handle.reset_piece_deadline(lt::piece_index_t(p));
         m_engine->release(m_hash);
     }
 
@@ -230,6 +229,22 @@ private:
         pump();
     }
 
+    // Is this piece downloaded? Asking libtorrent waits for its thread, and
+    // this runs on the interface's: one question for all the pieces, at
+    // most ten times a second. (One per piece, hundreds in a row, froze the
+    // screen and the loading game on slow TV boxes.)
+    bool have(int piece)
+    {
+        const lt::piece_index_t pi(piece);
+        if (m_have.size() > piece && m_have.get_bit(pi))
+            return true;
+        if (m_haveClock.isValid() && m_haveClock.elapsed() < 90)
+            return false;
+        m_have = m_t->handle.status(lt::torrent_handle::query_pieces).pieces;
+        m_haveClock.start();
+        return m_have.size() > piece && m_have.get_bit(pi);
+    }
+
     void schedule(int piece)
     {
         if (piece == m_lastScheduled)
@@ -239,13 +254,19 @@ private:
         const int window = int(qBound(qint64(4), kReadAhead / qint64(m_info->piece_length()), qint64(400)));
         const int last = qMin(piece + window, m_lastPieceOfFile);
         int urgent = 0;
+        std::vector<std::pair<lt::piece_index_t, lt::download_priority_t>> wanted;
         for (int p = piece; p <= last; ++p) {
             const lt::piece_index_t pi(p);
-            if (h.have_piece(pi))
+            if (have(p))
                 continue;
-            h.piece_priority(pi, lt::top_priority);
+            wanted.emplace_back(pi, lt::top_priority);
+        }
+        if (!wanted.empty())
+            h.prioritize_pieces(wanted);
+        for (const auto &w : wanted) {
+            const int p = static_cast<int>(w.first);
             if (urgent < 8 && !m_scheduled.contains(p)) {
-                h.set_piece_deadline(pi, 100 + urgent * 200);
+                h.set_piece_deadline(w.first, 100 + urgent * 200);
                 m_scheduled.insert(p);
             }
             ++urgent;
@@ -260,22 +281,26 @@ private:
         if (!m_file.isOpen()) {
             m_file.setFileName(m_path);
         }
-        while (m_pos <= m_end && m_sock->bytesToWrite() < kSendBuffer) {
+        // A little at a time (bytesWritten comes back for more): reading
+        // megabytes from a slow disk in one go would stall the screen.
+        qint64 budget = 512 * 1024;
+        while (m_pos <= m_end && budget > 0 && m_sock->bytesToWrite() < kSendBuffer) {
             const lt::peer_request r = fs.map_file(fi, m_pos, 1);
             const int piece = int(static_cast<int>(r.piece));
             schedule(piece);
-            if (!m_t->handle.have_piece(r.piece))
+            if (!have(piece))
                 return; // wait for it (the timer comes back)
             if (!m_file.isOpen() && !m_file.open(QIODevice::ReadOnly))
                 return;
             const qint64 leftInPiece = qint64(m_info->piece_size(r.piece)) - r.start;
-            const qint64 n = qMin(qMin(m_end - m_pos + 1, leftInPiece), qint64(512 * 1024));
+            const qint64 n = qMin(qMin(m_end - m_pos + 1, leftInPiece), budget);
             m_file.seek(m_pos);
             const QByteArray data = m_file.read(n);
             if (data.isEmpty())
                 return;
             m_sock->write(data);
             m_pos += data.size();
+            budget -= data.size();
         }
         if (m_pos > m_end) {
             m_timer.stop();
@@ -296,6 +321,8 @@ private:
     QFile m_file;
     QString m_path;
     QSet<int> m_scheduled;
+    lt::typed_bitfield<lt::piece_index_t> m_have;
+    QElapsedTimer m_haveClock;
     qint64 m_size = 0, m_pos = 0, m_end = -1;
     int m_lastPieceOfFile = 0, m_lastScheduled = -1;
     bool m_started = false;
@@ -557,6 +584,10 @@ void TorrentEngine::ensureSession()
     sp.set_bool(lt::settings_pack::enable_upnp, true);
     sp.set_bool(lt::settings_pack::enable_natpmp, true);
     sp.set_bool(lt::settings_pack::strict_end_game_mode, false);
+    // With nothing wanted for a moment (only the part being watched is
+    // downloaded) libtorrent hangs up on every full source, and waits a
+    // minute before calling again: keep them.
+    sp.set_bool(lt::settings_pack::close_redundant_connections, false);
     sp.set_int(lt::settings_pack::request_timeout, 10);
     sp.set_int(lt::settings_pack::piece_timeout, 10);
     // Find peers sooner when a video starts.

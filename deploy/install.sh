@@ -29,35 +29,35 @@ apt-get install -y --no-install-recommends \
     libgl1-mesa-dri libegl1 libgles2 libgbm1 \
     alsa-utils fonts-dejavu-core fonts-noto-core fonts-noto-color-emoji
 
-# yt-dlp plays the trailers (YouTube). The distribution package goes out of
-# date quickly, so use the official release.
-echo "==> A instalar yt-dlp (trailers)"
-if curl -fsSL -o /usr/local/bin/yt-dlp.new https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp; then
-    mv /usr/local/bin/yt-dlp.new /usr/local/bin/yt-dlp
-    chmod 755 /usr/local/bin/yt-dlp
-else
-    echo "Aviso: não foi possível descarregar o yt-dlp; os trailers não vão funcionar." >&2
-fi
+# yt-dlp and Deno play the trailers (YouTube): now, and kept up to date.
+bash "$SRC/deploy/ytdlp.sh" || true
+if [ "$WITH_SERVICE" -eq 1 ]; then
+    install -D -m 755 "$SRC/deploy/ytdlp.sh" /usr/local/lib/privatv/ytdlp.sh
+    cat > /etc/systemd/system/jimmy-ytdlp.service <<EOF
+[Unit]
+Description=JIMMY: newest yt-dlp for the trailers
+Wants=network-online.target
+After=network-online.target
 
-# YouTube now needs a JavaScript engine for yt-dlp to find the video (without
-# one, most trailers do not start). Deno is the one yt-dlp uses by itself.
-# Updated at most once a week (it is ~40 MB to download).
-DENO=/usr/local/bin/deno
-case "$(uname -m)" in
-    aarch64|arm64) DENO_ARCH=aarch64-unknown-linux-gnu ;;
-    x86_64|amd64)  DENO_ARCH=x86_64-unknown-linux-gnu ;;
-    *)             DENO_ARCH="" ;;
-esac
-if [ -n "$DENO_ARCH" ] && { [ ! -x "$DENO" ] || [ -n "$(find "$DENO" -mtime +7 2>/dev/null)" ]; }; then
-    echo "==> A instalar Deno (para o yt-dlp ler o YouTube)"
-    TMPD=$(mktemp -d)
-    if curl -fsSL -o "$TMPD/deno.zip" "https://github.com/denoland/deno/releases/latest/download/deno-$DENO_ARCH.zip" \
-        && unzip -q -o "$TMPD/deno.zip" -d "$TMPD" && "$TMPD/deno" --version >/dev/null 2>&1; then
-        install -m 755 "$TMPD/deno" "$DENO"
-    else
-        echo "Aviso: não foi possível instalar o Deno; os trailers podem não arrancar." >&2
-    fi
-    rm -rf "$TMPD"
+[Service]
+Type=oneshot
+Nice=19
+ExecStart=/usr/local/lib/privatv/ytdlp.sh
+EOF
+    cat > /etc/systemd/system/jimmy-ytdlp.timer <<EOF
+[Unit]
+Description=JIMMY: newest yt-dlp for the trailers, once a day
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+    systemctl daemon-reload
+    systemctl enable --now jimmy-ytdlp.timer || true
 fi
 
 echo "==> A compilar (pode demorar alguns minutos na box)"

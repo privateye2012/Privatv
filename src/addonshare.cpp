@@ -5,6 +5,7 @@
 #include "library.h"
 #include "settings.h"
 
+#include <QJSEngine>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
@@ -149,7 +150,7 @@ QVariantMap AddonShare::setInclude(const QVariantMap &include)
     for (const QJsonValue &v : shareable(&skipped))
         names << v.toObject()["name"].toString();
     const int port = m_settings->value("remotePort").toInt() > 0 ? m_settings->value("remotePort").toInt() : 8080;
-    return {{"url", QStringLiteral("http://%1:%2/share/%3").arg(Lan::address()).arg(port).arg(m_token)},
+    return {{"code", m_token}, {"url", QStringLiteral("http://%1:%2/share/%3").arg(Lan::address()).arg(port).arg(m_token)},
             {"shared", wants(m_include, "addons", true) ? names : QStringList()}, {"skipped", skipped},
             {"addonCount", names.size()},
             {"favoriteCount", m_library ? m_library->favorites().size() : 0},
@@ -160,10 +161,11 @@ QVariantMap AddonShare::setInclude(const QVariantMap &include)
 
 QVariantMap AddonShare::start(const QVariantMap &include)
 {
-    static const char chars[] = "abcdefghjkmnpqrstuvwxyz23456789";
+    // Like the account's share codes (Social::codeFrom): short enough to type.
+    static const char chars[] = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     m_token.clear();
-    for (int i = 0; i < 10; ++i)
-        m_token += QLatin1Char(chars[QRandomGenerator::global()->bounded(int(sizeof chars) - 1)]);
+    for (int i = 0; i < 8; ++i)
+        m_token += QLatin1Char(chars[QRandomGenerator::system()->bounded(int(sizeof chars) - 1)]);
     m_expires = QDateTime::currentDateTimeUtc().addSecs(30 * 60);
     return setInclude(include);
 }
@@ -175,7 +177,7 @@ void AddonShare::stop()
 
 bool AddonShare::validToken(const QString &token) const
 {
-    return !m_token.isEmpty() && token == m_token && QDateTime::currentDateTimeUtc() < m_expires;
+    return !m_token.isEmpty() && token.compare(m_token, Qt::CaseInsensitive) == 0 && QDateTime::currentDateTimeUtc() < m_expires;
 }
 
 void AddonShare::onDatagrams()
@@ -246,6 +248,55 @@ void AddonShare::send(const QString &token, const QString &target, std::function
         r->deleteLater();
         done(r->error() == QNetworkReply::NoError
              && QJsonDocument::fromJson(r->readAll()).object()["ok"].toBool());
+    });
+}
+
+void AddonShare::setCode(const QString &code)
+{
+    if (!m_token.isEmpty())           // (closed meanwhile: nothing is shared)
+        m_token = code;
+}
+
+void AddonShare::receiveCode(const QString &code, const QJSValue &callback)
+{
+    auto answer = [this, callback](const char *error) {
+        QJSValue cb = callback;
+        if (!cb.isCallable() || !m_engine)
+            return;
+        QJSValue o = m_engine->newObject();
+        o.setProperty(QStringLiteral("ok"), !*error);
+        o.setProperty(QStringLiteral("error"), QString::fromLatin1(error));
+        cb.call({o});
+    };
+    if (code.isEmpty())
+        return answer("code");
+    if (offerPending())
+        return answer("busy");
+    discover([this, code, answer](QJsonArray devices) {
+        if (devices.isEmpty())
+            return answer("code");
+        // Ask every JIMMY here: only the one showing this code gives it.
+        auto left = std::make_shared<int>(devices.size());
+        auto found = std::make_shared<bool>(false);
+        for (const QJsonValue &v : devices) {
+            QNetworkRequest req(QUrl(v.toObject()["url"].toString() + QStringLiteral("/api/share/") + code
+                                     + QStringLiteral("/kit")));
+            req.setTransferTimeout(8000);
+            QNetworkReply *r = m_nam->get(req);
+            connect(r, &QNetworkReply::finished, this, [this, r, left, found, answer] {
+                r->deleteLater();
+                --*left;
+                if (*found)
+                    return;
+                const QJsonObject o = QJsonDocument::fromJson(r->readAll()).object();
+                if (r->error() == QNetworkReply::NoError && o["ok"].toBool()) {
+                    *found = true;
+                    answer(offerPending() ? "busy" : receiveOffer(o["from"].toString(), o["kit"].toObject()) ? "" : "nothing");
+                } else if (*left == 0) {
+                    answer("code");
+                }
+            });
+        }
     });
 }
 

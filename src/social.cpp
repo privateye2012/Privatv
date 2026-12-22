@@ -1336,7 +1336,9 @@ void Social::handleScan(const QString &text)
         emit scanFailed(text.mid(1));
         return;
     }
-    if (text.contains(QLatin1String("partilha"), Qt::CaseInsensitive) && !codeFrom(text).isEmpty()) {
+    // jimmytv://partilha/<code>, or http://<box>/share/<code> (no account).
+    if ((text.contains(QLatin1String("partilha"), Qt::CaseInsensitive) || text.contains(QLatin1String("/share/")))
+        && !codeFrom(text).isEmpty()) {
         emit shareLinked(codeFrom(text));
         return;
     }
@@ -1390,6 +1392,8 @@ void Social::makeShare(const QJSValue &callback)
         // The one it replaces was never given to anyone: away with it.
         if (ok && !old.isEmpty())
             commit(QJsonArray{QJsonObject{{"delete", docName(QStringLiteral("shares/") + old)}}}, [](bool, int) {});
+        if (ok)
+            m_share->setCode(code);
         call(callback, QVariantMap{{"ok", ok}, {"code", ok ? code : QString()}, {"error", ok ? "" : "network"}});
     });
 }

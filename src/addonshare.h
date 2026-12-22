@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QJSValue>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
@@ -9,6 +10,7 @@
 #include <functional>
 
 class AddonManager;
+class QJSEngine;
 class Library;
 class QNetworkAccessManager;
 class QUdpSocket;
@@ -45,6 +47,12 @@ public:
     Q_INVOKABLE QVariantMap setInclude(const QVariantMap &include);
     Q_INVOKABLE void stop();
 
+    // The code a friend's JIMMY shows, on this same Wi-Fi: find it and ask
+    // here what to take. callback({ok, error: code|busy|nothing}).
+    Q_INVOKABLE void receiveCode(const QString &code, const QJSValue &callback);
+    // An account's share code is on screen: it works on this Wi-Fi as well.
+    void setCode(const QString &code);
+
     // This TV's answer to an offer from another JIMMY.
     // choose: {addons, settings, favorites, picks: bool}; missing = yes.
     Q_INVOKABLE void accept(const QVariantMap &choose = QVariantMap());
@@ -54,6 +62,8 @@ public:
     QString offerFrom() const { return m_offerFrom; }
     QVariantMap offerParts() const;
     bool offerPending() const { return !m_offer.isEmpty() || !m_offerSettings.isEmpty() || !m_offerFavorites.isEmpty() || !m_offerPicks.isEmpty(); }
+
+    void setEngine(QJSEngine *engine) { m_engine = engine; }
 
     // Used by the remote server.
     bool validToken(const QString &token) const;
@@ -79,6 +89,7 @@ signals:
 private:
     void onDatagrams();
 
+    QJSEngine *m_engine = nullptr;
     Settings *m_settings;
     AddonManager *m_addons;
     Library *m_library;

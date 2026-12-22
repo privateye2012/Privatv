@@ -309,7 +309,7 @@
  "subSyncFailed": "Não consegui acertar sozinho. Acerta com −1 s e +1 s (e −0,1 / +0,1 para afinar).",
  "shareLink": "Partilhar com um amigo",
  "shareTitle": "Partilhar as tuas extensões com um amigo",
- "shareSteps": "1. O teu amigo lê este código com a câmara do telemóvel, ligado ao mesmo Wi-Fi que esta box.\n2. Na página que abre, escolhe a JIMMY dele (aparece o pedido na TV dele). Para outra casa, pode copiar as ligações das extensões.\nEscolhe abaixo o que vai (OK marca ou desmarca).",
+ "shareSteps": "O teu amigo, na JIMMY dele, ligada ao mesmo Wi-Fi, vai a Extensões → Receber e escreve este código. Deixa este ecrã aberto até ele receber.\nOu lê o QR com a câmara do telemóvel: para outra casa, pode copiar as ligações das extensões.\nEscolhe abaixo o que vai (OK marca ou desmarca).",
  "shareGoes": "Vão %1:",
  "shareNothing": "Não há extensões para partilhar.",
  "shareSkipped": "Não vão (têm dados pessoais, como chaves ou contas): %1.",
@@ -651,6 +651,8 @@
  "director": "Realização",
  "cast": "Elenco",
  "writer": "Argumento",
+ "gamesSet": "Jogos",
+ "gamesSetHint": "Desligado: não aparece um jogo enquanto o filme abre e os Jogos saem do menu.",
  "heroTrailerSet": "Trailer no Início",
  "heroTrailerSetHint": "Ao parar uns segundos num título, o trailer começa no destaque.",
  "wideCardsSet": "Cartões largos com logótipo",
@@ -808,7 +810,7 @@
  "receiveShare": "Receber partilha",
  "receiveShareHint": "Escreve o código que o teu amigo te deu. Antes de entrar alguma coisa, mostra o que traz e escolhes o que queres.",
  "shareCodeHint": "CÓDIGO DE PARTILHA (8 LETRAS)",
- "shareStepsCode": "O teu amigo, na JIMMY dele, vai a Extensões → Receber partilha e escreve este código (ou lê o QR com a app JIMMY no telemóvel). Vale 7 dias e serve em qualquer casa.\nEscolhe abaixo o que vai (OK marca ou desmarca).",
+ "shareStepsCode": "O teu amigo, na JIMMY dele, vai a Extensões → Receber e escreve este código (ou lê o QR com a app JIMMY no telemóvel). Vale 7 dias e serve em qualquer casa.\nEscolhe abaixo o que vai (OK marca ou desmarca).",
  "shareCodeFailed": "Não deu para criar o código. Verifica a ligação.",
  "shareNothingTicked": "Marca pelo menos uma coisa para partilhar.",
  "shareErr_code": "Esse código não existe ou já passou dos 7 dias.",
@@ -816,5 +818,10 @@
  "shareErr_busy": "Já tens uma partilha à espera de resposta.",
  "shareErr_nothing": "Já tens tudo o que esse código traz.",
  "shareErr_signin": "Entra na tua conta para receber partilhas.",
- "shareErr_off": "As contas não estão ligadas nesta JIMMY."
+ "shareErr_off": "As contas não estão ligadas nesta JIMMY.",
+ "shareAddons": "Partilhar",
+ "shareAddonsHint": "Mostra um código e um QR ao teu amigo",
+ "receiveAddons": "Receber",
+ "receiveAddonsHint": "Escreve o código do teu amigo",
+ "shareErr_local": "Não encontrei esse código neste Wi-Fi. O teu amigo tem de ter a partilha aberta no ecrã."
 }

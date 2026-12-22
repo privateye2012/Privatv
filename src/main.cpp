@@ -40,6 +40,7 @@
 #include "playback.h"
 #include "platform.h"
 #include "addonshare.h"
+#include "webtrailer.h"
 #include "dlna.h"
 #include "systemcontrol.h"
 #include "updater.h"
@@ -217,6 +218,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "NavSound", navSound);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Playback", Playback::instance());
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Share", share);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "WebTrailer", new WebTrailer(&app));
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Diag", new Diagnostics(&app));
     qmlRegisterType<MpvObject>("PrivaTV.Core", 1, 0, "MpvObject");
 
@@ -228,6 +230,7 @@ int main(int argc, char *argv[])
     accounts->setEngine(&engine);
     arcade->setEngine(&engine);
     social->setEngine(&engine);
+    share->setEngine(&engine);
     remote->setAccounts(accounts);
     engine.rootContext()->setContextProperty(QStringLiteral("startWindowed"), cli.isSet(windowed));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,

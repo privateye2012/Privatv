@@ -126,7 +126,7 @@ FocusScope {
     // Phone: a tap anywhere on the game is OK too (flap, jump...).
     MouseArea {
         anchors.fill: parent
-        enabled: Qt.platform.os === "android" && page.state_ === "play" && !page.replay
+        enabled: System.touchScreen && page.state_ === "play" && !page.replay
         onPressed: host.keyDown(Games.OK)
         onReleased: host.keyUp(Games.OK)
         onCanceled: host.keyUp(Games.OK)
@@ -135,7 +135,7 @@ FocusScope {
     // Phone: the remote's arrows and OK on the screen.
     TouchPad {
         anchors.fill: parent
-        visible: Qt.platform.os === "android" && page.state_ === "play" && !page.replay
+        visible: System.touchScreen && page.state_ === "play" && !page.replay
         onDown: (bit) => host.keyDown(bit)
         onUp: (bit) => host.keyUp(bit)
     }

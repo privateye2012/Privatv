@@ -7,8 +7,9 @@ import PrivaTV.Core
 // friend types it in their JIMMY (Extensões → Receber partilha), in any
 // house, for 7 days, or reads the QR with JIMMY on the phone. Ticking
 // something else makes a new code.
-// Without an account: a QR the friend reads with the phone on the same
-// Wi-Fi, which opens a page to send it to their JIMMY or copy the links.
+// Without an account: a code too, but for a JIMMY on the same Wi-Fi and only
+// while this is open. Its QR opens a page on the friend's phone to send it
+// to their JIMMY or copy the links.
 FocusScope {
     id: dlg
     anchors.fill: parent
@@ -18,6 +19,8 @@ FocusScope {
     property var info: ({})
     readonly property bool cloudMode: Social.available
     property string code: ""             // the share code (cloud mode)
+    // The code on screen: from the account, or this box's own.
+    readonly property string shownCode: cloudMode ? code : info.remoteOn && anything ? String(info.code || "") : ""
     property bool making: false
     property bool failed: false
     function makeCode() {
@@ -102,8 +105,7 @@ FocusScope {
             Image {
                 anchors.fill: parent
                 anchors.margins: Theme.px(12)
-                visible: dlg.cloudMode ? dlg.code !== ""
-                                       : !!dlg.info.url && dlg.info.remoteOn && (dlg.info.shared || []).length > 0
+                visible: dlg.shownCode !== ""
                 source: !visible ? "" : dlg.cloudMode ? "image://qr/" + encodeURIComponent(Social.shareLink(dlg.code))
                                                       : "image://qr/" + encodeURIComponent(dlg.info.url)
                 sourceSize.width: 512; sourceSize.height: 512
@@ -127,13 +129,13 @@ FocusScope {
             }
             // The code, big, to read out or type.
             Text {
-                visible: dlg.cloudMode
-                text: dlg.code ? dlg.code.slice(0, 4) + "-" + dlg.code.slice(4)
+                visible: dlg.cloudMode || !!dlg.info.remoteOn
+                text: dlg.shownCode ? dlg.shownCode.slice(0, 4) + "-" + dlg.shownCode.slice(4)
                       : dlg.making ? "…" : dlg.failed ? I18n.s.shareCodeFailed : !dlg.anything ? I18n.s.shareNothingTicked : "…"
-                color: dlg.code ? Theme.text : Theme.dim
-                font.pixelSize: dlg.code ? Theme.px(Theme.phone ? 46 : 60) : Theme.fontNormal
+                color: dlg.shownCode ? Theme.text : Theme.dim
+                font.pixelSize: dlg.shownCode ? Theme.px(Theme.phone ? 46 : 60) : Theme.fontNormal
                 font.bold: true
-                font.letterSpacing: dlg.code ? Theme.px(4) : 0
+                font.letterSpacing: dlg.shownCode ? Theme.px(4) : 0
             }
             Text {
                 width: parent.width

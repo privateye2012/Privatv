@@ -752,6 +752,11 @@ bool RemoteServer::handleShare(QTcpSocket *sock, const Request &r)
             m_share->send(token, url, [this, s](bool ok) { if (s) replyJson(s, QJsonObject{{"ok", ok}}); });
             return true;
         }
+        // Another JIMMY where this code was typed.
+        if (parts.value(1) == "kit") {
+            replyJson(sock, QJsonObject{{"ok", true}, {"from", m_share->deviceName()}, {"kit", m_share->kit()}});
+            return true;
+        }
         QStringList skipped;
         m_share->shareable(&skipped);
         const QJsonObject kit = m_share->kit();

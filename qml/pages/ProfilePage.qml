@@ -151,7 +151,7 @@ FocusScope {
                 visible: Accounts.loginAvailable
                 text: page.signedIn ? I18n.s.syncNow : I18n.s.accountSignIn
                 onClicked: page.signedIn ? Accounts.syncNow() : Theme.nav.showAccount()
-                Keys.onDownPressed: gameTile.forceActiveFocus()
+                Keys.onDownPressed: (page.gamesOn ? gameTile : tabRep.itemAt(page.tabIndex())).forceActiveFocus()
             }
         }
 
@@ -163,7 +163,8 @@ FocusScope {
             anchors { left: header.left; top: header.bottom; topMargin: Theme.px(36) }
             width: header.width
             spacing: Theme.px(20)
-            readonly property real cardW: (width - spacing * 2) / 3
+            readonly property int cards: page.gamesOn ? 3 : 2
+            readonly property real cardW: (width - spacing * (cards - 1)) / cards
             readonly property real cardH: Theme.px(210)
 
             // Time spent watching.
@@ -248,6 +249,7 @@ FocusScope {
             // Jimmy's game: where you got to, OK to play.
             FocusScope {
                 id: gameTile
+                visible: page.gamesOn
                 width: statsBand.cardW; height: statsBand.cardH
                 scale: activeFocus ? 1.03 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
@@ -318,7 +320,7 @@ FocusScope {
         // Phone: the games as one line (the cards above are for the TV).
         Text {
             id: phoneGames
-            visible: Theme.phone
+            visible: Theme.phone && page.gamesOn
             anchors { left: header.left; top: header.bottom; topMargin: Theme.px(26) }
             height: visible ? implicitHeight : 0
             text: "▶  " + I18n.s.gamesTitle + "  ›"
@@ -394,7 +396,10 @@ FocusScope {
                         else event.accepted = false            // to the menu
                     }
                     Keys.onRightPressed: if (index < tabRep.count - 1) tabRep.itemAt(index + 1).forceActiveFocus()
-                    Keys.onUpPressed: gameTile.forceActiveFocus()
+                    Keys.onUpPressed: {
+                        if (page.gamesOn) gameTile.forceActiveFocus()
+                        else if (accountBtn.visible) accountBtn.forceActiveFocus()
+                    }
                     Keys.onDownPressed: page.toGrid()
                     Keys.onReturnPressed: page.toGrid()
                     MouseArea { anchors.fill: parent; onClicked: tile.forceActiveFocus() }
@@ -661,6 +666,7 @@ FocusScope {
     }
 
     // ------------------------------------------------------------ the games
+    readonly property bool gamesOn: Settings.values.gamesOn !== false   // Definições → Jogos
     readonly property var allGames: ["maze"].concat(Games.GAMES)
     function gameTitle(g) { return g === "maze" ? I18n.s.gameName : (I18n.s["game_" + g] || g) }
     function gameRecord(g) {
@@ -883,7 +889,7 @@ FocusScope {
         // Phone: the arrows on the screen (no OK: the maze needs none).
         TouchPad {
             anchors.fill: parent
-            visible: Qt.platform.os === "android"
+            visible: System.touchScreen
             showOk: false
             onDown: (bit) => {
                 if (bit === Games.LEFT) profileGame.turn(-1, 0)

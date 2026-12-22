@@ -25,7 +25,7 @@ FocusScope {
         { key: "arcade", icon: "game" },
         { key: "addons", icon: "grid" },
         { key: "settings", icon: "gear" }
-    ]
+    ].filter(function(s) { return s.key !== "arcade" || Settings.values.gamesOn !== false })
 
     HoverHandler { id: hover }
 

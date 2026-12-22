@@ -19,16 +19,25 @@ Item {
             GradientStop { position: 1.0; color: "#831843" }
         }
     }
-    // Little stars twinkling.
+    // Little stars twinkling, in three groups (one opacity each: thirty of
+    // them changing every frame was too much for a TV box).
     Repeater {
-        model: 30
-        Rectangle {
+        model: 3
+        Item {
+            id: sky
             required property int index
-            x: ((index * 389) % 1600) * scene.k
-            y: ((index * 211) % 420) * scene.k + scene.k * 120
-            width: scene.k * (index % 3 + 2); height: width; radius: width / 2
-            color: "white"
-            opacity: 0.3 + 0.5 * Math.abs(Math.sin((scene.f + index * 13) / 40))
+            opacity: 0.3 + 0.1 * Math.round(5 * Math.abs(Math.sin((scene.f + index * 40) / 40)))
+            Repeater {
+                model: 10
+                Rectangle {
+                    required property int modelData
+                    readonly property int index: modelData * 3 + sky.index
+                    x: ((index * 389) % 1600) * scene.k
+                    y: ((index * 211) % 420) * scene.k + scene.k * 120
+                    width: scene.k * (index % 3 + 2); height: width; radius: width / 2
+                    color: "white"
+                }
+            }
         }
     }
     // The clouds the bones fall from.
@@ -64,13 +73,13 @@ Item {
                 gold: it.o && it.o.kind === 1
                 size: scene.k * 64
                 x: -width / 2; y: -height / 2
-                rotation: ((scene.f + it.index * 40) * 3) % 360
+                rotation: visible ? ((scene.f + it.index * 40) * 3) % 360 : 0
             }
             Slipper {
                 visible: it.o && it.o.kind === 2
                 size: scene.k * 80
                 x: -width / 2; y: -height / 2
-                rotation: ((scene.f + it.index * 40) * 6) % 360
+                rotation: visible ? ((scene.f + it.index * 40) * 6) % 360 : 0
             }
         }
     }

@@ -309,7 +309,7 @@
  "subSyncFailed": "Je n'ai pas réussi seul. Utilise −1 s et +1 s (et −0,1 / +0,1 pour affiner).",
  "shareLink": "Partager avec un ami",
  "shareTitle": "Partager tes extensions avec un ami",
- "shareSteps": "1. Ton ami scanne ce code avec l'appareil photo du téléphone, sur le même Wi-Fi que cette box.\n2. Sur la page qui s'ouvre, il choisit sa JIMMY (la demande apparaît sur sa TV). Pour une autre maison, il peut copier les liens des extensions.\nChoisis ci-dessous ce qui part (OK coche ou décoche).",
+ "shareSteps": "Ton ami, sur son JIMMY connecté au même Wi-Fi, va dans Extensions → Recevoir et tape ce code. Laisse cet écran ouvert jusqu'à ce qu'il l'ait reçu.\nOu il scanne le QR avec l'appareil photo du téléphone : pour une autre maison, il peut copier les liens des extensions.\nChoisis ci-dessous ce qui part (OK coche ou décoche).",
  "shareGoes": "Partagées (%1) :",
  "shareNothing": "Aucune extension à partager.",
  "shareSkipped": "Non partagées (données personnelles, comme clés ou comptes) : %1.",
@@ -651,6 +651,8 @@
  "director": "Réalisation",
  "cast": "Distribution",
  "writer": "Scénario",
+ "gamesSet": "Jeux",
+ "gamesSetHint": "Désactivé : pas de jeu pendant l'ouverture du film, et Jeux disparaît du menu.",
  "heroTrailerSet": "Bande-annonce sur l'accueil",
  "heroTrailerSetHint": "Reste quelques secondes sur un titre et sa bande-annonce démarre dans la bannière.",
  "wideCardsSet": "Cartes larges avec logo",
@@ -808,7 +810,7 @@
  "receiveShare": "Recevoir un partage",
  "receiveShareHint": "Tape le code que ton ami t'a donné. Avant d'ajouter quoi que ce soit, tu vois ce qu'il contient et tu choisis.",
  "shareCodeHint": "CODE DE PARTAGE (8 LETTRES)",
- "shareStepsCode": "Ton ami, sur son JIMMY, va dans Extensions → Recevoir un partage et tape ce code (ou scanne le QR avec l'app JIMMY du téléphone). Valable 7 jours, dans n'importe quelle maison.\nChoisis ci-dessous ce qui part (OK coche ou décoche).",
+ "shareStepsCode": "Ton ami, sur son JIMMY, va dans Extensions → Recevoir et tape ce code (ou scanne le QR avec l'app JIMMY du téléphone). Valable 7 jours, dans n'importe quelle maison.\nChoisis ci-dessous ce qui part (OK coche ou décoche).",
  "shareCodeFailed": "Impossible de créer le code. Vérifie la connexion.",
  "shareNothingTicked": "Coche au moins une chose à partager.",
  "shareErr_code": "Ce code n'existe pas ou a plus de 7 jours.",
@@ -816,5 +818,10 @@
  "shareErr_busy": "Tu as déjà un partage en attente de réponse.",
  "shareErr_nothing": "Tu as déjà tout ce que ce code apporte.",
  "shareErr_signin": "Connecte-toi pour recevoir des partages.",
- "shareErr_off": "Les comptes ne sont pas activés sur ce JIMMY."
+ "shareErr_off": "Les comptes ne sont pas activés sur ce JIMMY.",
+ "shareAddons": "Partager",
+ "shareAddonsHint": "Affiche un code et un QR pour ton ami",
+ "receiveAddons": "Recevoir",
+ "receiveAddonsHint": "Tape le code de ton ami",
+ "shareErr_local": "Code introuvable sur ce Wi-Fi. Ton ami doit garder l'écran de partage ouvert."
 }
