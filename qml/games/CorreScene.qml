@@ -70,7 +70,7 @@ Item {
         Item {
             id: ob
             required property int index
-            readonly property var o: (scene.f, scene.s && index < scene.s.obs.length ? scene.s.obs[index] : null)
+            readonly property var o: (scene.f, scene.s && scene.s.obs && index < scene.s.obs.length ? scene.s.obs[index] : null)
             visible: o !== null
             x: o ? scene.px(o.x - o.w / 2) : 0
             width: o ? scene.px(o.w) : 0
@@ -157,7 +157,7 @@ Item {
         model: 8
         Bone {
             required property int index
-            readonly property var b: (scene.f, scene.s && index < scene.s.bones.length ? scene.s.bones[index] : null)
+            readonly property var b: (scene.f, scene.s && scene.s.bones && index < scene.s.bones.length ? scene.s.bones[index] : null)
             visible: b !== null && !b.got
             gold: b !== null && b.y > 2000
             size: scene.k * 54

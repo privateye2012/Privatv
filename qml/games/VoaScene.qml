@@ -55,7 +55,7 @@ Item {
         Item {
             id: pipe
             required property int index
-            readonly property var p: (scene.f, scene.s && index < scene.s.pipes.length ? scene.s.pipes[index] : null)
+            readonly property var p: (scene.f, scene.s && scene.s.pipes && index < scene.s.pipes.length ? scene.s.pipes[index] : null)
             readonly property real gap: p ? Games.voaGapAt(scene.s, p) : 0
             visible: p !== null
             x: p ? scene.px(p.x - Games.VOA_PIPE / 2) : 0

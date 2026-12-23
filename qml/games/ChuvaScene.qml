@@ -65,7 +65,7 @@ Item {
         Item {
             id: it
             required property int index
-            readonly property var o: (scene.f, scene.s && index < scene.s.items.length ? scene.s.items[index] : null)
+            readonly property var o: (scene.f, scene.s && scene.s.items && index < scene.s.items.length ? scene.s.items[index] : null)
             visible: o !== null && !(o.done && o.y < Games.CHUVA_Y + 400 && o.y > Games.CHUVA_Y - 500)
             x: o ? scene.px(o.x) : 0
             y: o ? scene.px(o.y) : 0
