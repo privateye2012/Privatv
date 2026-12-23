@@ -9,6 +9,7 @@
 #include <QStandardPaths>
 #include <QOpenGLFramebufferObject>
 #include <QPointer>
+#include <QSet>
 #include <QQuickWindow>
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
@@ -466,8 +467,44 @@ void MpvObject::setVoice(const QString &mode)
                             chain.isEmpty() ? "" : ("lavfi=[" + chain + "]").toUtf8().constData());
 }
 
+void MpvObject::setHeaders(const QStringList &headers)
+{
+    QList<QByteArray> clean;
+    for (const QString &h : headers)
+        if (h.contains(QLatin1Char(':')) && !h.contains(QLatin1Char('\r')) && !h.contains(QLatin1Char('\n')))
+            clean << h.toUtf8();
+    std::vector<mpv_node> values(size_t(clean.size()));
+    for (qsizetype i = 0; i < clean.size(); ++i) {
+        values[size_t(i)].format = MPV_FORMAT_STRING;
+        values[size_t(i)].u.string = clean[i].data();
+    }
+    mpv_node_list list{int(values.size()), values.data(), nullptr};
+    mpv_node node;
+    node.format = MPV_FORMAT_NODE_ARRAY;
+    node.u.list = &list;
+    mpv_set_property(m_mpv.get(), "http-header-fields", MPV_FORMAT_NODE, &node);
+}
+
+// Only what is video from the network: an add-on or a playlist from the
+// internet must not make mpv open the device's own files, or its special
+// addresses (edl://, lavfi://, memory://...).
+static bool playable(const QString &url)
+{
+    static const QSet<QString> ok{"http", "https", "rtmp", "rtmps", "rtmpe", "rtmpt", "rtsp", "rtsps", "rtp",
+                                  "udp", "srt", "mms", "mmsh", "mmst", "ftp", "ftps"};
+    // (The trailer behind the menus goes straight to yt-dlp.)
+    if (url.startsWith(QLatin1String("ytdl://https://www.youtube.com/")))
+        return true;
+    return ok.contains(url.section(QStringLiteral("://"), 0, 0).toLower()) && url.contains(QStringLiteral("://"));
+}
+
 void MpvObject::play(const QString &url, double startSeconds)
 {
+    if (!playable(url)) {
+        qWarning("PrivaTV: address of a kind that is not played");
+        QMetaObject::invokeMethod(this, [this] { emit playbackError(QString()); }, Qt::QueuedConnection);
+        return;
+    }
     mpv_set_property_string(m_mpv.get(), "start",
                             startSeconds > 1 ? QByteArray::number(startSeconds, 'f', 1).constData() : "none");
     // Subtitle timing fixes belong to one video only.

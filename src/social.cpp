@@ -217,9 +217,7 @@ void Social::saveSeen() const
     QJsonObject chats;
     for (auto it = m_seen.begin(); it != m_seen.end(); ++it)
         chats[it.key()] = double(it.value());
-    QFile f(seenFile(uid()));
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        f.write(QJsonDocument(QJsonObject{{"chats", chats}, {"recs", double(m_recsSeen)},
+    Paths::write(seenFile(uid()), QJsonDocument(QJsonObject{{"chats", chats}, {"recs", double(m_recsSeen)},
                                           {"sent", QJsonArray::fromVariantList(m_sent)}})
                     .toJson(QJsonDocument::Compact));
 }

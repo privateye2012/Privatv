@@ -27,7 +27,7 @@ FocusScope {
                      : Theme.px(262)
 
     // Quality, size and seeders of a source, and its score (Sources.js).
-    function describe(s) { return Sources.describe(s, meta.type === "series") }
+    function describe(s) { return Sources.describe(s, meta.type === "series", SourceStats.rate(s.addonName, s.key || "")) }
 
     // The source used last time for this title/episode (Continuar a ver):
     // the row lands on it, so it is clear which one was playing.
@@ -55,7 +55,8 @@ FocusScope {
             for (var i = 0; i < group.streams.length; ++i) {
                 var s = group.streams[i]
                 var src = { addonName: group.addonName, name: s.name || "", title: s.title || "",
-                            url: s.url, kind: s.kind, headers: s.headers || [] }
+                            url: s.url, kind: s.kind, headers: s.headers || [],
+                            key: s.key || "", size: s.size || 0, file: s.file || "", binge: s.binge || "" }
                 src.q = describe(src)
                 list.push(src)
             }
@@ -92,7 +93,7 @@ FocusScope {
         var s = shown[i]
         if (!s) return
         if (meta && meta.id)
-            Library.rememberSource(meta.id, { videoId: videoId, url: s.url, name: s.name, title: s.title, addonName: s.addonName })
+            Library.rememberSource(meta.id, { videoId: videoId, url: s.url, name: s.name, title: s.title, addonName: s.addonName, binge: s.binge })
         last = { videoId: videoId, url: s.url, name: s.name, title: s.title, addonName: s.addonName }
         Theme.nav.play({
             url: s.url,
@@ -102,11 +103,13 @@ FocusScope {
             meta: meta,
             videoId: videoId,
             videoTitle: videoTitle,
-            torrent: s.kind === "torrent"
+            torrent: s.kind === "torrent",
+            chosen: { addonName: s.addonName, key: s.key }
         })
     }
 
     Text {
+        textFormat: Text.PlainText
         id: heading
         text: I18n.s.streams + (row.count ? "  ·  " + row.count : "")
         color: Theme.text
@@ -114,6 +117,7 @@ FocusScope {
         font.bold: true
     }
     Text {
+        textFormat: Text.PlainText
         anchors { left: heading.right; leftMargin: Theme.px(18); baseline: heading.baseline }
         text: row.count === 0 ? (row.done ? I18n.s.noStreams : I18n.s.searchingStreams)
               : I18n.s.sourcesOrder + (row.done ? "" : "  ·  " + I18n.s.searchingStreams)
@@ -141,6 +145,7 @@ FocusScope {
                     readonly property bool on: row.addonFilter === modelData
                     width: ft.implicitWidth; height: filters.height
                     Text {
+                        textFormat: Text.PlainText
                         id: ft
                         text: modelData === "" ? I18n.s.allGenres : modelData
                         color: parent.on ? Theme.text : Theme.dim
@@ -205,52 +210,59 @@ FocusScope {
                 Row {
                     spacing: Theme.px(10)
                     Text {
+                        textFormat: Text.PlainText
                         text: card.q.res || "—"
                         color: card.sel ? "#111" : (card.q.cam ? Theme.danger : card.q.heavy ? "#fbbf24" : Theme.text)
-                        font.pixelSize: Theme.px(30); font.bold: true
+                        font.pixelSize: Theme.fs(30); font.bold: true
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.baseline: parent.children[0].baseline
                         visible: !card.q.cam && (card.q.res === "720p" || card.q.res === "1080p" || card.q.res === "4K")
                                  && (index === 0 || row.shown[index - 1].q.res !== card.q.res)
                         text: "★ " + I18n.s.sourceBest
                         color: card.sel ? Theme.accent : Theme.accent2
-                        font.pixelSize: Theme.px(17); font.bold: true
+                        font.pixelSize: Theme.fs(17); font.bold: true
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.baseline: parent.children[0].baseline
                         visible: card.q.cam
                         text: "⚠ " + I18n.s.sourceCam
                         color: card.sel ? "#b91c1c" : Theme.danger
-                        font.pixelSize: Theme.px(17); font.bold: true
+                        font.pixelSize: Theme.fs(17); font.bold: true
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.baseline: parent.children[0].baseline
                         visible: !card.q.cam && !!card.q.rip
                         text: card.q.rip
                         color: card.sel ? "#444" : Theme.dim
-                        font.pixelSize: Theme.px(17)
+                        font.pixelSize: Theme.fs(17)
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.baseline: parent.children[0].baseline
                         visible: card.q.heavy
                         text: "⚠ " + I18n.s.sourceHeavy
                         color: card.sel ? "#9a6400" : "#fbbf24"
-                        font.pixelSize: Theme.px(17)
+                        font.pixelSize: Theme.fs(17)
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     text: modelData.name.replace(/\n/g, " ")
                     color: card.sel ? "#222" : Theme.accent2
-                    font.pixelSize: Theme.px(18); font.bold: true
+                    font.pixelSize: Theme.fs(18); font.bold: true
                     elide: Text.ElideRight
                 }
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     text: modelData.title.replace(/\n/g, "  ")
                     color: card.sel ? "#333" : Theme.dim
-                    font.pixelSize: Theme.px(17)
+                    font.pixelSize: Theme.fs(17)
                     wrapMode: Text.WordWrap
                     maximumLineCount: 3
                     elide: Text.ElideRight
@@ -258,20 +270,22 @@ FocusScope {
             }
             // The one that was playing last time.
             Text {
+                textFormat: Text.PlainText
                 visible: row.isLast(modelData)
                 anchors { right: parent.right; rightMargin: Theme.px(16); top: parent.top; topMargin: Theme.px(14) }
                 text: "↺ " + I18n.s.sourceLast
                 color: card.sel ? "#14532d" : "#4ade80"
-                font.pixelSize: Theme.px(16); font.bold: true
+                font.pixelSize: Theme.fs(16); font.bold: true
             }
             // Bottom line: where it comes from, size, seeds.
             Text {
+                textFormat: Text.PlainText
                 anchors { left: parent.left; leftMargin: Theme.px(18); right: parent.right; rightMargin: Theme.px(18); bottom: parent.bottom; bottomMargin: Theme.px(14) }
                 text: [modelData.kind === "torrent" ? "⇅ " + I18n.s.torrent : "▶ " + I18n.s.sourceDirect,
                        card.q.size, card.q.seeds ? "👤 " + card.q.seeds : "", modelData.addonName]
                       .filter(function(x) { return x }).join("   ·   ")
                 color: card.sel ? "#444" : Theme.dim
-                font.pixelSize: Theme.px(16)
+                font.pixelSize: Theme.fs(16)
                 elide: Text.ElideRight
             }
             MouseArea {

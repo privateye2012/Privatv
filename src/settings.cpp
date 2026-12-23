@@ -53,7 +53,7 @@ Settings::Settings(QObject *parent)
 
     // A PIN so that only people who can see the TV can use the phone remote.
     if (m_values.value("remotePin").toString().isEmpty())
-        set("remotePin", QString::number(QRandomGenerator::global()->bounded(1000, 10000)));
+        set("remotePin", QString::number(QRandomGenerator::system()->bounded(100000, 1000000)));
 }
 
 void Settings::loadProfile()

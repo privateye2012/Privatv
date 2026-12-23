@@ -95,9 +95,7 @@ void Library::setData(const QVariantMap &data)
 
 void Library::save() const
 {
-    QFile f(libraryFile());
-    if (f.open(QIODevice::WriteOnly))
-        f.write(QJsonDocument(QJsonObject{{"continue", QJsonArray::fromVariantList(m_continue)},
+    Paths::write(libraryFile(), QJsonDocument(QJsonObject{{"continue", QJsonArray::fromVariantList(m_continue)},
                                 {"watched", QJsonObject::fromVariantMap(m_watched)},
                                 {"subs", QJsonObject::fromVariantMap(m_subs)},
                                 {"picks", QJsonArray::fromVariantList(m_picks)},

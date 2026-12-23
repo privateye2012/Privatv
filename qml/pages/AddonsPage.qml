@@ -78,6 +78,7 @@ FocusScope {
     }
 
     Text {
+        textFormat: Text.PlainText
         id: heading
         x: Theme.px(Theme.phone ? 30 : 60); y: Theme.px(Theme.phone ? 34 : 50)
         text: I18n.s.addons
@@ -91,6 +92,7 @@ FocusScope {
     function devReceive(code) { receiveDialog.open(); if (code) receiveDialog.enter(code) }
 
     Text {
+        textFormat: Text.PlainText
         id: hint
         anchors { left: heading.left; top: heading.bottom; topMargin: Theme.px(10) }
         width: parent.width - Theme.px(Theme.phone ? 60 : 120)
@@ -140,25 +142,28 @@ FocusScope {
         border.color: tile.activeFocus ? Theme.focus : Theme.accent
         border.width: Theme.px(tile.activeFocus ? 3 : 2)
         Text {
+            textFormat: Text.PlainText
             id: tileIcon
             anchors { left: parent.left; leftMargin: Theme.px(Theme.phone ? 16 : 24); verticalCenter: parent.verticalCenter }
             text: tile.icon
             color: Theme.accent2
-            font.pixelSize: Theme.px(36)
+            font.pixelSize: Theme.fs(36)
         }
         Column {
             anchors { left: tileIcon.right; leftMargin: Theme.px(Theme.phone ? 12 : 20); right: parent.right; rightMargin: Theme.px(12); verticalCenter: parent.verticalCenter }
             spacing: Theme.px(4)
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: tile.title
                 color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: tile.subtitle
-                color: Theme.dim; font.pixelSize: Theme.px(18)
+                color: Theme.dim; font.pixelSize: Theme.fs(18)
                 wrapMode: Text.WordWrap
                 maximumLineCount: Theme.phone ? 2 : 1
                 elide: Text.ElideRight
@@ -188,6 +193,7 @@ FocusScope {
         color: Theme.panel
         border.color: Theme.accent; border.width: Theme.px(2)
         Text {
+            textFormat: Text.PlainText
             id: tipText
             anchors { left: parent.left; leftMargin: Theme.px(24); verticalCenter: parent.verticalCenter }
             width: page.width - Theme.px(170)
@@ -259,23 +265,26 @@ FocusScope {
             Keys.onDownPressed: (page.discover ? findField : list).forceActiveFocus()
         }
         Text {
+            textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             visible: page.discover
-            text: page.loadingCatalog ? I18n.s.loading : I18n.s.addonsDiscoverHint
+            width: Math.min(implicitWidth, Math.max(0, list.width - x))
+            elide: Text.ElideRight
+            text: page.loadingCatalog ? I18n.s.loading : Theme.phone ? "" : I18n.s.addonsDiscoverHint
             color: Theme.dim; font.pixelSize: Theme.fontSmall
         }
     }
 
-    // Discover: search and categories.
-    Row {
+    // Discover: search and categories (on as many lines as it takes).
+    Flow {
         id: filters
         visible: page.discover
-        anchors { left: heading.left; top: tabs.bottom; topMargin: Theme.px(20) }
-        height: visible ? Theme.px(60) : 0
+        anchors { left: heading.left; top: tabs.bottom; topMargin: Theme.px(20); right: list.right }
+        height: visible ? implicitHeight : 0
         spacing: Theme.px(12)
         TextField {
             id: findField
-            width: Theme.px(420); height: Theme.px(60)
+            width: Theme.phone ? filters.width : Theme.px(420); height: Theme.px(60)
             placeholderText: I18n.s.addonsSearch
             placeholderTextColor: Theme.dim
             color: Theme.text
@@ -317,6 +326,7 @@ FocusScope {
         }
     }
     Text {
+        textFormat: Text.PlainText
         visible: page.discover && !page.loadingCatalog && page.shown.length === 0
         anchors { left: heading.left; top: filters.bottom; topMargin: Theme.px(30) }
         text: I18n.s.addonsNone
@@ -363,24 +373,28 @@ FocusScope {
                     sourceSize.width: width
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     visible: !modelData.logo
                     text: (modelData.name || "?").charAt(0)
                     color: Theme.accent2
-                    font.pixelSize: Theme.px(36); font.bold: true
+                    font.pixelSize: Theme.fs(36); font.bold: true
                 }
             }
             Column {
                 anchors { left: logoBox.right; leftMargin: Theme.px(24); right: actions.left; rightMargin: Theme.px(20); verticalCenter: parent.verticalCenter }
                 spacing: Theme.px(6)
                 Text {
+                    textFormat: Text.PlainText
                     text: modelData.name + (modelData.version ? "  ·  " + modelData.version : "")
                     color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
                 }
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     text: modelData.description || modelData.transportUrl
-                    color: Theme.dim; font.pixelSize: Theme.px(18)
+                    color: Theme.dim; font.pixelSize: Theme.fs(18)
+                    wrapMode: Theme.phone ? Text.Wrap : Text.NoWrap; maximumLineCount: Theme.phone ? 2 : 1
                     elide: Text.ElideRight
                 }
             }

@@ -7,6 +7,7 @@
 #include <QTimer>
 #include <QVariantList>
 #include <functional>
+#include <memory>
 
 class QJSEngine;
 class QNetworkAccessManager;
@@ -74,6 +75,8 @@ public:
     Q_INVOKABLE void prefetchMeta(const QString &type, const QString &id);
     Q_INVOKABLE void loadStreams(const QString &type, const QString &videoId,
                                  const QJSValue &onGroup, const QJSValue &onDone);
+    // None of them worked: ask the add-ons again next time.
+    Q_INVOKABLE void forgetStreams(const QString &type, const QString &videoId) { m_streams.remove(type + QLatin1Char('|') + videoId); }
     Q_INVOKABLE void loadSubtitles(const QString &type, const QString &videoId, const QJSValue &callback);
     // The same, telling the add-ons the file's name and size (as Stremio
     // does): OpenSubtitles then also finds subtitles made for that release.
@@ -118,6 +121,16 @@ private:
                         const QString &extra = QString()) const;
     void getJson(const QString &url, std::function<void(QJsonObject, QString)> done);
     void call(QJSValue cb, const QVariantList &args);
+    // The sources of a title, kept for a few minutes: the title's page has
+    // already asked for them when "Ver" is pressed, and several that ask at
+    // once share one request.
+    struct Streams {
+        QList<QVariantMap> groups;
+        bool done = false;
+        qint64 until = 0;
+        QList<QPair<std::function<void(QVariantMap)>, std::function<void()>>> waiting;
+    };
+    QHash<QString, std::shared_ptr<Streams>> m_streams;
     QJsonObject toStream(const QJsonObject &s, const QString &addonName) const;
     bool ensureSubDb();
     void load();

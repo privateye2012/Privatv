@@ -65,6 +65,7 @@ FocusScope {
     Keys.onDownPressed: (event) => { event.accepted = move(1) }
 
     component Info: Text {
+        textFormat: Text.PlainText
         width: col.width
         topPadding: Theme.px(14)
         leftPadding: Theme.px(24)
@@ -106,6 +107,7 @@ FocusScope {
             border.width: Theme.px(3)
         }
         Text {
+            textFormat: Text.PlainText
             x: Theme.px(24); y: Theme.px(20)
             text: lr.icon + "   " + lr.title
             color: Theme.text
@@ -114,6 +116,7 @@ FocusScope {
             elide: Text.ElideRight
         }
         Text {
+            textFormat: Text.PlainText
             id: stateText
             anchors { right: parent.right; rightMargin: Theme.px(24) }
             y: Theme.px(22)
@@ -158,6 +161,7 @@ FocusScope {
     }
 
     Text {
+        textFormat: Text.PlainText
         id: heading
         x: Theme.px(60); y: Theme.px(50)
         text: I18n.s.settings + "  ›  " + (page.wifi ? I18n.s.wifi : I18n.s.bluetooth)

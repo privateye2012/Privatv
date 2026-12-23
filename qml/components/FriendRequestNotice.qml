@@ -69,11 +69,12 @@ FocusScope {
                     width: Theme.px(84); height: width; radius: width / 2
                     color: Theme.accent
                     Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         text: (dlg.req.name || "?").split(/\s+/).filter(function(w) { return w }).slice(0, 2)
                                   .map(function(w) { return w[0] }).join("").toUpperCase()
                         color: "white"
-                        font.pixelSize: Theme.px(32)
+                        font.pixelSize: Theme.fs(32)
                         font.bold: true
                     }
                 }
@@ -82,12 +83,14 @@ FocusScope {
                     width: col.width - mark.width - Theme.px(20)
                     spacing: Theme.px(4)
                     Text {
+                        textFormat: Text.PlainText
                         text: I18n.s.friendRequest
                         color: Theme.accent2
                         font.pixelSize: Theme.fontSmall
                         font.bold: true
                     }
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         text: I18n.s.friendRequestAsk.replace("%1", dlg.req.name || "?")
                         color: Theme.text
@@ -98,6 +101,7 @@ FocusScope {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: dlg.blockAsk ? I18n.s.blockHint.replace("%1", dlg.req.name || "?")
                                    : I18n.s.friendRequestHint

@@ -108,18 +108,21 @@ FocusScope {
                     width: form.width - Theme.px(150)
                     spacing: Theme.px(8)
                     Text {
+                        textFormat: Text.PlainText
                         text: dlg.welcomeMode ? I18n.s.accountWelcome : I18n.s.accountTitle
                         color: Theme.text
                         font.pixelSize: Theme.fontTitle
                         font.bold: true
                     }
                     Text {
+                        textFormat: Text.PlainText
                         text: I18n.s.calendarTagline
                         color: Theme.accent2
                         font.pixelSize: Theme.fontNormal
                         font.bold: true
                     }
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         text: I18n.s.accountWhy
                         color: Theme.dim
@@ -130,6 +133,7 @@ FocusScope {
             }
 
             Text {
+                textFormat: Text.PlainText
                 visible: !Accounts.loginAvailable
                 width: form.width
                 text: I18n.s.accountOff
@@ -190,6 +194,7 @@ FocusScope {
             }
 
             Text {
+                textFormat: Text.PlainText
                 visible: dlg.message !== ""
                 width: form.width
                 text: (dlg.messageIsError ? "⚠ " : "") + dlg.message
@@ -198,6 +203,7 @@ FocusScope {
                 wrapMode: Text.WordWrap
             }
             Text {
+                textFormat: Text.PlainText
                 visible: Accounts.loginAvailable && Remote.addresses.length > 0
                 width: form.width
                 text: I18n.s.accountPhoneHint.replace("%1", Remote.addresses.length ? Remote.addresses[0] : "")
@@ -217,6 +223,7 @@ FocusScope {
                     onClicked: dlg.leave()
                 }
                 Text {
+                    textFormat: Text.PlainText
                     visible: dlg.welcomeMode
                     anchors.verticalCenter: parent.verticalCenter
                     width: form.width - guestBtn.width - Theme.px(24)

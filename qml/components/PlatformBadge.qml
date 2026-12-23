@@ -47,6 +47,7 @@ Rectangle {
     border.width: look.bg === "#000000" || look.bg === "#ffffff" ? 1 : 0
     border.color: look.bg === "#000000" ? "#40ffffff" : "#30000000"
     Text {
+        textFormat: Text.PlainText
         id: label
         anchors.centerIn: parent
         text: badge.look.label

@@ -27,6 +27,7 @@ Item {
         color: ma.pressed ? "#90ffffff" : "#40ffffff"
         border.color: "#80ffffff"; border.width: 2
         Text {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             text: key.label
             rotation: key.turn

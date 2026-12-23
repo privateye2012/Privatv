@@ -1,4 +1,5 @@
 #include "remoteserver.h"
+#include "netguard.h"
 #include "addonshare.h"
 #include "tmdb.h"
 #include "aiassistant.h"
@@ -10,6 +11,7 @@
 #include "playback.h"
 #include "lan.h"
 #include "settings.h"
+#include "sourcestats.h"
 #include "torrentengine.h"
 
 #include <QDateTime>
@@ -57,7 +59,10 @@ void RemoteServer::restart()
                      qPrintable(m_server->errorString()));
         }
         connect(m_server, &QTcpServer::newConnection, this, [this] {
-            while (QTcpSocket *s = m_server->nextPendingConnection()) {
+            while (m_server->hasPendingConnections()) {
+                QTcpSocket *s = NetGuard::accept(m_server, 80, 24);
+                if (!s)
+                    continue;
                 connect(s, &QTcpSocket::readyRead, this, [this, s] { onReadyRead(s); });
                 connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
             }
@@ -113,25 +118,47 @@ void RemoteServer::onReadyRead(QTcpSocket *s)
             r.headers.insert(lines[i].left(c).trimmed().toLower(), lines[i].mid(c + 1).trimmed());
     }
     const qsizetype len = r.headers.value("content-length").toLongLong();
+    if (len < 0 || len > kMaxRequest) {
+        s->abort();
+        return;
+    }
     if (buf.size() - headerEnd - 4 < len) {
         s->setProperty("buf", buf); // wait for the rest of the body
         return;
     }
     r.body = buf.mid(headerEnd + 4, len);
     s->setProperty("buf", QByteArray());
+    s->setProperty("asked", true);
+    if (!NetGuard::allowed(r.headers)) {
+        reply(s, 403, "{}");
+        return;
+    }
     handle(s, r);
 }
 
 void RemoteServer::reply(QTcpSocket *s, int status, const QByteArray &body, const QByteArray &type)
 {
-    const char *text = status == 200 ? "OK" : status == 403 ? "Forbidden" : status == 404 ? "Not Found" : "Bad Request";
+    const char *text = status == 200 ? "OK" : status == 403 ? "Forbidden" : status == 404 ? "Not Found"
+                       : status == 429 ? "Too Many Requests" : "Bad Request";
     QByteArray out = "HTTP/1.1 " + QByteArray::number(status) + ' ' + text + "\r\n"
                      "Content-Type: " + type + "\r\n"
                      "Content-Length: " + QByteArray::number(body.size()) + "\r\n"
                      "Cache-Control: no-store\r\n"
+                     "X-Content-Type-Options: nosniff\r\n"
+                     "Referrer-Policy: no-referrer\r\n"
+                     "X-Frame-Options: DENY\r\n"
+                     "Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'none'; "
+                     "form-action 'self'\r\n"
                      "Connection: close\r\n\r\n" + body;
     s->write(out);
     s->disconnectFromHost();
+}
+
+// The keys never leave the box again: the phone only sees how they end.
+static const QString kHidden = QStringLiteral("••••");
+static QString hidden(const QString &key)
+{
+    return key.isEmpty() ? key : kHidden + (key.size() > 12 ? key.right(4) : QString());
 }
 
 void RemoteServer::handle(QTcpSocket *s, const Request &r)
@@ -162,11 +189,20 @@ void RemoteServer::handle(QTcpSocket *s, const Request &r)
         return;
     }
 
-    const QByteArray pin = r.headers.value("x-pin", r.query.value("pin"));
-    if (pin != m_settings->value("remotePin").toString().toUtf8()) {
+    // (In a header only: an address with the PIN would stay in histories.)
+    const QHostAddress who = s->peerAddress();
+    if (const int secs = m_tries.wait(who)) {
+        reply(s, 429, R"({"error":"wait","secs":)" + QByteArray::number(secs) + '}');
+        return;
+    }
+    const QByteArray pin = r.headers.value("x-pin");
+    if (!NetGuard::same(pin, m_settings->value("remotePin").toString().toUtf8())) {
+        if (!pin.isEmpty())
+            m_tries.wrong(who, pin);
         reply(s, 403, R"({"error":"pin"})");
         return;
     }
+    m_tries.right(who);
     const QJsonObject body = QJsonDocument::fromJson(r.body).object();
 
     if (r.path == "/api/hello") {
@@ -190,11 +226,11 @@ void RemoteServer::handle(QTcpSocket *s, const Request &r)
         const QJsonObject o{
             {"m3uUrls", QJsonArray::fromStringList(m_settings->value("m3uUrls").toStringList())},
             {"epgUrl", m_settings->value("epgUrl").toString()},
-            {"tmdbKey", m_settings->value("tmdbKey").toString()},
+            {"tmdbKey", hidden(m_settings->value("tmdbKey").toString())},
             {"streamingServer", m_settings->value("streamingServer").toString()},
             {"addons", addons},
             {"aiProvider", m_settings->value("aiProvider").toString()},
-            {"aiKey", m_settings->value("aiKey").toString()},
+            {"aiKey", hidden(m_settings->value("aiKey").toString())},
             {"aiModel", m_settings->value("aiModel").toString()},
             {"aiUrl", m_settings->value("aiUrl").toString()},
             {"aiProviders", m_ai ? QJsonArray::fromVariantList(m_ai->providers()) : QJsonArray()},
@@ -203,7 +239,8 @@ void RemoteServer::handle(QTcpSocket *s, const Request &r)
     } else if (r.path == "/api/config" && r.method == "POST") {
         bool reloadTv = false;
         for (const char *k : {"epgUrl", "tmdbKey", "streamingServer", "aiProvider", "aiKey", "aiModel", "aiUrl"}) {
-            if (body.contains(k)) {
+            // (A key sent back as it was shown, "••••1234": not changed.)
+            if (body.contains(k) && !body[k].toString().startsWith(kHidden)) {
                 m_settings->set(k, body[k].toString().trimmed());
                 reloadTv = reloadTv || QLatin1String(k) == QLatin1String("epgUrl");
             }
@@ -330,6 +367,15 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
             reply(s, 400, "{}");
             return true;
         }
+        if (m_receivers.size() >= 30 && !m_receivers.contains(id)) {
+            // TVs gone for a while make room; otherwise, no more.
+            const qint64 old = QDateTime::currentMSecsSinceEpoch() - 60000;
+            m_receivers.removeIf([old](auto it) { return it->lastSeen < old && !it->waiting; });
+            if (m_receivers.size() >= 30) {
+                reply(s, 429, "{}");
+                return true;
+            }
+        }
         Receiver &rc = m_receivers[id];
         rc.name = QString::fromUtf8(r.query.value("name")).left(60);
         rc.lastSeen = QDateTime::currentMSecsSinceEpoch();
@@ -432,7 +478,9 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
                 items.append(o);
             }
             replyJson(sock, QJsonObject{{"ok", res.value("ok").toBool()}, {"error", res.value("error").toString()},
-                                        {"title", res.value("title").toString()}, {"items", items}});
+                                        {"title", res.value("title").toString()}, {"answer", res.value("answer").toString()},
+                                        {"note", res.value("note").toString()}, {"guess", res.value("guess").toBool()},
+                                        {"items", items}});
         }));
         return true;
     }
@@ -498,6 +546,8 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
             for (const QVariant &v : g["streams"].toList()) {
                 QVariantMap st = v.toMap();
                 QJsonObject o = QJsonObject::fromVariantMap(st);
+                if (m_sources)
+                    o["rate"] = QJsonObject::fromVariantMap(m_sources->rate(st["addonName"].toString(), st["key"].toString()));
                 o["lanUrl"] = m_engine->lanUrl(st["url"].toString(), st["headers"].toStringList());
                 streams.append(o);
             }
@@ -520,8 +570,10 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
             };
             std::stable_sort(subs.begin(), subs.end(), [&](const QVariant &a, const QVariant &b) { return rank(a) < rank(b); });
             QJsonArray out;
-            for (const QVariant &v : subs.mid(0, 40))
+            for (const QVariant &v : subs.mid(0, 40)) {
                 out.append(QJsonObject::fromVariantMap(v.toMap()));
+                m_engine->allow(v.toMap().value("url").toString());
+            }
             replyJson(sock, out);
         }));
         return true;
@@ -640,6 +692,7 @@ bool RemoteServer::handleCast(QTcpSocket *s, const Request &r, const QJsonObject
             cmd["action"] = "play";
             QJsonObject st2 = st;
             st2["lanUrl"] = m_engine->lanUrl(url, headers);
+            m_engine->allow(body["subtitle"].toObject()["url"].toString());
             cmd["stream"] = st2;
             pushToReceiver(target.mid(4), cmd);
             done(m_receivers.contains(target.mid(4)), QString());
@@ -650,6 +703,7 @@ bool RemoteServer::handleCast(QTcpSocket *s, const Request &r, const QJsonObject
             QString subUrl;
             const QString sub = body["subtitle"].toObject()["url"].toString();
             if (!sub.isEmpty()) {
+                m_engine->allow(sub);
                 QUrlQuery q;
                 q.addQueryItem("u", QString::fromUtf8(QUrl::toPercentEncoding(sub)));
                 q.addQueryItem("fmt", "srt");
@@ -743,7 +797,10 @@ bool RemoteServer::handleShare(QTcpSocket *sock, const Request &r)
     if (r.path.startsWith("/api/share/")) {
         QList<QByteArray> parts = r.path.mid(11).split('/');
         const QString token = QString::fromUtf8(parts.value(0));
-        if (!m_share->validToken(token)) {
+        const QHostAddress who = sock->peerAddress();
+        if (m_codeTries.wait(who) || !m_share->validToken(token)) {
+            if (!m_codeTries.wait(who))
+                m_codeTries.wrong(who, token.toUtf8());
             replyJson(sock, QJsonObject{{"ok", false}, {"error", "expired"}});
             return true;
         }
@@ -773,7 +830,11 @@ bool RemoteServer::handleShare(QTcpSocket *sock, const Request &r)
     }
     if (r.path == "/api/addon/offer" && r.method == "POST") {
         const QJsonObject o = QJsonDocument::fromJson(r.body).object();
-        const bool ok = m_share->receiveOffer(o["from"].toString(), o);
+        // (Not one question on the TV after the other.)
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const bool ok = now - m_lastOffer > 10000 && m_share->receiveOffer(o["from"].toString(), o);
+        if (ok)
+            m_lastOffer = now;
         replyJson(sock, QJsonObject{{"ok", ok}});
         return true;
     }

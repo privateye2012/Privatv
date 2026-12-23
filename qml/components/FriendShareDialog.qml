@@ -100,11 +100,13 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.px(6)
                     Text {
+                        textFormat: Text.PlainText
                         text: I18n.s.shareFriends
                         color: Theme.dim
                         font.pixelSize: Theme.fontSmall
                     }
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         text: dlg.item.name || ""
                         color: Theme.text
@@ -118,6 +120,7 @@ FocusScope {
             }
 
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 visible: !Social.available || dlg.targets.length === 0
                 text: !Social.cloud ? I18n.s.friendsOff : !Social.available ? I18n.s.friendsSignIn : I18n.s.noFriendsShare
@@ -183,6 +186,7 @@ FocusScope {
                         color: Theme.accent2
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors { left: ic.right; leftMargin: Theme.px(14); verticalCenter: ic.verticalCenter }
                         width: Theme.phone ? row.width - Theme.px(80) : row.width - btns.width - Theme.px(90)
                         text: row.modelData.name

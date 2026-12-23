@@ -19,6 +19,9 @@ FocusScope {
         notices = mine
         Alerts.remove(id, "")
     }
+    // A series on a TV with a much larger interface size: only what matters
+    // (no cast, shorter texts), so the rest can be as large as asked.
+    readonly property bool tight: isSeries && !Theme.phone && height < 900 * Theme.u
     property bool loaded: false
     property var trailer: null          // {key, language, kind, subs}
     property var where: []              // [{name, kind, url}]: Netflix, Prime Video...
@@ -274,7 +277,10 @@ FocusScope {
                   topMargin: page.isSeries ? Math.max(Theme.px(20), Math.min(Theme.px(90), episodesPanel.y - Theme.px(36) - info.height))
                                            : Theme.px(90) }
         width: page.isSeries ? parent.width * 0.46 : parent.width * 0.55
-        spacing: Theme.px(22)
+        spacing: Theme.px(page.tight ? 10 : 22)
+        // Still too tall (a larger interface size): all of it a little smaller.
+        transformOrigin: Item.TopLeft
+        scale: Math.min(1, ((page.isSeries ? episodesPanel.y : page.height) - Theme.px(36) - anchors.topMargin) / Math.max(1, height))
 
         // Slides in from the left when the page opens.
         opacity: 0
@@ -294,6 +300,7 @@ FocusScope {
             horizontalAlignment: Image.AlignLeft
         }
         Text {
+            textFormat: Text.PlainText
             visible: !logo.visible
             width: parent.width
             text: meta.name || ""
@@ -303,6 +310,7 @@ FocusScope {
             wrapMode: Text.WordWrap
         }
         Text {
+            textFormat: Text.PlainText
             text: {
                 var parts = []
                 if (meta.releaseInfo || meta.year) parts.push(meta.releaseInfo || meta.year)
@@ -339,6 +347,7 @@ FocusScope {
                 size: Theme.px(32)
             }
             Text {
+                textFormat: Text.PlainText
                 visible: !page.isSeries && !!page.meta.released
                 height: Theme.px(32)
                 verticalAlignment: Text.AlignVCenter
@@ -364,6 +373,7 @@ FocusScope {
                     color: Theme.alertTint(modelData)
                 }
                 Text {
+                    textFormat: Text.PlainText
                     id: noticeText
                     text: modelData.kind === "quality" ? I18n.s.notifHereQuality.replace("%1", modelData.quality)
                                                        : I18n.s.notifHereEpisode.replace("%1", Theme.alertDetail(modelData))
@@ -371,6 +381,7 @@ FocusScope {
                     font.pixelSize: Theme.fontNormal; font.bold: true
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.baseline: noticeText.baseline
                     text: "·  " + Theme.ago(modelData.at)
                     color: Theme.dim
@@ -379,12 +390,13 @@ FocusScope {
             }
         }
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: page.localDescription || meta.description || (page.loaded ? I18n.s.noDescription : I18n.s.loading)
             color: "#dcdce6"
             font.pixelSize: Theme.fontNormal
             wrapMode: Text.WordWrap
-            maximumLineCount: page.isSeries ? (page.resumeEntry || page.notices.length ? 2 : 3) : 4
+            maximumLineCount: page.tight ? 1 : page.isSeries ? (page.resumeEntry || page.notices.length ? 2 : 3) : 4
             elide: Text.ElideRight
             lineHeight: 1.2
         }
@@ -393,8 +405,9 @@ FocusScope {
             width: parent.width
             spacing: Theme.px(14)
             // (not the children's visible: it follows this one's)
-            visible: (page.isSeries && seasonCount.n > 0) || !!(meta.cast && meta.cast.length)
+            visible: !page.tight && ((page.isSeries && seasonCount.n > 0) || !!(meta.cast && meta.cast.length))
             Text {
+                textFormat: Text.PlainText
                 id: seasonCount
                 readonly property int n: page.seasons.filter(function(x) { return x > 0 }).length
                 visible: page.isSeries && n > 0
@@ -403,6 +416,7 @@ FocusScope {
                 font.pixelSize: Theme.fontSmall; font.bold: true
             }
             Text {
+                textFormat: Text.PlainText
                 id: castText
                 visible: !!(meta.cast && meta.cast.length)
                 width: parent.width - (page.isSeries && seasonCount.n > 0 ? seasonCount.width + parent.spacing : 0)
@@ -471,6 +485,9 @@ FocusScope {
             parent: phoneLoader.item ? phoneLoader.item.slot : corner
             anchors.left: parent.left
             spacing: Theme.px(34)
+            // Phone: all of them in one line, however many there are.
+            transformOrigin: Item.TopLeft
+            scale: Theme.phone ? Math.min(1, (page.width - Theme.px(32)) / Math.max(1, width)) : 1
 
             CornerAction {
                 id: trailerAct
@@ -557,6 +574,7 @@ FocusScope {
             }
         }
         Text {
+            textFormat: Text.PlainText
             id: hint
             anchors { left: parent.left; top: actions.bottom; topMargin: Theme.px(6) }
             text: corner.focused ? corner.focused.hint : ""
@@ -609,11 +627,12 @@ FocusScope {
             }
         }
         Text {
+            textFormat: Text.PlainText
             id: cap
             anchors { top: sym.bottom; topMargin: Theme.px(6); horizontalCenter: parent.horizontalCenter }
             text: act.caption
             color: act.lit ? Theme.text : Theme.dim
-            font.pixelSize: Theme.px(Theme.phone ? 21 : 17)
+            font.pixelSize: Theme.fs(Theme.phone ? 21 : 17)
             font.bold: act.activeFocus
         }
         // Thin line under the focused one, instead of a button shape.
@@ -672,6 +691,7 @@ FocusScope {
                 readonly property bool chosen: index === page.seasonIndex
                 readonly property bool lit: chosen && seasonTabs.activeFocus
                 Text {
+                    textFormat: Text.PlainText
                     id: tabText
                     anchors.centerIn: parent
                     text: modelData === 0 ? I18n.s.specials : I18n.s.season + " " + modelData
@@ -701,7 +721,7 @@ FocusScope {
         ListView {
             id: episodeList
             anchors { left: parent.left; right: parent.right; top: seasonTabs.bottom; topMargin: Theme.px(22) }
-            height: Theme.px(204) + Theme.px(110)
+            height: Theme.px(204) + Theme.px(page.tight ? 50 : 110)
             orientation: ListView.Horizontal
             model: page.episodes
             spacing: Theme.px(26)
@@ -749,11 +769,11 @@ FocusScope {
                         opacity: status === Image.Ready ? (ep.seen ? 0.45 : 1) : 0
                         Behavior on opacity { NumberAnimation { duration: Theme.normal } }
                     }
-                    Text {   // big episode number on the picture
+                    Text { textFormat: Text.PlainText;   // big episode number on the picture
                         anchors { left: parent.left; bottom: parent.bottom; margins: Theme.px(14) }
                         text: modelData.episode || modelData.number || ""
                         color: "white"; opacity: 0.9
-                        font.pixelSize: Theme.px(46); font.bold: true
+                        font.pixelSize: Theme.fs(46); font.bold: true
                         style: Text.Outline; styleColor: "#a0000000"
                     }
                     Rectangle {   // how far you got
@@ -777,33 +797,38 @@ FocusScope {
                     scale: focused ? 1.2 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.fast } }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         text: "✓"
                         color: tick.focused ? "#111" : ep.seen ? "#0c0d13" : "#d0ffffff"
-                        font.pixelSize: Theme.px(26); font.bold: true
+                        font.pixelSize: Theme.fs(26); font.bold: true
                     }
                     MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(6); onClicked: page.toggleEpisodeSeen(modelData) }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     id: epTitle
                     anchors { left: parent.left; right: epMin.left; rightMargin: Theme.px(10); top: thumb.bottom; topMargin: Theme.px(12) }
                     text: page.epTitle(modelData, ep.info)
                     color: ep.lit ? Theme.text : "#dcdce6"
-                    font.pixelSize: Theme.px(24); font.bold: true
+                    font.pixelSize: Theme.fs(24); font.bold: true
                     elide: Text.ElideRight
                 }
                 Text {
+                    textFormat: Text.PlainText
                     id: epMin
                     anchors { right: parent.right; baseline: epTitle.baseline }
                     text: page.epMinutes(modelData)
                     color: Theme.accent2
-                    font.pixelSize: Theme.px(18); font.bold: true
+                    font.pixelSize: Theme.fs(18); font.bold: true
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors { left: parent.left; right: parent.right; top: epTitle.bottom; topMargin: Theme.px(6) }
+                    visible: !page.tight
                     text: ep.info.overview || modelData.overview || modelData.description || ""
                     color: Theme.dim
-                    font.pixelSize: Theme.px(18)
+                    font.pixelSize: Theme.fs(18)
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
@@ -889,6 +914,7 @@ FocusScope {
                         sourceSize.height: 260
                     }
                     Text {
+                        textFormat: Text.PlainText
                         visible: !plogo.visible
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.px(30) }
                         horizontalAlignment: Text.AlignHCenter
@@ -904,6 +930,7 @@ FocusScope {
 
                 // 2024 · 167 min · ★ 8.4 · Ação, Drama
                 Text {
+                    textFormat: Text.PlainText
                     x: Theme.px(30); width: parent.width - Theme.px(60)
                     horizontalAlignment: Text.AlignHCenter
                     text: {
@@ -923,8 +950,8 @@ FocusScope {
                 Item {
                     id: actionsSlot
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: actions.width
-                    height: actions.height + Theme.px(8)
+                    width: actions.width * actions.scale
+                    height: actions.height * actions.scale + Theme.px(8)
                 }
 
                 PlayAction {
@@ -937,6 +964,7 @@ FocusScope {
                 }
 
                 Text {
+                    textFormat: Text.PlainText
                     id: synopsis
                     property bool open: false
                     x: Theme.px(30); width: parent.width - Theme.px(60)
@@ -962,11 +990,13 @@ FocusScope {
                         x: Theme.px(30); width: pcol.width - Theme.px(60)
                         spacing: Theme.px(6)
                         Text {
+                            textFormat: Text.PlainText
                             text: modelData.label.toUpperCase()
                             color: Theme.dim
                             font.pixelSize: Theme.fontSmall; font.bold: true; font.letterSpacing: Theme.px(1)
                         }
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             text: [].concat(modelData.names).slice(0, 8).join("  ·  ")
                             color: Theme.text
@@ -999,10 +1029,11 @@ FocusScope {
                                 readonly property bool on: index === page.seasonIndex
                                 width: st.implicitWidth; height: pseasons.height
                                 Text {
+                                    textFormat: Text.PlainText
                                     id: st
                                     text: modelData === 0 ? I18n.s.specials : I18n.s.season + " " + modelData
                                     color: parent.on ? Theme.text : Theme.dim
-                                    font.pixelSize: Theme.px(30); font.bold: parent.on
+                                    font.pixelSize: Theme.fs(30); font.bold: parent.on
                                 }
                                 Rectangle {
                                     anchors { top: st.bottom; topMargin: Theme.px(8); horizontalCenter: st.horizontalCenter }
@@ -1039,10 +1070,11 @@ FocusScope {
                                 opacity: status === Image.Ready ? (pep.seen ? 0.45 : 1) : 0
                             }
                             Text {
+                                textFormat: Text.PlainText
                                 anchors { left: parent.left; bottom: parent.bottom; margins: Theme.px(10) }
                                 text: pep.modelData.episode || pep.modelData.number || ""
                                 color: "white"
-                                font.pixelSize: Theme.px(34); font.bold: true
+                                font.pixelSize: Theme.fs(34); font.bold: true
                                 style: Text.Outline; styleColor: "#a0000000"
                             }
                             Rectangle {   // how far you got
@@ -1059,6 +1091,7 @@ FocusScope {
                             anchors { left: pthumb.right; leftMargin: Theme.px(20); right: ptick.left; rightMargin: Theme.px(10) }
                             spacing: Theme.px(4)
                             Text {
+                                textFormat: Text.PlainText
                                 width: parent.width
                                 text: page.epTitle(pep.modelData, pep.info).replace(/^\d+\. /, "")
                                 color: Theme.text
@@ -1066,6 +1099,7 @@ FocusScope {
                                 elide: Text.ElideRight
                             }
                             Text {
+                                textFormat: Text.PlainText
                                 width: parent.width
                                 text: [page.epMinutes(pep.modelData),
                                        pep.modelData.released ? new Date(pep.modelData.released).toLocaleDateString(Qt.locale(), Locale.ShortFormat) : ""]
@@ -1074,6 +1108,7 @@ FocusScope {
                                 font.pixelSize: Theme.fontSmall
                             }
                             Text {
+                                textFormat: Text.PlainText
                                 width: parent.width
                                 text: pep.info.overview || pep.modelData.overview || pep.modelData.description || ""
                                 color: Theme.dim
@@ -1086,11 +1121,12 @@ FocusScope {
                         MouseArea { anchors.fill: parent; onClicked: page.playEpisode(pep.modelData) }
                         // ✓ watched: this episode only.
                         Text {
+                            textFormat: Text.PlainText
                             id: ptick
                             anchors { right: parent.right; verticalCenter: pthumb.verticalCenter }
                             text: "✓"
                             color: pep.seen ? "#4ade80" : "#60ffffff"
-                            font.pixelSize: Theme.px(40); font.bold: true
+                            font.pixelSize: Theme.fs(40); font.bold: true
                             MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(20); onClicked: page.toggleEpisodeSeen(pep.modelData) }
                         }
                     }

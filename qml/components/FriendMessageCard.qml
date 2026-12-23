@@ -129,6 +129,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.px(6)
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 horizontalAlignment: Theme.phone ? Text.AlignLeft : Text.AlignRight
                 text: card.heading
@@ -137,6 +138,7 @@ Item {
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 horizontalAlignment: Theme.phone ? Text.AlignLeft : Text.AlignRight
                 text: card.line
@@ -147,6 +149,7 @@ Item {
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 visible: !Theme.phone
                 horizontalAlignment: Text.AlignRight

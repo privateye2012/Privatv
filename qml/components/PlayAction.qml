@@ -75,14 +75,19 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.px(2)
             Text {
+                textFormat: Text.PlainText
                 text: act.title
                 color: "white"
                 font.pixelSize: Theme.fontLarge
                 font.bold: true
             }
             Text {
+                textFormat: Text.PlainText
                 visible: act.detail !== ""
                 text: act.detail
+                // Phone: never past the edge of the screen.
+                width: Theme.phone && act.width > 0 ? Math.min(implicitWidth, act.width - Theme.px(110)) : implicitWidth
+                elide: Text.ElideRight
                 color: act.lit || Theme.phone ? Theme.text : Theme.dim
                 font.pixelSize: Theme.fontSmall
                 Behavior on color { ColorAnimation { duration: Theme.fast } }

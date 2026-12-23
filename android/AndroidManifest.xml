@@ -33,7 +33,8 @@
         android:hardwareAccelerated="true"
         android:usesCleartextTraffic="true"
         android:allowNativeHeapPointerTagging="false"
-        android:allowBackup="true">
+        android:allowBackup="false"
+        android:fullBackupContent="false">
 
         <activity
             android:name="pt.jimmy.tv.JimmyActivity"

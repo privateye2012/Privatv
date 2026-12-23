@@ -6,6 +6,7 @@
 #include <QMutex>
 #include <QNetworkReply>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QSslSocket>
 #include <QStandardPaths>
 #include <QSysInfo>
@@ -44,8 +45,20 @@ std::atomic<qint64> g_beat{0};          // the app's last sign of life (ms)
 std::atomic<qint64> g_drawing{0};       // drawing a video frame since (0: no)
 QElapsedTimer g_clock;
 
-void handler(QtMsgType type, const QMessageLogContext &ctx, const QString &msg)
+// The log is shown on the screen and people send photos of it: of an
+// address only the site stays (the rest may carry a key or a password).
+QString withoutLinks(QString msg)
 {
+    static const QRegularExpression link(QStringLiteral("([a-z][a-z0-9+.-]*://)(?:[^/\\s@\"']*@)?([^/?#\\s\"')]+)[/?#][^\\s\"')]+"),
+                                         QRegularExpression::CaseInsensitiveOption);
+    if (msg.contains(QLatin1String("://")) && !msg.contains(QLatin1String("qrc:/")))
+        msg.replace(link, QStringLiteral("\\1\\2/…"));
+    return msg;
+}
+
+void handler(QtMsgType type, const QMessageLogContext &ctx, const QString &text)
+{
+    const QString msg = withoutLinks(text);
     static const char *kinds[] = {"D", "W", "C", "F", "I"};
     const QString line = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss ")) +
                          QLatin1String(kinds[qBound(0, int(type), 4)]) + QLatin1Char(' ') + msg.left(1200);

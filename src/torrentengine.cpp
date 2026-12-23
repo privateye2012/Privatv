@@ -1,4 +1,5 @@
 #include "torrentengine.h"
+#include "netguard.h"
 #include "playback.h"
 #include "lan.h"
 #include "paths.h"
@@ -542,7 +543,8 @@ TorrentEngine::TorrentEngine(Settings *settings, QObject *parent)
     m_dir = Paths::cacheDir() + QStringLiteral("/torrents");
     QDir(m_dir).removeRecursively(); // left-overs from last time
     QDir().mkpath(m_dir);
-    m_token = QByteArray::number(QRandomGenerator::global()->generate64(), 36);
+    m_token = QByteArray::number(QRandomGenerator::system()->generate64(), 36)
+              + QByteArray::number(QRandomGenerator::system()->generate64(), 36);
 
     // Listen where the streaming-server setting points, if it is this box.
     const QUrl server(settings->value("streamingServer").toString());
@@ -555,8 +557,9 @@ TorrentEngine::TorrentEngine(Settings *settings, QObject *parent)
                      "another one is probably running there and will be used.",
                      port, qPrintable(m_server->errorString()));
         connect(m_server, &QTcpServer::newConnection, this, [this] {
-            while (QTcpSocket *s = m_server->nextPendingConnection())
-                onConnection(s);
+            while (m_server->hasPendingConnections())
+                if (QTcpSocket *s = NetGuard::accept(m_server, 200, 60))
+                    onConnection(s);
         });
     }
 
@@ -706,6 +709,7 @@ void TorrentEngine::onConnection(QTcpSocket *s)
             return;
         }
         s->setProperty("handled", true);
+        s->setProperty("asked", true);
         Request r;
         const QList<QByteArray> lines = buf.left(end).split('\n');
         const QList<QByteArray> first = lines.value(0).trimmed().split(' ');
@@ -725,15 +729,24 @@ void TorrentEngine::onConnection(QTcpSocket *s)
             return;
         }
 
+        if (!NetGuard::allowed(r.headers)) {
+            simpleReply(s, 403, "Forbidden");
+            return;
+        }
+
         if (r.path == "/ping") {
             simpleReply(s, 200, "OK", R"({"ok":true,"engine":"privatv"})");
             return;
         }
         const QString sub = r.query.queryItemValue("sub", QUrl::FullyDecoded);
-        if (!sub.isEmpty())
+        if (!sub.isEmpty() && !sub.contains(QLatin1Char('\r')) && !sub.contains(QLatin1Char('\n')))
             r.extraHeaders = "CaptionInfo.sec: " + sub.toUtf8() + "\r\n";
-        if (r.path == "/sub" || r.path == "/probe" || r.path == "/remux") {
-            if (r.query.queryItemValue("t").toUtf8() != m_token) {
+        if (r.path == "/sub" || r.path == "/probe" || r.path == "/remux" || r.path == "/proxy") {
+            // Only addresses this app itself handed out: a device in the
+            // house cannot use the box to reach any other.
+            const QString wanted = r.query.queryItemValue(r.path == "/probe" || r.path == "/remux" ? "src" : "u",
+                                                          QUrl::FullyDecoded);
+            if (!NetGuard::same(r.query.queryItemValue("t").toUtf8(), m_token) || !m_given.contains(wanted)) {
                 simpleReply(s, 403, "Forbidden");
                 return;
             }
@@ -766,7 +779,9 @@ void TorrentEngine::onConnection(QTcpSocket *s)
                 simpleReply(s, 400, "Bad Request");
                 return;
             }
-            QStringList input;
+            // Nothing but the network: a playlist must not read the box's files.
+            QStringList input{QStringLiteral("-protocol_whitelist"),
+                              QStringLiteral("http,https,tcp,tls,httpproxy,crypto,hls,data")};
             const QStringList hdrs = r.query.allQueryItemValues("h", QUrl::FullyDecoded);
             if (!hdrs.isEmpty())
                 input << QStringLiteral("-headers") << hdrs.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n");
@@ -801,10 +816,6 @@ void TorrentEngine::onConnection(QTcpSocket *s)
             return;
         }
         if (r.path == "/proxy") {
-            if (r.query.queryItemValue("t").toUtf8() != m_token) {
-                simpleReply(s, 403, "Forbidden");
-                return;
-            }
             const QUrl url(r.query.queryItemValue("u", QUrl::FullyDecoded));
             if (url.scheme() != QLatin1String("http") && url.scheme() != QLatin1String("https")) {
                 simpleReply(s, 400, "Bad Request");
@@ -837,8 +848,18 @@ void TorrentEngine::onConnection(QTcpSocket *s)
     });
 }
 
-QString TorrentEngine::lanUrl(const QString &url, const QStringList &headers) const
+void TorrentEngine::allow(const QString &url)
 {
+    if (url.isEmpty())
+        return;
+    if (m_given.size() > 20000)
+        m_given.clear();
+    m_given.insert(url);
+}
+
+QString TorrentEngine::lanUrl(const QString &url, const QStringList &headers)
+{
+    allow(url);
     const QUrl u(url);
     const QString host = u.host();
     const bool local = host == QLatin1String("127.0.0.1") || host == QLatin1String("localhost");
@@ -866,6 +887,22 @@ void TorrentEngine::warmNext(const QString &url)
     const QString hash = QUrl(url).path().section(QLatin1Char('/'), 1, 1).toLower();
     if (m_torrents.contains(hash))
         m_torrents[hash]->keepUntil = QDateTime::currentMSecsSinceEpoch() + 3 * 60 * 1000;
+}
+
+void TorrentEngine::warmSpare(const QString &url)
+{
+    warm(url);
+    m_spare = QUrl(url).path().section(QLatin1Char('/'), 1, 1).toLower();
+    if (m_torrents.contains(m_spare))
+        m_torrents[m_spare]->keepUntil = QDateTime::currentMSecsSinceEpoch() + 90 * 1000;
+}
+
+void TorrentEngine::dropSpare()
+{
+    // (Being played after all: it stays, like any other.)
+    if (m_torrents.contains(m_spare))
+        m_torrents[m_spare]->keepUntil = 0;
+    m_spare.clear();
 }
 
 void TorrentEngine::warm(const QString &url)

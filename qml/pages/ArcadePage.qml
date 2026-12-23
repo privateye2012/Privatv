@@ -155,8 +155,9 @@ FocusScope {
             anchors { left: headDog.right; leftMargin: Theme.px(24); top: parent.top }
             width: Theme.phone ? header.width - headDog.width - Theme.px(24) : implicitWidth
             spacing: Theme.px(6)
-            Text { text: I18n.s.arcadeTitle; color: Theme.text; font.pixelSize: Theme.phone ? Theme.fontTitle * 0.8 : Theme.fontTitle; font.bold: true }
+            Text { textFormat: Text.PlainText; text: I18n.s.arcadeTitle; color: Theme.text; font.pixelSize: Theme.phone ? Theme.fontTitle * 0.8 : Theme.fontTitle; font.bold: true }
             Text {
+                textFormat: Text.PlainText
                 width: Theme.phone ? parent.width : implicitWidth
                 wrapMode: Theme.phone ? Text.WordWrap : Text.NoWrap
                 text: page.ranked ? I18n.s.arcadeSubtitle : I18n.s.arcadeSubtitleLocal
@@ -205,6 +206,7 @@ FocusScope {
             y: Theme.phone ? Math.max(headDog.y + headDog.height, headCol.height) + Theme.px(16) : 0
             spacing: Theme.px(4)
             Text {
+                textFormat: Text.PlainText
                 anchors.right: Theme.phone ? undefined : parent.right
                 text: (page.prize ? I18n.s.arcadePrizeOf : I18n.s.arcadeRankingOf).replace("%1", page.monthName(Arcade.month))
                 color: "#fbbf24"; font.pixelSize: Theme.fontSmall; font.bold: true
@@ -214,6 +216,7 @@ FocusScope {
                 anchors.right: Theme.phone ? undefined : parent.right
                 spacing: Theme.px(14)
                 Text {
+                    textFormat: Text.PlainText
                     anchors.baseline: daysText.baseline
                     text: page.prize || I18n.s.arcadeGlory
                     color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
@@ -221,6 +224,7 @@ FocusScope {
                     elide: Text.ElideRight
                 }
                 Text {
+                    textFormat: Text.PlainText
                     id: daysText
                     text: Arcade.daysLeft === 1 ? I18n.s.arcadeLastDay : I18n.s.arcadeDaysLeft.replace("%1", Arcade.daysLeft)
                     color: Theme.accent2; font.pixelSize: Theme.fontLarge; font.bold: true
@@ -230,6 +234,7 @@ FocusScope {
                 anchors.right: Theme.phone ? undefined : parent.right
                 spacing: Theme.px(6)
                 Text {
+                    textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     text: Arcade.online ? I18n.s.arcadePlayingAs : I18n.s.arcadeGuest
                     color: Theme.dim; font.pixelSize: Theme.fontSmall
@@ -331,13 +336,14 @@ FocusScope {
                     anchors { top: art.bottom; topMargin: Theme.px(14); left: parent.left; right: parent.right }
                     spacing: Theme.px(4)
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         elide: Text.ElideRight
                         text: I18n.s["game_" + card.modelData]
                         color: card.activeFocus ? "white" : Theme.text
                         font.pixelSize: Theme.phone ? Theme.fontNormal * 1.1 : Theme.fontLarge * 0.9; font.bold: true
                     }
-                    Text {   // ranking off: the record of this box
+                    Text { textFormat: Text.PlainText;   // ranking off: the record of this box
                         visible: !page.ranked
                         width: parent.width
                         elide: Text.ElideRight
@@ -350,12 +356,13 @@ FocusScope {
                         visible: page.ranked
                         width: parent.width
                         elide: Text.ElideRight
-                        text: card.topRows.length ? "<font color='#fbbf24'>1.º</font> " + card.topRows[0].name + "  ·  " + page.fmt(card.topRows[0].score)
+                        text: card.topRows.length ? "<font color='#fbbf24'>1.º</font> " + page.esc(card.topRows[0].name) + "  ·  " + page.fmt(card.topRows[0].score)
                                               : I18n.s.arcadeNobodyYet
                         textFormat: Text.StyledText
                         color: Theme.text; font.pixelSize: Theme.fontSmall
                     }
                     Text {
+                        textFormat: Text.PlainText
                         visible: page.ranked
                         width: parent.width
                         elide: Text.ElideRight
@@ -388,6 +395,7 @@ FocusScope {
             id: boardHead
             spacing: Theme.px(20)
             Text {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: I18n.s.arcadeRanking.replace("%1", page.monthName(page.shownMonth)) + "  ·  " + I18n.s["game_" + page.game]
                 color: page.tintOf(page.game); font.pixelSize: Theme.fontNormal; font.bold: true
@@ -404,6 +412,7 @@ FocusScope {
         }
         // Who won that month (past months).
         Text {
+            textFormat: Text.PlainText
             id: winnerLine
             anchors { top: boardHead.bottom; topMargin: Theme.px(2) }
             visible: page.pastMonth
@@ -450,6 +459,7 @@ FocusScope {
                     width: Theme.px(42); height: width; radius: width / 2
                     color: line.index === 0 ? "#fbbf24" : line.index === 1 ? "#cbd5e1" : line.index === 2 ? "#d97706" : "transparent"
                     Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         text: line.index + 1
                         color: line.index < 3 ? "#111" : Theme.dim
@@ -457,6 +467,7 @@ FocusScope {
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors { left: medal.right; leftMargin: Theme.px(18); verticalCenter: parent.verticalCenter }
                     width: parent.width * 0.42
                     elide: Text.ElideRight
@@ -465,11 +476,13 @@ FocusScope {
                     font.pixelSize: Theme.fontNormal; font.bold: line.index < 3 || line.modelData.me
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors { right: scoreText.left; rightMargin: Theme.px(26); verticalCenter: parent.verticalCenter }
                     text: (line.modelData.won ? "★ " : "") + I18n.s.arcadeLevelShort.replace("%1", line.modelData.level)
                     color: line.modelData.won ? "#fbbf24" : Theme.dim; font.pixelSize: Theme.fontSmall
                 }
                 Text {
+                    textFormat: Text.PlainText
                     id: scoreText
                     anchors { right: acts.left; rightMargin: Theme.px(26); verticalCenter: parent.verticalCenter }
                     text: page.fmt(line.modelData.score)
@@ -489,7 +502,7 @@ FocusScope {
                             required property int index
                             readonly property bool on: line.lit && line.act === index
                             width: t.implicitWidth; height: t.implicitHeight + Theme.px(10)
-                            Text { id: t; text: modelData; color: parent.on ? "white" : "#b4b4c4"; font.pixelSize: Theme.fontSmall; font.bold: parent.on }
+                            Text { textFormat: Text.PlainText; id: t; text: modelData; color: parent.on ? "white" : "#b4b4c4"; font.pixelSize: Theme.fontSmall; font.bold: parent.on }
                             Rectangle {
                                 anchors.bottom: parent.bottom
                                 height: Theme.px(3); radius: height / 2
@@ -506,6 +519,7 @@ FocusScope {
             }
         }
         Text {
+            textFormat: Text.PlainText
             visible: board.count === 0
             anchors { top: boardHead.bottom; topMargin: Theme.px(40); left: parent.left; leftMargin: Theme.px(10) }
             width: parent.width * 0.9
@@ -519,7 +533,8 @@ FocusScope {
 
     // Ranking off: the records stay on this box.
     Text {
-        visible: !page.ranked
+        textFormat: Text.PlainText
+        visible: !page.ranked && y + height < page.height      // (left out where there is no room)
         anchors { left: parent.left; leftMargin: Theme.px(Theme.phone ? 24 : 60); right: parent.right; rightMargin: Theme.px(Theme.phone ? 24 : 60)
                   top: cardRow.bottom; topMargin: Theme.px(40) }
         wrapMode: Text.WordWrap
@@ -534,6 +549,7 @@ FocusScope {
         anchors { left: boardArea.right; leftMargin: Theme.px(50); right: parent.right; rightMargin: Theme.px(60); top: boardArea.top }
         spacing: Theme.px(12)
         Text {
+            textFormat: Text.PlainText
             text: I18n.s.arcadeWinnersOf.replace("%1", page.monthName(Arcade.lastMonth))
             color: Theme.dim; font.pixelSize: Theme.fontSmall; font.bold: true
         }
@@ -545,6 +561,7 @@ FocusScope {
                 spacing: Theme.px(12)
                 Rectangle { anchors.verticalCenter: parent.verticalCenter; width: Theme.px(10); height: width; radius: width / 2; color: page.tintOf(parent.modelData) }
                 Text {
+                    textFormat: Text.PlainText
                     text: I18n.s["game_" + parent.modelData] + ":  " + (parent.w ? "🏆 " + parent.w.name + "  ·  " + page.fmt(parent.w.score) : "—")
                     color: parent.w ? Theme.text : Theme.dim; font.pixelSize: Theme.fontSmall
                 }
@@ -552,23 +569,26 @@ FocusScope {
         }
         Item { width: 1; height: Theme.px(12) }
         Text {
+            textFormat: Text.PlainText
             visible: Arcade.prizes > 0
             text: "🎁  " + I18n.s.arcadePrizesWon.replace("%1", Arcade.prizes)
             color: "#4ade80"; font.pixelSize: Theme.fontNormal; font.bold: true
         }
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             wrapMode: Text.WordWrap
             text: I18n.s.arcadeHowPrize
-            color: Theme.dim; font.pixelSize: Theme.px(18)
+            color: Theme.dim; font.pixelSize: Theme.fs(18)
             lineHeight: 1.15
         }
         Text {
+            textFormat: Text.PlainText
             visible: Arcade.isAdmin
             width: parent.width
             wrapMode: Text.WordWrap
             text: "◆  " + I18n.s.arcadeAdminHint
-            color: "#fbbf24"; font.pixelSize: Theme.px(18)
+            color: "#fbbf24"; font.pixelSize: Theme.fs(18)
         }
     }
 
@@ -585,8 +605,8 @@ FocusScope {
             anchors.centerIn: parent
             width: Math.min(parent.width - Theme.px(40), Theme.px(900))
             spacing: Theme.px(18)
-            Text { text: I18n.s.arcadeNameTitle; color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true }
-            Text { width: parent.width; wrapMode: Text.WordWrap; text: I18n.s.arcadeNameHint; color: Theme.dim; font.pixelSize: Theme.fontSmall }
+            Text { textFormat: Text.PlainText; text: I18n.s.arcadeNameTitle; color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true }
+            Text { textFormat: Text.PlainText; width: parent.width; wrapMode: Text.WordWrap; text: I18n.s.arcadeNameHint; color: Theme.dim; font.pixelSize: Theme.fontSmall }
             TextRow {
                 id: nameField
                 width: parent.width

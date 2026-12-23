@@ -67,6 +67,15 @@ public:
     void enrichList(const QJsonArray &items, std::function<void(QJsonArray)> done);
     void enrichOne(const QJsonObject &item, std::function<void(QJsonObject)> done);
 
+    // Wikipedia and Wikidata, for whoever needs them (LocalJimmy).
+    void getJson(const QUrl &url, std::function<void(bool ok, QJsonObject)> done);
+    static QString wikidataApi();
+    static QString wikipediaApi(const QString &lang);
+    // The Wikidata items ("wd:Q2263") someone's name may be.
+    void whoIs(const QString &name, std::function<void(QStringList)> done);
+    // A question to Wikidata's query service: its rows ([] when it fails).
+    void sparql(const QString &query, std::function<void(QJsonArray)> done);
+
 signals:
     void enabledChanged();
 
@@ -87,10 +96,7 @@ private:
     QJsonObject apply(QJsonObject item) const;
     void loadCache();
     void scheduleSave();
-    void getJson(const QUrl &url, std::function<void(bool ok, QJsonObject)> done);
     void wikiInfo(const QString &id, std::function<void(Wiki)> done);
-    static QString wikidataApi();
-    static QString wikipediaApi(const QString &lang);
     static QString commonsPicture(const QString &file);
     struct CastJob;
     void castFromTmdb(qint64 tmdbId, bool isTv, const QString &id, std::shared_ptr<CastJob> job);

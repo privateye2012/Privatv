@@ -1,4 +1,5 @@
 #pragma once
+#include "netguard.h"
 #include <QObject>
 #include <QHash>
 #include <QJsonObject>
@@ -33,6 +34,7 @@ public:
     void setAi(class AiAssistant *ai) { m_ai = ai; }
     void setAccounts(class Accounts *accounts) { m_accounts = accounts; }
     void setShare(class AddonShare *share) { m_share = share; }
+    void setSources(class SourceStats *sources) { m_sources = sources; }
     void setLibrary(class Library *library) { m_library = library; }
     QStringList addresses() const;
     bool running() const;
@@ -81,6 +83,10 @@ private:
     class Accounts *m_accounts = nullptr;
     class AddonShare *m_share = nullptr;
     class Library *m_library = nullptr;
+    class SourceStats *m_sources = nullptr;
     bool handleShare(QTcpSocket *s, const Request &r);
     QTcpServer *m_server = nullptr;
+    NetGuard::Tries m_tries;          // wrong PINs, by phone
+    NetGuard::Tries m_codeTries;      // wrong share codes
+    qint64 m_lastOffer = 0;
 };

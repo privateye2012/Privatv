@@ -494,6 +494,7 @@ Item {
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     visible: !game.running && !cat.out && game.message === ""
                     x: parent.width * 0.6; y: -parent.height * 0.2
                     text: "z"
@@ -533,6 +534,7 @@ Item {
             border.color: Theme.accent
             border.width: 2
             Text {
+                textFormat: Text.PlainText
                 id: msgText
                 anchors.centerIn: parent
                 text: game.message

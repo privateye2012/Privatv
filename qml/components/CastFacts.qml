@@ -95,6 +95,7 @@ Item {
             height: Math.round(width * 1.25)
             color: "#26ffffff"
             Text {
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 visible: face.status !== Image.Ready
                 text: cf.card ? cf.card.name.split(" ").filter(function(w) { return w }).map(function(w) { return w[0] }).slice(0, 2).join("") : ""
@@ -124,18 +125,21 @@ Item {
             spacing: cf.s(6)
             readonly property int align: cf.side ? Text.AlignHCenter : Text.AlignLeft
             Text {
+                textFormat: Text.PlainText
                 width: parent.width; horizontalAlignment: words.align
                 text: I18n.s.castTitle
                 color: Theme.accent2; font.pixelSize: cf.s(18); font.bold: true
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width; horizontalAlignment: words.align
                 text: cf.card ? cf.card.name : ""
                 color: "white"; font.pixelSize: cf.s(30); font.bold: true
                 wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 visible: text !== ""
                 width: parent.width; horizontalAlignment: words.align
                 text: cf.card && cf.card.character ? I18n.s.castAs.replace("%1", cf.card.character) : ""
@@ -143,6 +147,7 @@ Item {
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 visible: text !== ""
                 width: parent.width; horizontalAlignment: words.align
                 topPadding: cf.s(8)

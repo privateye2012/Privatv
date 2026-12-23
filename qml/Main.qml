@@ -22,12 +22,13 @@ ApplicationWindow {
 
     // A phone held upright gets its own layout; turned sideways (or a TV)
     // the TV one. Upright, the screen is laid out 720 units wide (smaller than at first:
-    // 650 made everything too big on phones).
+    // 650 made everything too big on phones); a tablet or an open folding
+    // phone fits more in, instead of everything larger.
     Binding { target: Theme; property: "phone"; value: win.height > win.width }
     Binding {
         target: Theme
         property: "u"
-        value: (Theme.phone ? win.width / 720 : Math.min(win.width / 1920, win.height / 1080)) * (Settings.values.uiScale || 1)
+        value: (Theme.phone ? win.width / (720 + Math.max(0, win.width - 450) * 0.8) : Math.min(win.width / 1920, win.height / 1080)) * (Settings.values.uiScale || 1)
     }
     Component.onCompleted: Theme.nav = win
     // Menu sounds stay quiet while a film or channel is on.
@@ -53,14 +54,18 @@ ApplicationWindow {
         }
     }
     // Screenshot tool (PRIVATV_SHOTS, see main.cpp): one step.
-    //   section:NAME · open:TYPE:ID · call:FUNCTION[:ARG...] (on the page
-    //   shown)
+    //   section:NAME · open:TYPE:ID · call:FUNCTION[:ARG...] ·
+    //   set:PROPERTY:VALUE (on the page shown)
     function devStep(step) {
         var p = String(step).split(":")
         if (p[0] === "section") selectSection(p[1], true)
         else if (p[0] === "open") openItem({ type: p[1], id: p.slice(2).join(":") })
         else if (p[0] === "call" && stack.currentItem && typeof stack.currentItem[p[1]] === "function")
             stack.currentItem[p[1]].apply(stack.currentItem, p.slice(2))
+        else if (p[0] === "catalog") openCatalog({ kind: "preset", items: Library.favorites }, I18n.s.favorites)
+        else if (p[0] === "win") win[p[1]].apply(win, p.slice(2))
+        else if (p[0] === "dialog") ({ account: accountDialog, update: updateDialog, offer: offerDialog })[p[1]].open(false)
+        else if (p[0] === "set" && stack.currentItem) stack.currentItem[p[1]] = p[2]
     }
     function selectSection(s, giveFocus, props) {
         section = s
@@ -277,7 +282,7 @@ ApplicationWindow {
         }
     }
 
-    Toast { id: toastBox }
+    Toast { id: toastBox; above: tabs.visible ? tabs.height : 0 }
     AlertCard { id: alertCard; held: win.fullScreen }
     Connections {
         target: Alerts

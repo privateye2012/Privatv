@@ -39,6 +39,7 @@ FocusScope {
             MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(20); onClicked: Theme.nav.goBack() }
         }
         Text {
+            textFormat: Text.PlainText
             anchors { left: backIcon.right; leftMargin: Theme.px(20); right: parent.right; rightMargin: Theme.px(24); verticalCenter: parent.verticalCenter }
             text: page.title
             color: Theme.text
@@ -72,6 +73,7 @@ FocusScope {
     }
 
     Text {
+        textFormat: Text.PlainText
         anchors.centerIn: grid
         visible: !page.loading && page.items.length === 0
         text: I18n.s.noResults

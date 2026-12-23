@@ -41,19 +41,22 @@ Rectangle {
                     color: parent.on ? Theme.accent2 : Theme.dim
                 }
                 Text {
+                    textFormat: Text.PlainText
                     id: label
                     anchors { horizontalCenter: parent.horizontalCenter; top: icon.bottom; topMargin: 1 }
-                    width: parent.width - 4
+                    width: parent.width - 2
                     horizontalAlignment: Text.AlignHCenter
                     text: I18n.s[modelData.label || modelData.key]
                     color: parent.on ? Theme.text : Theme.dim
                     font.pixelSize: 11
                     font.bold: parent.on
+                    // A long name on a narrow phone: a little smaller, whole.
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8
                     elide: Text.ElideRight
                 }
                 Rectangle {
                     anchors { horizontalCenter: parent.horizontalCenter; top: label.bottom; topMargin: 3 }
-                    width: parent.on ? Math.min(label.implicitWidth, label.width) : 0
+                    width: parent.on ? Math.min(label.contentWidth, label.width) : 0
                     height: 2; radius: 1
                     color: Theme.accent
                     Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }

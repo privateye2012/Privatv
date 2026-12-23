@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.view.WindowManager;
 import java.io.File;
@@ -16,7 +17,9 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 // Small things the app (C++) asks of Android.
 public class JimmyAndroid {
     // While a film plays the screen must not go dark, and a phone shows it
-    // sideways (the menus follow how it is held; a TV is always sideways).
+    // sideways. The menus stay upright on a phone (sideways there is no room:
+    // everything would be tiny); a tablet follows how it is held, and a TV
+    // is always sideways.
     public static void playing(Context c, final boolean on) {
         if (!(c instanceof Activity)) return;
         final Activity a = (Activity) c;
@@ -25,9 +28,29 @@ public class JimmyAndroid {
                 if (on) a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 a.setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                             : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                                             : isPhone(a) ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                                          : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             }
         });
+    }
+
+    // Small, touched, and made to be held upright: never a TV or a TV box,
+    // even one that says it has a touch screen.
+    @SuppressWarnings("deprecation")
+    private static boolean isPhone(Activity a) {
+        try {
+            Configuration c = a.getResources().getConfiguration();
+            if (c.smallestScreenWidthDp >= 600 || !touchScreen(a)
+                || (c.uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION) return false;
+            // Its size as it is made, before being turned.
+            android.view.Display d = a.getWindowManager().getDefaultDisplay();
+            android.graphics.Point p = new android.graphics.Point();
+            d.getRealSize(p);
+            boolean turned = d.getRotation() == android.view.Surface.ROTATION_90 || d.getRotation() == android.view.Surface.ROTATION_270;
+            return turned ? p.x > p.y : p.y > p.x;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // A new version, downloaded to the cache: Android's installer asks the

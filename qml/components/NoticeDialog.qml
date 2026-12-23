@@ -75,6 +75,7 @@ FocusScope {
             }
         }
         Text {
+            textFormat: Text.PlainText
             id: qrCap
             visible: qrBox.visible
             anchors { top: qrBox.bottom; topMargin: Theme.px(12); horizontalCenter: qrBox.horizontalCenter }
@@ -82,7 +83,7 @@ FocusScope {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             text: dlg.qrCaption
-            color: Theme.dim; font.pixelSize: Theme.px(18)
+            color: Theme.dim; font.pixelSize: Theme.fs(18)
         }
 
         Column {
@@ -92,11 +93,13 @@ FocusScope {
             width: box.width - x - box.pad
             spacing: Theme.px(14)
             Text {
+                textFormat: Text.PlainText
                 visible: dlg.tag !== ""
                 text: dlg.tag
                 color: "#fbbf24"; font.pixelSize: Theme.fontSmall; font.bold: true; font.letterSpacing: Theme.px(2)
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: dlg.title
                 color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
@@ -125,16 +128,18 @@ FocusScope {
             }
             // More below: ↓
             Text {
+                textFormat: Text.PlainText
                 visible: flick.contentHeight > flick.height + 2
                 text: flick.contentY + flick.height < flick.contentHeight - 2 ? "↓  " + I18n.s.noticeMore : "↑"
-                color: Theme.accent2; font.pixelSize: Theme.px(18)
+                color: Theme.accent2; font.pixelSize: Theme.fs(18)
             }
             Text {
+                textFormat: Text.PlainText
                 id: noteText
                 visible: dlg.note !== ""
                 width: parent.width
                 text: dlg.note
-                color: Theme.dim; font.pixelSize: Theme.px(18)
+                color: Theme.dim; font.pixelSize: Theme.fs(18)
                 wrapMode: Text.WordWrap
             }
             Row {

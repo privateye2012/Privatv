@@ -142,10 +142,11 @@ FocusScope {
 
     // Replays: who played it, and how fast it goes.
     Text {
+        textFormat: Text.PlainText
         visible: page.replay !== null && page.state_ === "play"
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.px(30) }
         text: "▶ " + host.speed + "×   ·   " + I18n.s.gameReplaySpeed
-        color: "white"; font.pixelSize: Theme.px(24); font.bold: true
+        color: "white"; font.pixelSize: Theme.fs(24); font.bold: true
         style: Text.Outline; styleColor: "#a0000000"
     }
 
@@ -166,27 +167,30 @@ FocusScope {
             spacing: Theme.px(18)
             width: Math.min(parent.width * 0.7, Theme.px(1100))
             Text {
+                textFormat: Text.PlainText
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: page.title
-                color: page.tint; font.pixelSize: Theme.px(88); font.bold: true
+                color: page.tint; font.pixelSize: Theme.fs(88); font.bold: true
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: page.replay ? I18n.s.gameReplayIntro.replace("%1", page.replay.name || "")
                                     .replace("%2", Number(page.replay.score).toLocaleString(Qt.locale(), "f", 0))
                                   : I18n.s["gameHow_" + page.game]
-                color: Theme.text; font.pixelSize: Theme.px(32)
+                color: Theme.text; font.pixelSize: Theme.fs(32)
                 lineHeight: 1.2
             }
             Text {
+                textFormat: Text.PlainText
                 visible: !page.replay
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: I18n.s.gameRulesAll + (Arcade.rankingOn ? " " + I18n.s.gameSameCourse : "")
-                color: Theme.dim; font.pixelSize: Theme.px(24)
+                color: Theme.dim; font.pixelSize: Theme.fs(24)
             }
             // The sponsor, shown as such (no wait, no sound).
             Text {
@@ -197,13 +201,14 @@ FocusScope {
                 text: "<font color='#fbbf24'>" + I18n.s.sponsorTag + "</font>   " + I18n.s.sponsorArcadeBy.replace("%1", page.esc(Arcade.config.sponsorName))
                       + (Arcade.config.sponsorText ? "  ·  " + page.esc(Arcade.config.sponsorText) : "")
                 textFormat: Text.StyledText
-                color: Theme.dim; font.pixelSize: Theme.px(22)
+                color: Theme.dim; font.pixelSize: Theme.fs(22)
             }
             Text {
+                textFormat: Text.PlainText
                 visible: !page.replay && host.best > 0
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: (Arcade.rankingOn ? I18n.s.gameYourBest : I18n.s.gameYourRecord).replace("%1", host.best.toLocaleString(Qt.locale(), "f", 0))
-                color: "#fbbf24"; font.pixelSize: Theme.px(28); font.bold: true
+                color: "#fbbf24"; font.pixelSize: Theme.fs(28); font.bold: true
             }
             Item { width: 1; height: Theme.px(10) }
             TvButton {
@@ -225,9 +230,10 @@ FocusScope {
             anchors.centerIn: parent
             spacing: Theme.px(26)
             Text {
+                textFormat: Text.PlainText
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: I18n.s.gamePaused
-                color: "white"; font.pixelSize: Theme.px(80); font.bold: true
+                color: "white"; font.pixelSize: Theme.fs(80); font.bold: true
             }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -268,31 +274,36 @@ FocusScope {
             spacing: Theme.px(16)
             width: Math.min(parent.width * 0.8, Theme.px(1200))
             Text {
+                textFormat: Text.PlainText
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: page.replay ? I18n.s.gameReplayEnd
                       : (host.frame, host.s && host.s.won) ? I18n.s.gameWon : I18n.s.gameOver
                 color: (host.frame, host.s && host.s.won) ? "#fbbf24" : "white"
-                font.pixelSize: Theme.px(64); font.bold: true
+                font.pixelSize: Theme.fs(64); font.bold: true
             }
             Text {
+                textFormat: Text.PlainText
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: (host.frame, host.s ? host.s.score.toLocaleString(Qt.locale(), "f", 0) : "")
-                color: page.tint; font.pixelSize: Theme.px(140); font.bold: true
+                color: page.tint; font.pixelSize: Theme.fs(140); font.bold: true
             }
             Text {
+                textFormat: Text.PlainText
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: (host.frame, host.s ? I18n.s.gameReached.replace("%1", host.s.level).replace("%2", Games.LEVELS) : "")
-                color: Theme.dim; font.pixelSize: Theme.px(28)
+                color: Theme.dim; font.pixelSize: Theme.fs(28)
             }
             // A replay: does it really reach the score it claims?
             Text {
+                textFormat: Text.PlainText
                 visible: page.replay !== null
                 anchors.horizontalCenter: parent.horizontalCenter
                 readonly property bool ok: (host.frame, host.s && page.replay && host.s.score === Number(page.replay.score))
                 text: ok ? "✓  " + I18n.s.gameVerified : "✗  " + I18n.s.gameNotVerified
-                color: ok ? "#4ade80" : "#f87171"; font.pixelSize: Theme.px(32); font.bold: true
+                color: ok ? "#4ade80" : "#f87171"; font.pixelSize: Theme.fs(32); font.bold: true
             }
             Text {
+                textFormat: Text.PlainText
                 visible: !page.replay
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: parent.width
@@ -308,14 +319,15 @@ FocusScope {
                       : (o.record ? "★  " + I18n.s.gameNewRecord + "   ·   " : "")
                         + (o.rank === 1 ? I18n.s.gameFirst : I18n.s.gameRank.replace("%1", o.rank))
                 color: o && o.record ? "#fbbf24" : Theme.text
-                font.pixelSize: Theme.px(34); font.bold: true
+                font.pixelSize: Theme.fs(34); font.bold: true
             }
             Text {
+                textFormat: Text.PlainText
                 visible: !page.replay && page.outcome !== null && page.outcome.online === true && page.outcome.ok === true
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: Arcade.config.prize ? I18n.s.gamePrizeLine.replace("%1", Arcade.daysLeft).replace("%2", Arcade.config.prize)
                                           : I18n.s.gameGloryLine.replace("%1", Arcade.daysLeft)
-                color: Theme.dim; font.pixelSize: Theme.px(24)
+                color: Theme.dim; font.pixelSize: Theme.fs(24)
             }
             Item { width: 1; height: Theme.px(14) }
             Row {

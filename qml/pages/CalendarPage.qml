@@ -244,12 +244,14 @@ FocusScope {
         y: Theme.phone ? Theme.px(24) : Theme.px(38)
         spacing: Theme.px(2)
         Text {
+            textFormat: Text.PlainText
             text: I18n.s.calendar
             color: Theme.text
             font.pixelSize: Theme.fontTitle * 0.82
             font.bold: true
         }
         Text {
+            textFormat: Text.PlainText
             text: "JIMMY · " + I18n.s.calendarTagline
             color: Theme.accent2
             font.pixelSize: Theme.fontSmall
@@ -349,6 +351,7 @@ FocusScope {
         }
         // Loading the dates: a small word next to the filters.
         Text {
+            textFormat: Text.PlainText
             visible: page.loading
             anchors.verticalCenter: parent.verticalCenter
             leftPadding: Theme.px(16)
@@ -371,7 +374,11 @@ FocusScope {
 
     FocusScope {
         id: grid
-        anchors { left: head.left; top: filters.bottom; topMargin: Theme.px(22); bottom: parent.bottom; bottomMargin: Theme.phone ? parent.height * 0.36 : Theme.px(36) }
+        anchors { left: head.left; top: filters.bottom; topMargin: Theme.px(22); bottom: parent.bottom
+                  // On a phone the day's list is below: the days get what they
+                  // need to be read and touched, the list the rest.
+                  bottomMargin: Theme.phone ? Math.max(Theme.px(150), Math.min(parent.height * 0.36, parent.height - filters.y - filters.height - Theme.px(22) - Theme.px(96) - 6 * Theme.px(68)))
+                                            : Theme.px(36) }
         width: Theme.phone ? parent.width - Theme.px(48) : parent.width * 0.6
         focus: true
         // On the month bar (‹ Dezembro 2026 ›) instead of on a day.
@@ -394,14 +401,16 @@ FocusScope {
                 border.color: monthBar.lit ? Theme.focus : "transparent"
             }
             Text {
+                textFormat: Text.PlainText
                 id: prevMonth
                 anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 text: "‹"
                 color: prevMouse.containsMouse || monthBar.lit ? Theme.text : Theme.dim
                 font.pixelSize: Theme.fontLarge * 1.3
-                MouseArea { id: prevMouse; anchors.fill: parent; anchors.margins: -Theme.px(12); hoverEnabled: true; onClicked: page.moveMonths(-1) }
+                MouseArea { id: prevMouse; anchors.fill: parent; anchors.margins: -Theme.px(Theme.phone ? 26 : 12); hoverEnabled: true; onClicked: page.moveMonths(-1) }
             }
             Text {
+                textFormat: Text.PlainText
                 id: monthLabel
                 anchors { left: prevMonth.right; leftMargin: Theme.px(22); verticalCenter: parent.verticalCenter }
                 text: (page.monthNames[page.month] || "") + "  " + page.year
@@ -410,19 +419,21 @@ FocusScope {
                 font.bold: true
                 font.letterSpacing: Theme.px(1)
                 Text {
+                    textFormat: Text.PlainText
                     anchors { left: parent.right; leftMargin: Theme.px(22); verticalCenter: parent.verticalCenter }
                     text: "›"
                     color: nextMouse.containsMouse || monthBar.lit ? Theme.text : Theme.dim
                     font.pixelSize: Theme.fontLarge * 1.3
-                    MouseArea { id: nextMouse; anchors.fill: parent; anchors.margins: -Theme.px(12); hoverEnabled: true; onClicked: page.moveMonths(1) }
+                    MouseArea { id: nextMouse; anchors.fill: parent; anchors.margins: -Theme.px(Theme.phone ? 26 : 12); hoverEnabled: true; onClicked: page.moveMonths(1) }
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                visible: !Theme.phone
+                visible: !Theme.phone && monthLabel.x + monthLabel.width + Theme.px(90) + implicitWidth < parent.width
                 text: monthBar.lit ? I18n.s.calendarMonthKeys : I18n.s.calendarKeys
                 color: Theme.dim
-                font.pixelSize: Theme.px(16)
+                font.pixelSize: Theme.fs(16)
             }
         }
         // Mon..Sun
@@ -432,13 +443,14 @@ FocusScope {
             Repeater {
                 model: page.dayNames
                 Text {
+                    textFormat: Text.PlainText
                     required property string modelData
                     required property int index
                     width: grid.width / 7
                     horizontalAlignment: Text.AlignHCenter
                     text: modelData.toUpperCase()
                     color: index >= 5 ? Theme.accent2 : Theme.dim
-                    font.pixelSize: Theme.px(16)
+                    font.pixelSize: Theme.fs(16)
                     font.bold: true
                     font.letterSpacing: Theme.px(2)
                 }
@@ -469,6 +481,7 @@ FocusScope {
                         border.width: cell.isSel ? Theme.px(3) : cell.isToday ? Theme.px(2) : 0
                         border.color: cell.isSel ? (grid.activeFocus && !grid.onMonthBar ? Theme.focus : Theme.accent2) : Theme.accent
                         Text {
+                            textFormat: Text.PlainText
                             x: Theme.px(12); y: Theme.px(8)
                             text: cell.d.getDate()
                             color: cell.isToday ? Theme.accent2 : Theme.text
@@ -500,11 +513,12 @@ FocusScope {
                                 }
                             }
                             Text {
+                                textFormat: Text.PlainText
                                 visible: cell.list.length > 3
                                 anchors.bottom: parent.bottom
                                 text: "+" + (cell.list.length - 3)
                                 color: Theme.dim
-                                font.pixelSize: Theme.px(15)
+                                font.pixelSize: Theme.fs(15)
                                 font.bold: true
                             }
                         }
@@ -561,15 +575,20 @@ FocusScope {
         anchors { left: Theme.phone ? head.left : grid.right; leftMargin: Theme.phone ? 0 : Theme.px(40); right: parent.right; rightMargin: Theme.phone ? Theme.px(24) : Theme.px(60)
                   top: Theme.phone ? grid.bottom : grid.top; topMargin: Theme.phone ? Theme.px(16) : 0; bottom: parent.bottom; bottomMargin: Theme.px(36) }
         Text {
+            textFormat: Text.PlainText
             id: dayHead
             text: page.dayTitle(page.selected)
             color: Theme.text
             font.pixelSize: Theme.fontLarge
             font.bold: true
+            width: parent.width
+            fontSizeMode: Text.HorizontalFit; minimumPixelSize: Theme.fontSmall
+            elide: Text.ElideRight
             height: Theme.px(56)
             verticalAlignment: Text.AlignVCenter
         }
         Text {
+            textFormat: Text.PlainText
             anchors { top: dayHead.bottom; topMargin: Theme.px(30); left: parent.left; right: parent.right }
             visible: agenda.count === 0
             text: page.loading ? I18n.s.calendarLoading : I18n.s.calendarNothing
@@ -618,6 +637,7 @@ FocusScope {
                     anchors { left: thumb.right; leftMargin: Theme.px(18); right: plats.left; rightMargin: Theme.px(12); verticalCenter: parent.verticalCenter }
                     spacing: Theme.px(6)
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         text: row.modelData.name
                         color: Theme.text
@@ -626,6 +646,7 @@ FocusScope {
                         elide: Text.ElideRight
                     }
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         text: row.modelData.label + (row.modelData.title ? " · " + row.modelData.title : "")
                         color: row.modelData.kind === "movie" ? "#fbbf24" : Theme.accent2
@@ -656,12 +677,13 @@ FocusScope {
                     border.width: 1
                     border.color: row.modelData.followed ? Theme.accent2 : "#40ffffff"
                     Text {
+                        textFormat: Text.PlainText
                         id: badgeText
                         anchors.centerIn: parent
                         text: row.modelData.followed ? "★ " + I18n.s.calendarFollowing
                                                      : (row.modelData.type === "movie" ? I18n.s.movie : I18n.s.show)
                         color: row.modelData.followed ? Theme.accent2 : Theme.dim
-                        font.pixelSize: Theme.px(15)
+                        font.pixelSize: Theme.fs(15)
                     }
                 }
                 MouseArea {
@@ -721,6 +743,7 @@ FocusScope {
             Column {
                 anchors { left: resPoster.right; leftMargin: Theme.px(16); right: parent.right; rightMargin: Theme.px(14); verticalCenter: parent.verticalCenter }
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     text: res.modelData.name || ""
                     color: res.lit ? "#111" : Theme.text
@@ -728,6 +751,7 @@ FocusScope {
                     elide: Text.ElideRight
                 }
                 Text {
+                    textFormat: Text.PlainText
                     text: (res.modelData.type === "movie" ? I18n.s.movie : I18n.s.show) + (res.modelData.releaseInfo ? " · " + res.modelData.releaseInfo : "")
                     color: res.lit ? "#333" : Theme.dim
                     font.pixelSize: Theme.fontSmall
@@ -953,6 +977,7 @@ FocusScope {
                         anchors.centerIn: parent
                         spacing: 0
                         Text {
+                            textFormat: Text.PlainText
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: page.stampMs ? (page.monthNames[new Date(page.stampMs).getMonth()] || "").substring(0, 3).toUpperCase() : ""
                             color: Theme.accent
@@ -960,16 +985,18 @@ FocusScope {
                             font.letterSpacing: Theme.px(3)
                         }
                         Text {
+                            textFormat: Text.PlainText
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: page.stampMs ? new Date(page.stampMs).getDate() : ""
                             color: "#1d1733"
-                            font.pixelSize: Theme.px(76); font.bold: true
+                            font.pixelSize: Theme.fs(76); font.bold: true
                         }
                         Text {
+                            textFormat: Text.PlainText
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: page.stampMs ? new Date(page.stampMs).getFullYear() : ""
                             color: "#6b6385"
-                            font.pixelSize: Theme.px(18)
+                            font.pixelSize: Theme.fs(18)
                         }
                     }
                 }
@@ -979,22 +1006,25 @@ FocusScope {
                     width: (Theme.phone ? card.width - Theme.px(34) : stamp.x - Theme.px(26)) - x
                     spacing: Theme.px(Theme.phone ? 12 : 14)
                     Text {
+                        textFormat: Text.PlainText
                         text: page.letterMeta && page.letterMeta.type === "movie" ? I18n.s.movie.toUpperCase() : I18n.s.show.toUpperCase()
                         color: Theme.accent
-                        font.pixelSize: Theme.px(16); font.bold: true
+                        font.pixelSize: Theme.fs(16); font.bold: true
                         font.letterSpacing: Theme.px(4)
                     }
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         text: page.letterMeta ? (page.letterMeta.name || "") : ""
                         color: "#1d1733"
-                        font.pixelSize: Theme.px(44); font.bold: true
+                        font.pixelSize: Theme.fs(44); font.bold: true
                         wrapMode: Text.WordWrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
                     }
                     // The lines of the letter.
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         visible: !!page.letterInfo.loading
                         text: I18n.s.calendarLoading
@@ -1020,6 +1050,7 @@ FocusScope {
                         when: page.letterInfo.release ? page.whenText(page.letterInfo.release) : ""
                     }
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         visible: !page.letterInfo.loading && !page.letterInfo.next && !page.letterInfo.last && !page.letterInfo.release
                         text: I18n.s.calendarNoDates
@@ -1038,9 +1069,10 @@ FocusScope {
                         visible: !!page.letterMeta && (page.where[page.letterMeta.id] || []).length > 0
                         spacing: Theme.px(6)
                         Text {
+                            textFormat: Text.PlainText
                             text: I18n.s.calendarWhere
                             color: "#8a7fb0"
-                            font.pixelSize: Theme.px(16); font.bold: true
+                            font.pixelSize: Theme.fs(16); font.bold: true
                             font.letterSpacing: Theme.px(2)
                         }
                         Row {
@@ -1056,6 +1088,7 @@ FocusScope {
                         }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         visible: (page.letterInfo.upcoming || 0) > 1
                         text: I18n.s.calendarMore.replace("%1", page.letterInfo.upcoming)
                         color: "#6b6385"
@@ -1073,6 +1106,7 @@ FocusScope {
                         mipmap: true
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.verticalCenter: parent.verticalCenter
                         text: "— " + I18n.s.calendarSigned
                         color: "#6b6385"
@@ -1192,12 +1226,14 @@ FocusScope {
         width: parent ? parent.width : 0
         spacing: Theme.px(2)
         Text {
+            textFormat: Text.PlainText
             text: parent.head
             color: "#8a7fb0"
-            font.pixelSize: Theme.px(16); font.bold: true
+            font.pixelSize: Theme.fs(16); font.bold: true
             font.letterSpacing: Theme.px(2)
         }
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: parent.body
             color: "#1d1733"
@@ -1205,6 +1241,7 @@ FocusScope {
             elide: Text.ElideRight
         }
         Text {
+            textFormat: Text.PlainText
             text: parent.when
             color: Theme.accent
             font.pixelSize: Theme.fontSmall
@@ -1225,6 +1262,7 @@ FocusScope {
         scale: lit ? 1.06 : 1
         Behavior on scale { NumberAnimation { duration: 120 } }
         Text {
+            textFormat: Text.PlainText
             id: lbText
             anchors.centerIn: parent
             text: lb.text

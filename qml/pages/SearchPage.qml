@@ -9,11 +9,10 @@ import PrivaTV.Core
 // chosen category; with a name, the results follow the same filters.
 FocusScope {
     id: page
+    readonly property real side: Theme.px(Theme.phone ? 24 : 60)
     property var groups: []
     property bool searching: false
     property bool thinking: false       // waiting for the AI
-    property string aiError: ""
-    property string understood: ""      // what Jimmy understood, without the AI
 
     readonly property string cinemeta: "https://v3-cinemeta.strem.io/manifest.json"
     // Filters.
@@ -87,326 +86,39 @@ FocusScope {
     readonly property var model: typing || jimmy ? shownGroups : browseRows
 
     // ---------------------------------------------- Jimmy, with or without AI
-    // "What do you feel like watching?": the AI's list goes first.
+    // What he is told or asked goes to Ai, which always answers (with a
+    // service, or Jimmy by himself): some words, a list of titles, or both.
     property string aiAsked: ""
+    property string answer: ""
+    property string aiNote: ""          // why it was not the AI answering
     function askAi(auto) {
         var q = field.text.trim()
-        if (q.length < 3 || q === aiAsked) return
+        if (q.length < 2 || q === aiAsked) return
         aiAsked = q
         thinking = true
-        aiError = ""
-        understood = ""
-        if (!Ai.enabled) { localSuggest(q, auto); return }
+        answer = ""
+        aiNote = ""
         Ai.suggest(q, function(r) {
             if (page.aiAsked !== q) return          // a newer request took over
-            if (!r.ok) {
-                // The AI failed: Jimmy understands what he can himself.
-                if (page.localSuggest(q, auto)) return
-                page.thinking = false
-                if (!(auto && r.error === "none" && page.groups.length)) page.aiError = I18n.s["aiError_" + r.error] || I18n.s.aiError_network
-                return
-            }
             page.thinking = false
-            page.showPicks(r.title || q, r.items, auto)
+            // Not understood, on its own, and the search found something: that.
+            if (r.guess && auto && !page.jimmy && page.groups.length) return
+            page.answer = r.answer || (r.ok ? "" : I18n.s.jimmyNothing)
+            page.aiNote = r.note || ""
+            var rest = page.jimmy ? [] : page.groups.filter(function(g) { return !g.ai })
+            if (r.items && r.items.length)
+                rest = [{ kind: "preset", ai: true, items: r.items, name: r.title || q, type: "" }].concat(rest)
+            page.groups = rest
+            results.currentIndex = 0
+            if (rest.length && (!auto || !field.activeFocus)) results.forceActiveFocus()
         })
-    }
-    function showPicks(title, items, auto) {
-        var rest = page.jimmy ? [] : page.groups.filter(function(g) { return !g.ai })
-        page.groups = [{ kind: "preset", ai: true, items: items, name: title, type: "" }].concat(rest)
-        results.currentIndex = 0
-        if (!auto || !field.activeFocus) results.forceActiveFocus()
-    }
-
-    // What a request asks for, read from its words: the type, the category,
-    // the years and the order. {} when nothing is recognised.
-    function understand(q) {
-        var t = q.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
-        var r = {}
-        if (/\b(filme|filmes|movie|movies|pelicula|peliculas|film|films)\b/.test(t)) r.type = "movie"
-        if (/\b(serie|series|show|shows|temporada|temporadas)\b/.test(t)) r.type = r.type ? "" : "series"
-        var g = [
-            ["Animation", /anima|desenhos|cartoon|dibujos|pixar/],
-            ["Comedy", /comedi|comedy|rir|engracad|divertid|humor|gracios|drole/],
-            ["Family", /famil|infantil|criancas|miudos|kids|ninos|enfant/],
-            ["Horror", /terror|horror|medo|assustador|miedo|peur|zombi/],
-            ["Sci-Fi", /ficcao cientifica|sci.?fi|ciencia ficcion|science.fiction|espaco|extraterrest|aliens?|futurist|robos?/],
-            ["Romance", /romanc|romant|amor|love|amour/],
-            ["Thriller", /suspense|thriller|tensao/],
-            ["Mystery", /misterio|mystery|detetive|detective|policial/],
-            ["Crime", /crime|mafia|gangster|assalto|heist|criminal/],
-            ["Action", /acao|accao|action|accion|porrada|explos/],
-            ["Adventure", /aventura|adventure|aventure/],
-            ["Fantasy", /fantasia|fantasy|magia|dragoes|dragons/],
-            ["Documentary", /document/],
-            ["War", /guerra|war\b|guerre|militar/],
-            ["History", /histori|epoca|historic/],
-            ["Western", /western|cowboy|faroeste/],
-            ["Biography", /biografi|biopic|vida real|historia verdadeira|true story/],
-            ["Sport", /desport|futebol|sport|deporte/],
-            ["Drama", /drama/]
-        ]
-        for (var i = 0; i < g.length; ++i) if (g[i][1].test(t)) { r.genre = g[i][0]; break }
-        var dec = t.match(/anos? ?(\d0)\b|\b(\d0)s\b|\b(19|20)(\d)0s\b|anos (19|20)(\d)0\b|decada de (\d0)/)
-        var yr = t.match(/\b(19[2-9]\d|20[0-3]\d)\b/)
-        if (dec) {
-            var d = dec[1] || dec[2] || dec[7]
-            var from = d ? (parseInt(d) >= 30 ? 1900 : 2000) + parseInt(d)
-                         : parseInt((dec[3] || dec[5]) + (dec[4] || dec[6]) + "0")
-            r.from = from; r.to = from + 9
-        } else if (yr) { r.from = r.to = parseInt(yr[1]) }
-        var now = new Date().getFullYear()
-        if (/recente|novo|novidade|este ano|ultim|new|latest|estreia/.test(t)) { r.from = r.from || now - 1; r.to = r.to || now; r.sort = "year" }
-        if (/melhor|bem avaliad|classic|obra.prima|best|top rated|imperdi/.test(t)) r.sort = "imdbRating"
-        if (/mais vist|popular|famos|toda a gente|trending|em alta/.test(t)) r.sort = "top"
-        return r
-    }
-    function understoodText(r) {
-        var p = []
-        if (r.genre) p.push(genreName(r.genre))
-        if (r.type) p.push(typeName(r.type))
-        if (r.from) p.push(r.from === r.to ? String(r.from) : r.from + "–" + r.to)
-        if (r.sort === "imdbRating") p.push(I18n.s.searchBest)
-        else if (r.sort === "top") p.push(I18n.s.cat_top)
-        else if (r.sort === "year") p.push(I18n.s.searchNew)
-        return p.join(" · ")
-    }
-    // Jimmy's picks without the AI: Cinemeta's catalogs, filtered by what
-    // the request says. False when nothing was understood.
-    // "Parecido com Inception", "como o Breaking Bad", "tipo Shrek": the
-    // title named, then titles of its kind. False when no title is named.
-    function likeSuggest(q, auto) {
-        var m = q.match(/(?:parecid[oa]s?|semelhantes?|similar(?:es)?|ao estilo|estilo|tipo|como)\s+(?:a|ao|com|de|do|da|o|a|os|as|the|to|a)?\s*(.{2,})$/i)
-                || q.match(/(?:like|similar to)\s+(.{2,})$/i)
-        if (!m) return false
-        var name = m[1].replace(/[?!.«»"]+/g, "").trim()
-        if (name.length < 2) return false
-        var done = false
-        Addons.search(name, function(g) {
-            if (done || page.aiAsked !== q || !g.items) return
-            var hit = g.items.filter(function(x) { return x.type === "movie" || x.type === "series" })[0]
-            if (!hit) return
-            done = true
-            page.understood = I18n.s.jimmyLike.replace("%1", hit.name)
-            Addons.recommendFor(hit.type, hit.id, [hit.id], function(rec) {
-                if (page.aiAsked !== q) return
-                page.thinking = false
-                var items = (rec && rec.items || []).slice(0, 40)
-                if (!items.length) { page.aiError = I18n.s.aiError_none; return }
-                page.showPicks(page.understood, [hit].concat(items), auto)
-            })
-        })
-        // No answer at all after a while: say so.
-        likeTimeout.q = q
-        likeTimeout.restart()
-        return true
-    }
-    Timer {
-        id: likeTimeout
-        property string q: ""
-        interval: 12000
-        onTriggered: if (page.aiAsked === q && page.thinking) { page.thinking = false; page.aiError = I18n.s.aiError_none }
-    }
-
-    // Subjects Jimmy knows without an AI ("filme de cães", "séries de
-    // piratas"): the words to look for in titles, in English (the catalogs'
-    // titles) and Portuguese, and for the subjects asked most, well-known
-    // titles about it (they come first: a word in a title can mislead, as
-    // "Wag the Dog"). The first subject that fits the request wins.
-    readonly property var topics: [
-        [/\b(caes?|cao|caezinhos?|cachorr|perros?|chiens?|dogs?|puppy|puppies|lassie|beethoven)/, ["dog", "dogs", "puppy", "cão"], ["Hachi: A Dog's Tale", "Marley & Me", "A Dog's Purpose", "A Dog's Journey", "A Dog's Way Home", "Beethoven", "Lassie", "Bolt", "Togo", "Balto", "Eight Below", "Turner & Hooch", "101 Dalmatians", "Lady and the Tramp", "The Call of the Wild", "Hotel for Dogs", "Snow Dogs", "Air Bud", "Isle of Dogs", "Red Dog", "The Art of Racing in the Rain", "Cats & Dogs", "Scooby-Doo", "Clifford"]],
-        [/\b(gat[oa]s?|gatinh|gatos?|chats?|cats?|kitten)/, ["cat", "cats", "kitten"], ["Garfield", "Puss in Boots", "The Aristocats", "A Street Cat Named Bob", "Kedi", "Cats & Dogs", "The Cat in the Hat", "Flow"]],
-        [/\b(cavalos?|caballos?|chevaux|horses?|ponei|pony)/, ["horse", "pony", "stallion"], ["Seabiscuit", "War Horse", "Spirit", "Black Beauty", "Secretariat", "Dreamer", "Hidalgo", "The Black Stallion", "The Horse Whisperer"]],
-        [/\b(tubar|sharks?|tiburon|requin)/, ["shark"], ["Jaws", "The Meg", "The Shallows", "47 Meters Down", "Deep Blue Sea", "Sharknado", "Under Paris"]],
-        [/\b(dinossaur|dinosaur|dinosaurio|jurassic)/, ["dinosaur", "dino"], ["Jurassic Park", "Jurassic World", "The Land Before Time", "The Good Dinosaur", "Walking with Dinosaurs", "Prehistoric Planet"]],
-        [/\b(animais|animal|bichos|selva|zoo)/, ["animal", "jungle", "zoo", "wild"]],
-        [/\b(urso|bears?|oso)/, ["bear", "paddington"]],
-        [/\b(leao|leoes|lions?|leon)/, ["lion"]],
-        [/\b(macaco|gorila|apes?|monkey|kong)/, ["ape", "apes", "kong", "monkey"]],
-        [/\b(baleia|golfinho|whale|dolphin|pinguim|penguin)/, ["whale", "dolphin", "penguin"]],
-        [/\b(lobo|lobos|wolf|wolves|lobisomem|werewolf)/, ["wolf", "werewolf"]],
-        [/\b(natal|natalic|pai natal|christmas|navidad|noel)/, ["christmas", "santa", "natal"], ["Home Alone", "Elf", "The Grinch", "Love Actually", "The Polar Express", "Klaus", "The Holiday", "Arthur Christmas", "The Santa Clause", "A Christmas Carol", "Jingle All the Way", "Last Christmas", "Red One"]],
-        [/\b(halloween|dia das bruxas)/, ["halloween"]],
-        [/\b(vampir|dracula)/, ["vampire", "dracula", "twilight"]],
-        [/\b(zombi|mortos.vivos|walking dead)/, ["zombie", "dead", "zombieland"]],
-        [/\b(piratas?|pirates?)/, ["pirate", "pirates"]],
-        [/\b(super.?heroi|superheroi|super.?hero|marvel|dc comics)/, ["avengers", "spider-man", "batman", "superman", "x-men", "iron man", "captain"]],
-        [/\b(espia|espiao|espioes|agente secreto|spy|spies|007|james bond)/, ["spy", "bond", "mission: impossible", "agent", "kingsman"]],
-        [/\b(carros?\b|corridas?\b|cars?\b|racing|formula ?1\b|f1\b)/, ["cars", "racing", "race", "fast", "drive", "rush"]],
-        [/\b(robos?|robots?|androide|cyborg)/, ["robot", "robots", "terminator", "android"]],
-        [/\b(extraterrest|alien|ovni|ufo|marcianos?)/, ["alien", "aliens", "invasion", "e.t."]],
-        [/\b(fantasmas?|assombrad|ghosts?|haunted|espiritos?)/, ["ghost", "haunted", "haunting", "conjuring"]],
-        [/\b(bruxas?|feitic|witch)/, ["witch", "witches"]],
-        [/\b(prisao|cadeia|prisioneir|prison|carcel)/, ["prison", "escape", "jail"]],
-        [/\b(escola|liceu|colegio|universidade|school|college)/, ["school", "high school", "college", "academy"]],
-        [/\b(futebol|football|soccer)/, ["football", "soccer", "goal"]],
-        [/\b(boxe|boxing|lutas?|luta livre|artes marciais|karate|kung.?fu)/, ["boxing", "fight", "rocky", "karate", "kung fu"]],
-        [/\b(basquete|basket)/, ["basketball", "basket"]],
-        [/\b(musica|musical|cantor|cantora|bandas?|rock|concerto)/, ["music", "musical", "band", "rock", "singer"]],
-        [/\b(danca|dancar|dance|ballet|bailarin)/, ["dance", "dancing", "ballet", "step up"]],
-        [/\b(comida|cozinh|chef|restaurante|food)/, ["chef", "food", "kitchen", "cook"]],
-        [/\b(viage(m|ns) no tempo|time travel)/, ["time", "back to the future", "looper"]],
-        [/\b(ilha|ilhas|island|naufrag)/, ["island", "cast away", "lost"]],
-        [/\b(mar|oceano|submarin|ocean|sea)\b/, ["ocean", "sea", "submarine", "titanic"]],
-        [/\b(avi(ao|oes)|pilotos?|aviacao|plane|airplane|flight)/, ["plane", "flight", "pilot", "top gun"]],
-        [/\b(comboios?|trains?|tren)\b/, ["train", "express"]],
-        [/\b(policias?|detetives?|cops?|police)/, ["cop", "police", "detective"]],
-        [/\b(advogad|tribunal|julgamento|lawyer|courtroom)/, ["lawyer", "court", "trial", "justice"]],
-        [/\b(medic[oa]s?|hospital|doctors?|enfermeir)/, ["doctor", "hospital", "nurse"]],
-        [/\b(casamento|noiva|wedding)/, ["wedding", "bride"]],
-        [/\b(bebes?|baby|babies|gravidez)/, ["baby", "babies"]],
-        [/\b(princesas?|princess|reis?|rainhas?|queen|king)/, ["princess", "queen", "king", "crown"]],
-        [/\b(cavaleiros?|medieval|knights?|castelos?)/, ["knight", "kingdom", "castle", "king arthur"]],
-        [/\b(samurai|ninja)/, ["samurai", "ninja"]],
-        [/\b(cowboys?|velho oeste|faroeste)/, ["west", "cowboy", "gun"]],
-        [/\b(apocalips|fim do mundo|pos.apocal|apocalypse)/, ["apocalypse", "end of the world", "last", "survivor"]],
-        [/\b(catastrofe|desastre|terramoto|tornado|vulcao|disaster)/, ["disaster", "earthquake", "tornado", "volcano", "twister"]],
-        [/\b(montanha|alpinis|everest|escalada)/, ["mountain", "everest", "climb"]],
-        [/\b(roubos?|assaltos?|golpe|heist)/, ["heist", "robbery", "ocean's", "money heist"]]
-    ]
-    function topicOf(q) {
-        var words = q.split(/\s+/)
-        for (var i = 0; i < topics.length; ++i) {
-            var t = q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-            if (!topics[i][0].test(t)) continue
-            // The user's own word for it, for the list's name.
-            var word = ""
-            for (var w = 0; w < words.length && !word; ++w) {
-                var n = words[w].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "")
-                if (n.length > 2 && topics[i][0].test(n)) word = words[w].replace(/[?!.,«»"]+/g, "")
-            }
-            return { terms: topics[i][1], titles: topics[i][2] || [], word: word }
-        }
-        return null
-    }
-    // A subject: titles that have it in their name, from every add-on's
-    // search, kept to the type and the years asked.
-    function topicSuggest(q, r, topic, auto) {
-        var types = r.type ? [r.type] : ["movie", "series"]
-        var label = topic.word ? topic.word.charAt(0).toUpperCase() + topic.word.slice(1) : ""
-        var rest = understoodText({ type: r.type, from: r.from, to: r.to })
-        understood = [label, rest].filter(function(x) { return x }).join(" · ")
-        // Known titles first (each its own search), then the words.
-        var queries = topic.titles.map(function(x) { return { q: x, known: true } })
-                      .concat(topic.terms.map(function(x) { return { q: x, known: false } }))
-        var buckets = queries.map(function() { return [] })
-        var seen = {}
-        function plain(x) { return String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim() }
-        function inRange(m) {
-            if (!r.from) return true
-            var y = parseInt(String(m.releaseInfo || m.year || "").substring(0, 4))
-            return y >= r.from && y <= r.to
-        }
-        queries.forEach(function(qq, k) {
-            var want = plain(qq.q)
-            // "Hachi: A Dog's Tale": searched as "Hachi", matched whole.
-            Addons.search(qq.known ? qq.q.split(":")[0] : qq.q, function(g) {
-                if (page.aiAsked !== q || !g.items) return
-                g.items.forEach(function(m) {
-                    if (!m || !m.id || seen[m.id] || types.indexOf(m.type) < 0 || !inRange(m)) return
-                    // Only what really has it in its name (searches are loose);
-                    // a known title: its first match only (not every sequel).
-                    var name = plain(m.name)
-                    if (qq.known ? (name + " ").indexOf(want + " ") !== 0 || buckets[k].length >= 2
-                                 : (" " + name + " ").indexOf(" " + want) < 0) return
-                    seen[m.id] = true
-                    buckets[k].push(m)
-                })
-                topicWait.restart()
-            })
-        })
-        topicWait.q = q
-        var finished = false
-        topicWait.done = function() {
-            if (page.aiAsked !== q || finished) return
-            finished = true
-            page.thinking = false
-            // Known titles in their order, then the rest best rated first.
-            var items = [], rest = []
-            buckets.forEach(function(b, k) {
-                if (queries[k].known) items = items.concat(b)
-                else rest = rest.concat(b)
-            })
-            rest.sort(function(a, c) { return (parseFloat(c.imdbRating) || 0) - (parseFloat(a.imdbRating) || 0) })
-            items = items.concat(rest)
-            if (!items.length) { page.aiError = I18n.s.aiError_none; return }
-            page.showPicks(page.understood, items.slice(0, 60), auto)
-        }
-        topicWait.restart()
-        topicCap.restart()
-        return true
-    }
-    Timer {
-        id: topicWait
-        property string q: ""
-        property var done: null
-        interval: 1800     // the add-ons answer one by one: a pause means they are done
-        onTriggered: { topicCap.stop(); if (done) done() }
-    }
-    Timer {
-        id: topicCap
-        interval: 9000
-        onTriggered: { topicWait.stop(); if (topicWait.done) topicWait.done() }
-    }
-
-    function localSuggest(q, auto) {
-        var r = understand(q)
-        var topic = topicOf(q)
-        if (topic && !/(?:parecid[oa]s?|semelhantes?|similar|ao estilo|like)\s/i.test(q))
-            return topicSuggest(q, r, topic, auto)
-        if (!r.genre && !r.from && !r.sort) {
-            if (likeSuggest(q, auto)) return true
-            // Not understood: say what Jimmy without an AI can do.
-            thinking = false
-            if (!auto || page.jimmy) aiError = I18n.s.jimmyFreeHint
-            return false
-        }
-        understood = understoodText(r)
-        var types = r.type ? [r.type] : ["movie", "series"]
-        var jobs = []
-        if (r.from && !r.genre) {
-            // Years only: the year catalog, year by year (newest first).
-            for (var y = Math.min(r.to, new Date().getFullYear()); y >= r.from && jobs.length < 12; --y)
-                types.forEach(function(t) { jobs.push({ type: t, id: "year", genre: String(y), skip: 0 }) })
-        } else {
-            var id = r.sort === "imdbRating" ? "imdbRating" : "top"
-            // A decade far back needs more pages to find enough of it.
-            var pages = r.from ? 4 : 1
-            types.forEach(function(t) {
-                for (var s = 0; s < pages; ++s) jobs.push({ type: t, id: id, genre: r.genre || "", skip: s * 100 })
-            })
-        }
-        var found = {}, order = [], left = jobs.length
-        function inRange(m) {
-            if (!r.from) return true
-            var y = parseInt(String(m.releaseInfo || m.year || "").substring(0, 4))
-            return y >= r.from && y <= r.to
-        }
-        function done() {
-            if (page.aiAsked !== q) return
-            page.thinking = false
-            var items = order.map(function(id) { return found[id] })
-            if (r.sort === "imdbRating")
-                items.sort(function(a, b) { return (parseFloat(b.imdbRating) || 0) - (parseFloat(a.imdbRating) || 0) })
-            if (!items.length) { page.aiError = I18n.s.aiError_none; return }
-            page.showPicks(page.understood, items.slice(0, 60), auto)
-        }
-        jobs.forEach(function(j) {
-            var answered = false
-            Addons.loadCatalogGenre(page.cinemeta, j.type, j.id, j.skip, j.genre, function(list) {
-                (list || []).forEach(function(m) {
-                    if (!found[m.id] && inRange(m)) { found[m.id] = m; order.push(m.id) }
-                })
-                // The first page may answer twice (disk, then network).
-                if (!answered) { answered = true; if (--left === 0) done() }
-            })
-        })
-        return true
     }
 
     // A name ("Inception") or a request ("comédias dos anos 90 em família")?
     // Requests also go to Jimmy on their own, written or spoken.
     function looksLikeRequest(q) {
         var words = q.trim().split(/\s+/).filter(function(w) { return w }).length
+        if (words >= 3 && /^(quem|qual|quais|quando|onde|como|porqu|quant|o que|que|de que|em que|who|what|when|where|how|why|quien|cual|cuando|qui|quel)/i.test(q.trim())) return true
         return words >= 4 || (words >= 2 && /(apetece|quero|algo|parecid|tipo|sobre|anos ?\d0|para ver|filmes? de|s[ée]ries? de|que (seja|tenha|n[ãa]o)|com |sem |recomend|sugere|melhores|mais vist|engra[çc]ad|assustador|rom[âa]ntic|infantil|fam[íi]lia|terror|com[ée]dia)/i.test(q))
     }
     Timer {
@@ -417,7 +129,7 @@ FocusScope {
     // The 🔍 key (or "Falar e procurar" on the phone): start over.
     Keys.onPressed: (event) => {
         if (event.key === Qt.Key_Search) {
-            field.text = ""; aiAsked = ""; groups = []; aiError = ""; understood = ""; thinking = false; jimmy = false
+            field.text = ""; aiAsked = ""; groups = []; answer = ""; aiNote = ""; thinking = false; jimmy = false
             field.forceActiveFocus()
             event.accepted = true
         }
@@ -450,19 +162,20 @@ FocusScope {
     property bool jimmy: false
     function setJimmy(on) {
         jimmy = on
-        aiError = ""
+        answer = ""
+        aiNote = ""
         field.forceActiveFocus()
     }
 
     TextField {
         id: field
-        x: Theme.px(60); y: Theme.px(50)
-        width: parent.width - Theme.px(120)
+        x: page.side; y: Theme.px(Theme.phone ? 30 : 50)
+        width: parent.width - 2 * page.side
         height: Theme.px(80)
         placeholderText: page.jimmy ? I18n.s.jimmyPlaceholder : I18n.s.searchHint
         placeholderTextColor: Theme.dim
         color: Theme.text
-        font.pixelSize: page.jimmy ? Theme.fontNormal : Theme.fontLarge
+        font.pixelSize: page.jimmy ? Theme.fontNormal : Theme.phone ? Theme.px(28) : Theme.fontLarge
         leftPadding: page.jimmy ? Theme.px(92) : Theme.px(80)
         selectByMouse: true
         background: Rectangle {
@@ -490,7 +203,7 @@ FocusScope {
         onTextChanged: {
             aiTimer.restart()
             if (!page.jimmy) debounce.restart()
-            if (text.trim() === "") { page.aiAsked = ""; page.thinking = false; page.understood = ""; page.groups = [] }
+            if (text.trim() === "") { page.aiAsked = ""; page.thinking = false; page.answer = ""; page.aiNote = ""; page.groups = [] }
         }
         // OK on the remote, or the keyboard's Enter / Go (phones send it this way).
         onAccepted: {
@@ -518,6 +231,7 @@ FocusScope {
             smooth: true; mipmap: true
         }
         Text {
+            textFormat: Text.PlainText
             id: askText
             x: askIcon.width + (askIcon.visible ? Theme.px(10) : 0)
             text: page.jimmy ? "←  " + I18n.s.jimmyBack : I18n.s.askJimmy
@@ -531,13 +245,14 @@ FocusScope {
             height: Theme.px(2); color: Theme.focus
             Behavior on width { NumberAnimation { duration: Theme.normal } }
         }
-        MouseArea { id: askMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.setJimmy(!page.jimmy) }
+        MouseArea { id: askMouse; anchors.fill: parent; anchors.margins: -Theme.px(12); hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.setJimmy(!page.jimmy) }
         Keys.onReturnPressed: page.setJimmy(!page.jimmy)
         Keys.onEnterPressed: page.setJimmy(!page.jimmy)
         Keys.onUpPressed: field.forceActiveFocus()
         Keys.onDownPressed: filters.focusFirst()
     }
     Text {
+        textFormat: Text.PlainText
         id: aiHint
         // Phone: under the button, on up to three lines (it is cut short otherwise).
         x: Theme.phone ? field.x + Theme.px(8) : askJimmy.x + askJimmy.width + Theme.px(24)
@@ -545,13 +260,43 @@ FocusScope {
         width: Theme.phone ? field.width - Theme.px(16) : field.x + field.width - x
         wrapMode: Theme.phone ? Text.WordWrap : Text.NoWrap
         maximumLineCount: Theme.phone ? 3 : 1
-        visible: page.jimmy || page.aiError !== "" || page.understood !== ""
-        text: page.aiError !== "" ? "⚠ " + page.aiError
-            : page.understood !== "" ? I18n.s.jimmyUnderstood + " " + page.understood
-            : I18n.s.jimmyHint
-        color: page.aiError !== "" ? Theme.accent2 : Theme.dim
-        font.pixelSize: Theme.px(Theme.phone ? 22 : 17)
+        visible: page.jimmy || page.aiNote !== ""
+        text: page.aiNote !== "" ? page.aiNote : I18n.s.jimmyHint
+        color: page.aiNote !== "" ? Theme.accent2 : Theme.dim
+        font.pixelSize: Theme.fs(Theme.phone ? 22 : 17)
         elide: Text.ElideRight
+    }
+
+    // What Jimmy answered, in words.
+    Rectangle {
+        id: answerBox
+        visible: page.answer !== "" && !page.thinking
+        anchors { left: field.left; right: field.right; topMargin: Theme.px(18)
+                  top: Theme.phone && aiHint.visible ? aiHint.bottom : askJimmy.bottom }
+        height: Math.max(answerFace.height, answerText.implicitHeight) + Theme.px(32)
+        radius: Theme.px(20)
+        color: "#2a2340"
+        Image {
+            id: answerFace
+            anchors { left: parent.left; leftMargin: Theme.px(18); top: parent.top; topMargin: Theme.px(16) }
+            width: Theme.px(Theme.phone ? 48 : 44); height: width
+            source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+            sourceSize.width: 128; sourceSize.height: 128
+            smooth: true; mipmap: true
+        }
+        Text {
+            id: answerText
+            textFormat: Text.PlainText
+            anchors { left: answerFace.right; leftMargin: Theme.px(18); right: parent.right; rightMargin: Theme.px(24)
+                      verticalCenter: parent.verticalCenter }
+            text: page.answer
+            color: Theme.text
+            font.pixelSize: Theme.phone ? Theme.fontSmall : Theme.px(24)
+            lineHeight: 1.15
+            wrapMode: Text.WordWrap
+            maximumLineCount: Theme.phone ? 12 : 6
+            elide: Text.ElideRight
+        }
     }
 
     // ---------------------------------------------------------- filters
@@ -560,7 +305,7 @@ FocusScope {
     FocusScope {
         id: filters
         // Phone: both lines run to the screen's edge and slide sideways.
-        anchors { left: field.left; top: Theme.phone && aiHint.visible ? aiHint.bottom : askJimmy.bottom; topMargin: Theme.px(18)
+        anchors { left: field.left; top: answerBox.visible ? answerBox.bottom : Theme.phone && aiHint.visible ? aiHint.bottom : askJimmy.bottom; topMargin: Theme.px(18)
                   right: Theme.phone ? page.right : field.right }
         height: line1Flick.height + Theme.px(12) + genres.height
         property int col1: 0
@@ -643,6 +388,7 @@ FocusScope {
                 border.width: Theme.px(3)
                 border.color: lit ? Theme.focus : "transparent"
                 Text {
+                    textFormat: Text.PlainText
                     id: gText
                     anchors.centerIn: parent
                     text: modelData === "" ? I18n.s.searchAllGenres : page.genreName(modelData)
@@ -662,7 +408,7 @@ FocusScope {
 
     ListView {
         id: results
-        anchors { top: filters.bottom; topMargin: Theme.px(24); left: parent.left; leftMargin: Theme.px(60); right: parent.right; bottom: parent.bottom }
+        anchors { top: filters.bottom; topMargin: Theme.px(24); left: parent.left; leftMargin: page.side; right: parent.right; bottom: parent.bottom }
         model: page.model
         clip: true
         spacing: Theme.px(10)
@@ -687,8 +433,9 @@ FocusScope {
     }
 
     Text {
+        textFormat: Text.PlainText
         anchors.centerIn: results
-        width: results.width - Theme.px(60)
+        width: results.width - page.side
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         visible: page.thinking || (page.shownGroups.length === 0 && page.typing && !page.jimmy)

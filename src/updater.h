@@ -68,7 +68,7 @@ private:
     int m_polls = 0;
     QTimer m_checkTimer, m_pollTimer;
     QNetworkAccessManager *m_nam = nullptr;
-    QString m_apkUrl;
+    QString m_apkUrl, m_apkSha;
     void checkAndroid();
     void updateAndroid();
 };

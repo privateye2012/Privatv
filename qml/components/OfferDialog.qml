@@ -61,12 +61,14 @@ FocusScope {
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.px(50) }
             spacing: Theme.px(18)
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: I18n.s.offerTitleAll.arg(Share.offerFrom)
                 color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
                 wrapMode: Text.WordWrap
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: dlg.lines.length ? I18n.s.offerPick : I18n.s.offerNone
                 color: Theme.dim; font.pixelSize: Theme.fontSmall
@@ -100,11 +102,12 @@ FocusScope {
                         color: modelData.installed ? "transparent" : Theme.panel2
                         border.color: Theme.panel2; border.width: Theme.px(2)
                         Text {
+                            textFormat: Text.PlainText
                             id: chip
                             anchors.centerIn: parent
                             text: (modelData.installed ? "✓ " : "+ ") + modelData.name
                             color: modelData.installed ? Theme.dim : Theme.text
-                            font.pixelSize: Theme.px(18)
+                            font.pixelSize: Theme.fs(18)
                         }
                     }
                 }

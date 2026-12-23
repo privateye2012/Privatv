@@ -121,6 +121,7 @@ Item {
         Repeater {
             model: 12
             Text {
+                textFormat: Text.PlainText
                 required property int index
                 readonly property var p: (host.frame, host.s && index < host.s.pops.length ? host.s.pops[index] : null)
                 readonly property int age: p ? host.s.t - p.t : 0
@@ -152,6 +153,7 @@ Item {
         x: Theme.px(40); y: Theme.px(28)
         spacing: Theme.px(4)
         Text {
+            textFormat: Text.PlainText
             text: (host.frame, host.s ? host.s.score.toLocaleString(Qt.locale(), "f", 0) : "0")
             color: "white"; font.pixelSize: Theme.px(64); font.bold: true
             style: Text.Outline; styleColor: "#90000000"
@@ -159,6 +161,7 @@ Item {
         Row {
             spacing: Theme.px(14)
             Text {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: (host.frame, host.s ? I18n.s.gameLevelOf.replace("%1", host.s.level).replace("%2", Games.LEVELS) : "")
                 color: "white"; font.pixelSize: Theme.px(26); font.bold: true
@@ -195,6 +198,7 @@ Item {
         y: Theme.px(34)
         spacing: Theme.px(6)
         Text {
+            textFormat: Text.PlainText
             anchors.right: parent.right
             visible: host.best > 0
             text: I18n.s.gameRecord + "  " + Math.max(host.best, (host.frame, host.s ? host.s.score : 0)).toLocaleString(Qt.locale(), "f", 0)
@@ -202,6 +206,7 @@ Item {
             style: Text.Outline; styleColor: "#90000000"
         }
         Text {
+            textFormat: Text.PlainText
             anchors.right: parent.right
             visible: host.leader !== ""
             text: host.leader
@@ -220,12 +225,14 @@ Item {
         scale: age < 10 ? 0.6 + age * 0.04 : 1
         spacing: Theme.px(4)
         Text {
+            textFormat: Text.PlainText
             anchors.horizontalCenter: parent.horizontalCenter
             text: host.s ? I18n.s.gameLevel.replace("%1", host.s.level) : ""
             color: "white"; font.pixelSize: Theme.px(96); font.bold: true
             style: Text.Outline; styleColor: "#a0000000"
         }
         Text {
+            textFormat: Text.PlainText
             anchors.horizontalCenter: parent.horizontalCenter
             visible: host.s && host.s.level > 1
             text: host.s && host.s.level === Games.LEVELS ? I18n.s.gameLastLevel : I18n.s.gameFaster

@@ -26,8 +26,9 @@ FocusScope {
         id: header
         anchors { left: parent.left; leftMargin: Theme.px(70); top: parent.top; topMargin: Theme.px(60) }
         spacing: Theme.px(8)
-        Text { text: page.meta.name || ""; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
+        Text { textFormat: Text.PlainText; text: page.meta.name || ""; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
         Text {
+            textFormat: Text.PlainText
             text: (page.videoTitle !== page.meta.name ? page.videoTitle + "   ·   " : "") + I18n.s.streams
             color: Theme.accent2
             font.pixelSize: Theme.fontNormal

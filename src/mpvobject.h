@@ -49,6 +49,9 @@ public:
     // Live TV: start at the newest part of the stream (not a few segments
     // behind) and keep only a short buffer, so it stays live.
     Q_INVOKABLE void setLive(bool live);
+    // The headers a link needs ("Name: value"), one by one: a comma inside
+    // one ("KHTML, like Gecko") is part of it.
+    Q_INVOKABLE void setHeaders(const QStringList &headers);
     Q_INVOKABLE void play(const QString &url, double startSeconds = 0);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void togglePause();

@@ -122,6 +122,7 @@ FocusScope {
             spacing: Theme.px(16)
 
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: I18n.s.shareTitleAll
                 color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
@@ -129,6 +130,7 @@ FocusScope {
             }
             // The code, big, to read out or type.
             Text {
+                textFormat: Text.PlainText
                 visible: dlg.cloudMode || !!dlg.info.remoteOn
                 text: dlg.shownCode ? dlg.shownCode.slice(0, 4) + "-" + dlg.shownCode.slice(4)
                       : dlg.making ? "…" : dlg.failed ? I18n.s.shareCodeFailed : !dlg.anything ? I18n.s.shareNothingTicked : "…"
@@ -138,6 +140,7 @@ FocusScope {
                 font.letterSpacing: dlg.shownCode ? Theme.px(4) : 0
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 visible: !dlg.cloudMode && !dlg.info.remoteOn
                 text: I18n.s.shareNeedsRemote
@@ -145,6 +148,7 @@ FocusScope {
                 wrapMode: Text.WordWrap
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 visible: dlg.cloudMode || !!dlg.info.remoteOn
                 text: dlg.cloudMode ? I18n.s.shareStepsCode : I18n.s.shareSteps
@@ -179,6 +183,7 @@ FocusScope {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 visible: dlg.cloudMode || !!dlg.info.remoteOn
                 text: (dlg.info.shared || []).length
@@ -190,17 +195,19 @@ FocusScope {
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 visible: (dlg.info.skipped || []).length > 0
                 text: I18n.s.shareSkipped.arg((dlg.info.skipped || []).join(", "))
-                color: Theme.dim; font.pixelSize: Theme.px(17)
+                color: Theme.dim; font.pixelSize: Theme.fs(17)
                 wrapMode: Text.WordWrap
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 visible: dlg.cloudMode || !!dlg.info.remoteOn
                 text: I18n.s.shareKeepsAll
-                color: Theme.dim; font.pixelSize: Theme.px(17)
+                color: Theme.dim; font.pixelSize: Theme.fs(17)
                 wrapMode: Text.WordWrap
             }
             TvButton {

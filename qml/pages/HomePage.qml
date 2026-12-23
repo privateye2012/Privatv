@@ -395,8 +395,14 @@ FocusScope {
 
         Column {
             id: heroText
-            anchors { left: parent.left; leftMargin: Theme.px(70); top: parent.top; topMargin: Theme.px(page.tv ? 80 : 150) }
+            // With a larger interface size: higher up, and then a little
+            // smaller, never down onto the dots and the rows.
+            readonly property real room: heroArea.height - Theme.px(page.featured.length > 1 ? 124 : 80)
+            anchors { left: parent.left; leftMargin: Theme.px(70); top: parent.top
+                      topMargin: Math.max(Theme.px(36), Math.min(Theme.px(page.tv ? 80 : 150), room - height)) }
             width: parent.width * 0.42
+            transformOrigin: Item.TopLeft
+            scale: Math.min(1, (room - Theme.px(36)) / Math.max(1, height))
             spacing: Theme.px(16)
             opacity: page.hero ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
@@ -419,6 +425,7 @@ FocusScope {
                     Behavior on opacity { NumberAnimation { duration: Theme.normal } }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                     visible: heroLogo.status !== Image.Ready
                     text: page.hero ? (page.hero.name || "") : ""
@@ -444,6 +451,7 @@ FocusScope {
                         return parts
                     }
                     Text {
+                        textFormat: Text.PlainText
                         required property string modelData
                         text: modelData
                         color: "#e6e6ee"
@@ -459,6 +467,7 @@ FocusScope {
                     color: "#26ffffff"
                     border.color: "#40ffffff"; border.width: 1
                     Text {
+                        textFormat: Text.PlainText
                         id: rating
                         anchors.centerIn: parent
                         text: page.hero ? "★ " + (page.hero.imdbRating || "") : ""
@@ -468,6 +477,7 @@ FocusScope {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 // Android TV: beside the trailer, not under it.
                 width: trailer.web ? webPlace.x + webPlace.width * 0.06 - heroText.x : parent.width
                 text: page.heroDescription || (page.hero ? (page.hero.description || "") : "")
@@ -497,6 +507,7 @@ FocusScope {
         }
         // Playing: a small word in the corner.
         Text {
+            textFormat: Text.PlainText
             visible: page.fullTrailer
             anchors { right: parent.right; rightMargin: Theme.px(60); bottom: parent.bottom; bottomMargin: Theme.px(96) }
             text: "▶ Trailer"
@@ -514,7 +525,7 @@ FocusScope {
         anchors { left: parent.left; top: heroArea.top; right: parent.right; bottom: heroArea.bottom; bottomMargin: Theme.px(70) }
         // Focused: a line under the title's text.
         Rectangle {
-            x: heroText.x; y: heroText.y + heroText.height + Theme.px(16)
+            x: heroText.x; y: heroText.y + heroText.height * heroText.scale + Theme.px(16)
             width: heroNav.activeFocus ? Theme.px(120) : 0
             height: Theme.px(4); radius: height / 2
             color: Theme.accent
@@ -555,8 +566,8 @@ FocusScope {
                 mipmap: true
             }
             Item { width: Theme.px(16); height: 1 }
-            Text { text: "Jimmy"; color: Theme.text; font.pixelSize: Theme.fontTitle * 0.78; font.bold: true }
-            Text { text: "TV"; color: Theme.accent2; font.pixelSize: Theme.fontTitle * 0.78; font.bold: true }
+            Text { textFormat: Text.PlainText; text: "Jimmy"; color: Theme.text; font.pixelSize: Theme.fontTitle * 0.78; font.bold: true }
+            Text { textFormat: Text.PlainText; text: "TV"; color: Theme.accent2; font.pixelSize: Theme.fontTitle * 0.78; font.bold: true }
         }
         // Amigos: chats and what friends recommended, with a count of what is new.
         LineIcon {
@@ -572,11 +583,12 @@ FocusScope {
                 radius: height / 2
                 color: Theme.danger
                 Text {
+                    textFormat: Text.PlainText
                     id: homeUnread
                     anchors.centerIn: parent
                     text: Social.unread > 9 ? "9+" : Social.unread
                     color: "white"
-                    font.pixelSize: Theme.px(17)
+                    font.pixelSize: Theme.fs(17)
                     font.bold: true
                 }
             }
@@ -594,6 +606,7 @@ FocusScope {
                     readonly property bool on: Theme.nav && Theme.nav.section === modelData.key
                     width: kindText.implicitWidth; height: kindText.implicitHeight + Theme.px(12)
                     Text {
+                        textFormat: Text.PlainText
                         id: kindText
                         text: modelData.label
                         color: parent.on ? Theme.text : Theme.dim
@@ -669,6 +682,7 @@ FocusScope {
                             asynchronous: true
                         }
                         Text {
+                            textFormat: Text.PlainText
                             anchors.verticalCenter: parent.verticalCenter
                             text: rowLoader.modelData.name || ""
                             color: Theme.accent2
@@ -786,6 +800,7 @@ FocusScope {
                                 visible: status === Image.Ready
                             }
                             Text {
+                                textFormat: Text.PlainText
                                 id: channelName
                                 visible: heroLogo.status !== Image.Ready
                                 anchors.bottom: parent.bottom
@@ -799,6 +814,7 @@ FocusScope {
                         }
                         // What is on now and next, or the kind of channel.
                         Text {
+                            textFormat: Text.PlainText
                             visible: page.tv && text !== ""
                             width: parent.width
                             text: !page.tv ? "" : (page.minute, Iptv.epgLoaded, page.onNow(slideItem.modelData))
@@ -808,6 +824,7 @@ FocusScope {
                             maximumLineCount: 2; elide: Text.ElideRight
                         }
                         Text {
+                            textFormat: Text.PlainText
                             visible: !page.tv
                             text: (slideItem.modelData.type === "series" ? I18n.s.show : I18n.s.movie)
                                   + (slideItem.modelData.releaseInfo || slideItem.modelData.year ? "  ·  " + String(slideItem.modelData.releaseInfo || slideItem.modelData.year).slice(0, 4) : "")
@@ -822,7 +839,7 @@ FocusScope {
                                 id: goRow
                                 anchors.centerIn: parent
                                 spacing: Theme.px(8)
-                                Text { text: slideItem.modelData.live ? "▶  " + I18n.s.watchNow : I18n.s.seeDetails; color: "white"; font.pixelSize: Theme.fontSmall * 1.05; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+                                Text { textFormat: Text.PlainText; text: slideItem.modelData.live ? "▶  " + I18n.s.watchNow : I18n.s.seeDetails; color: "white"; font.pixelSize: Theme.fontSmall * 1.05; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
                                 LineIcon { visible: !slideItem.modelData.live; width: Theme.px(24); height: width; name: "chevron"; color: "white"; anchors.verticalCenter: parent.verticalCenter }
                             }
                             MouseArea { id: goArea; anchors.fill: parent; anchors.margins: -Theme.px(8); onClicked: Theme.nav.openItem(slideItem.modelData) }
@@ -926,6 +943,7 @@ FocusScope {
                     horizontalAlignment: Text.AlignRight
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.right: parent.right
                     text: !bell.last ? "" : (bell.last.kind === "episode" ? Theme.alertDetail(bell.last) + "  ·  " : "")
                                            + Theme.ago(bell.last.at)
@@ -1025,6 +1043,7 @@ FocusScope {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 id: hint
                 visible: !bar.any
                 anchors { top: buttons.bottom; topMargin: Theme.px(16); left: parent.left; leftMargin: Theme.px(8) }
@@ -1046,6 +1065,7 @@ FocusScope {
     }
 
     Text {
+        textFormat: Text.PlainText
         anchors.centerIn: parent
         visible: page.rows.length === 0
         text: I18n.s.noResults

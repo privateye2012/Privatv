@@ -143,11 +143,7 @@ void Accounts::loadAnon()
 
 void Accounts::saveAnon() const
 {
-    QFile f(anonFile());
-    if (!f.open(QIODevice::WriteOnly))
-        return;
-    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-    f.write(QJsonDocument(QJsonObject{{"uid", m_anonUid}, {"refreshToken", m_anonRefresh}}).toJson(QJsonDocument::Compact));
+    Paths::write(anonFile(), QJsonDocument(QJsonObject{{"uid", m_anonUid}, {"refreshToken", m_anonRefresh}}).toJson(QJsonDocument::Compact));
 }
 
 void Accounts::withVoter(std::function<void(QString, QString)> done)
@@ -202,11 +198,7 @@ void Accounts::withVoter(std::function<void(QString, QString)> done)
 
 void Accounts::saveAccountFile() const
 {
-    QFile f(accountFile());
-    if (!f.open(QIODevice::WriteOnly))
-        return;
-    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);   // holds the session
-    f.write(QJsonDocument(QJsonObject{{"uid", m_uid}, {"email", m_email}, {"refreshToken", m_refreshToken},
+    Paths::write(accountFile(), QJsonDocument(QJsonObject{{"uid", m_uid}, {"email", m_email}, {"refreshToken", m_refreshToken},
                                       {"welcomeDone", m_guestChosen}})
                 .toJson(QJsonDocument::Compact));
 }
@@ -239,9 +231,7 @@ void Accounts::saveSyncFile() const
         ts[sectionName(s)] = double(m_ts[s]);
         dirty[sectionName(s)] = m_dirty[s];
     }
-    QFile f(syncFile());
-    if (f.open(QIODevice::WriteOnly))
-        f.write(QJsonDocument(QJsonObject{{"ts", ts}, {"dirty", dirty}, {"last", double(m_lastSync)}})
+    Paths::write(syncFile(), QJsonDocument(QJsonObject{{"ts", ts}, {"dirty", dirty}, {"last", double(m_lastSync)}})
                     .toJson(QJsonDocument::Compact));
 }
 

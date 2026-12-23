@@ -12,6 +12,7 @@
 #include <QNetworkRequest>
 #include <QSaveFile>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -360,9 +361,13 @@ void Updater::checkAndroid()
         const int build = tag.startsWith(QLatin1String("android-")) ? tag.mid(8).toInt() : 0;
         const QString want = QStringLiteral("jimmy-") + Platform::abi() + QStringLiteral(".apk");
         m_apkUrl.clear();
+        m_apkSha.clear();
         for (const QJsonValue &a : rel["assets"].toArray())
-            if (a["name"].toString() == want)
+            if (a["name"].toString() == want
+                && a["browser_download_url"].toString().startsWith(QLatin1String("https://github.com/" PRIVATV_REPO "/"))) {
                 m_apkUrl = a["browser_download_url"].toString();
+                m_apkSha = a["digest"].toString();       // "sha256:..."
+            }
         if (build <= PRIVATV_BUILD || m_apkUrl.isEmpty())
             return setState(QStringLiteral("latest"));
         m_remote = tag;
@@ -390,7 +395,12 @@ void Updater::updateAndroid()
     QNetworkRequest req{QUrl(m_apkUrl)};
     req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("JIMMY"));
     QNetworkReply *r = m_nam->get(req);
-    connect(r, &QNetworkReply::readyRead, this, [r, file] { file->write(r->readAll()); });
+    auto sum = std::make_shared<QCryptographicHash>(QCryptographicHash::Sha256);
+    connect(r, &QNetworkReply::readyRead, this, [r, file, sum] {
+        const QByteArray part = r->readAll();
+        sum->addData(part);
+        file->write(part);
+    });
     connect(r, &QNetworkReply::downloadProgress, this, [this](qint64 got, qint64 total) {
         const int p = total > 0 ? int(got * 100 / total) : -1;
         if (p != m_progress) {
@@ -398,13 +408,18 @@ void Updater::updateAndroid()
             emit changed();
         }
     });
-    connect(r, &QNetworkReply::finished, this, [this, r, file, path] {
+    connect(r, &QNetworkReply::finished, this, [this, r, file, path, sum] {
         r->deleteLater();
-        file->write(r->readAll());
-        const bool ok = r->error() == QNetworkReply::NoError && file->commit();
+        const QByteArray rest = r->readAll();
+        sum->addData(rest);
+        file->write(rest);
+        // The very file that was published: cut short or changed on the way,
+        // it is not installed.
+        const bool whole = m_apkSha.isEmpty() || m_apkSha == QLatin1String("sha256:") + QString::fromLatin1(sum->result().toHex());
+        const bool ok = r->error() == QNetworkReply::NoError && whole && file->commit();
         file->deleteLater();
         if (!ok) {
-            m_detail = r->errorString();
+            m_detail = whole ? r->errorString() : QStringLiteral("O ficheiro chegou estragado. Tenta outra vez.");
             return setState(QStringLiteral("failed"));
         }
         // Android asks to confirm; once installed, the app starts again new.

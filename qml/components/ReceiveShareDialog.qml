@@ -58,12 +58,14 @@ FocusScope {
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.px(Theme.phone ? 28 : 45) }
             spacing: Theme.px(16)
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: I18n.s.receiveShare
                 color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
                 wrapMode: Text.WordWrap
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: I18n.s.receiveShareHint
                 color: Theme.dim; font.pixelSize: Theme.fontSmall

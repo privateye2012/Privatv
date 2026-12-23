@@ -66,15 +66,19 @@ Item {
                 GradientStop { position: 1.0; color: Qt.hsla((blank.hue + 0.08) % 1, 0.40, 0.13, 1) }
             }
             Text {
+                textFormat: Text.PlainText
                 anchors { top: parent.top; left: parent.left; margins: Theme.px(12) }
+                // (not under a tag, which goes in the same corner)
+                visible: card.landscape || !(card.st.watching || card.item.newEpisode || card.item.alertLabel)
                 text: card.isSeries ? "▤" : card.item.type === "tv" || card.item.type === "channel" ? "◉" : "▶"
                 color: "#80ffffff"
-                font.pixelSize: Theme.px(26)
+                font.pixelSize: Theme.fs(26)
             }
             Column {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.px(14) }
                 spacing: Theme.px(6)
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     text: card.item.name || ""
                     color: "#f2f2f7"
@@ -86,11 +90,12 @@ Item {
                     lineHeight: 1.05
                 }
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     visible: text !== ""
                     text: String(card.item.releaseInfo || card.item.year || "").substring(0, 4)
                     color: "#b0ffffff"
-                    font.pixelSize: Theme.px(17)
+                    font.pixelSize: Theme.fs(17)
                 }
             }
         }
@@ -163,11 +168,12 @@ Item {
                 sourceSize.height: 120
             }
             Text {
+                textFormat: Text.PlainText
                 visible: cardLogo.status !== Image.Ready
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.px(14); bottomMargin: Theme.px(card.shownProgress >= 0 ? 18 : 12) }
                 text: card.item.name || ""
                 color: "white"
-                font.pixelSize: Theme.px(24); font.bold: true
+                font.pixelSize: Theme.fs(24); font.bold: true
                 elide: Text.ElideRight
                 style: Text.Raised; styleColor: "#a0000000"
             }
@@ -193,20 +199,20 @@ Item {
             shown: !!card.item.alertLabel
             anchors { left: parent.left; top: parent.top; margins: Theme.px(8) }
             label: card.item.alertLabel || ""
-            labelSize: Theme.px(18)
+            labelSize: Theme.fs(18)
         }
         // "Novos episódios": which one is out.
         Badge {
             shown: !!card.item.newEpisode && !card.st.watching
             anchors { left: parent.left; top: parent.top; margins: Theme.px(8) }
             label: card.item.newEpisode ? "<font color='#fbbf24'>●</font> " + I18n.s.newEpisodeTag.replace("%1", card.item.newEpisode.season).replace("%2", card.item.newEpisode.episode) : ""
-            labelSize: Theme.px(18)
+            labelSize: Theme.fs(18)
         }
         Badge {
             shown: card.st.watching && !card.landscape && !card.item.alertLabel
             anchors { left: parent.left; top: parent.top; margins: Theme.px(8) }
             label: "<font color='" + Theme.accent2 + "'>▶</font> " + I18n.s.watchingBadge
-            labelSize: Theme.px(18)
+            labelSize: Theme.fs(18)
         }
         // Favourite: heart top-right.
         Badge {
@@ -222,7 +228,7 @@ Item {
             anchors { right: parent.right; bottom: parent.bottom; margins: Theme.px(10); bottomMargin: Theme.px(card.shownProgress >= 0 ? 16 : 10) }
             label: card.seen ? "✓" : "<font color='#4ade80'>✓</font> " + card.seenEpisodes + " " + I18n.s.episodesShort
             labelColor: card.seen ? "#4ade80" : "#ffffff"
-            labelSize: card.seen ? Theme.px(30) : Theme.px(18)
+            labelSize: card.seen ? Theme.px(30) : Theme.fs(18)
         }
 
         Rectangle {
@@ -250,6 +256,7 @@ Item {
     }
 
     Text {
+        textFormat: Text.PlainText
         visible: !Theme.phone && !card.wide
         anchors { top: frame.bottom; topMargin: Theme.px(12); left: parent.left; right: parent.right }
         text: card.item.name || ""

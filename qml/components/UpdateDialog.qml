@@ -76,6 +76,7 @@ FocusScope {
                     spacing: Theme.px(8)
                     width: content.width - Theme.px(140)
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         text: dlg.failed ? I18n.s.updateFailed : dlg.busy ? I18n.s.updating : I18n.s.updateTitle
                         color: Theme.text
@@ -84,6 +85,7 @@ FocusScope {
                         wrapMode: Text.WordWrap
                     }
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         visible: dlg.busy && Updater.step !== ""
                         text: Updater.step + (Updater.progress >= 0 && Updater.step.indexOf("compilar") >= 0 ? "  ·  " + Updater.progress + "%" : "")
@@ -118,6 +120,7 @@ FocusScope {
             }
 
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: dlg.failed ? I18n.s.updateFailedText : dlg.busy ? I18n.s.updatingText : I18n.s.updateText
                 color: Theme.dim
@@ -125,6 +128,7 @@ FocusScope {
                 wrapMode: Text.WordWrap
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 visible: dlg.failed && Updater.detail !== ""
                 text: Updater.detail

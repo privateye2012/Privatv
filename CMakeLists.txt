@@ -59,13 +59,15 @@ qt_add_executable(privatv
     src/accounts.h src/accounts.cpp
     src/remoteserver.h src/remoteserver.cpp
     src/torrentengine.h src/torrentengine.cpp
-    src/lan.h
+    src/lan.h src/netguard.h src/layoutaudit.h
     src/dlna.h src/dlna.cpp
     src/systemcontrol.h src/systemcontrol.cpp
     src/updater.h src/updater.cpp
     src/webtrailer.h src/webtrailer.cpp
     src/tvhome.h src/tvhome.cpp
     src/castfacts.cpp
+    src/sourcestats.h src/sourcestats.cpp
+    src/localjimmy.h src/localjimmy.cpp
     src/aiassistant.h src/aiassistant.cpp
     src/subsync.h src/subsync.cpp
     src/addonshare.h src/addonshare.cpp

@@ -15,7 +15,7 @@ FocusScope {
     readonly property var tabs: [
         { key: "watching", icon: "▶", label: I18n.s.watchingBadge, count: Library.continueWatching.length },
         { key: "favorites", icon: "♥", label: I18n.s.favorites, count: Library.favorites.length },
-        { key: "later", icon: "◷", label: I18n.s.later, count: Library.later.length },
+        { key: "later", icon: "◷", label: Theme.phone ? I18n.s.laterShort : I18n.s.later, count: Library.later.length },
         { key: "watched", icon: "✓", label: I18n.s.watchedPlural, count: Library.watched.length },
         { key: "alerts", icon: "⚑", label: I18n.s.alerts, count: Alerts.inbox.length + Alerts.watching.length }
     ]
@@ -85,11 +85,12 @@ FocusScope {
                 }
                 border.color: "#40ffffff"; border.width: Theme.px(3)
                 Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     visible: page.signedIn
                     text: page.who.charAt(0).toUpperCase()
                     color: "white"
-                    font.pixelSize: Theme.px(70); font.bold: true
+                    font.pixelSize: Theme.fs(70); font.bold: true
                 }
                 Image {
                     anchors.centerIn: parent
@@ -104,20 +105,25 @@ FocusScope {
                 anchors { left: avatar.right; leftMargin: Theme.px(36); verticalCenter: avatar.verticalCenter; right: accountBtn.visible ? accountBtn.left : parent.right; rightMargin: Theme.px(24) }
                 spacing: Theme.px(8)
                 Text {
+                    textFormat: Text.PlainText
+                    visible: !Theme.phone      // (no room above the name)
                     text: I18n.s.profile
                     color: Theme.dim
                     font.pixelSize: Theme.fontSmall
                     font.letterSpacing: Theme.px(2)
                 }
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     text: page.who
                     color: Theme.text
-                    font.pixelSize: Theme.px(50); font.bold: true
+                    font.pixelSize: Theme.fs(50); font.bold: true
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: Theme.fs(30)
                     elide: Text.ElideRight
                 }
                 // What you have seen, at a glance.
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     visible: text !== ""
                     text: {
@@ -138,10 +144,12 @@ FocusScope {
                     elide: Text.ElideRight
                 }
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     text: page.signedIn ? "☁  " + I18n.s.profileSynced : I18n.s.profileGuestNote
                     color: page.signedIn ? Theme.accent2 : Theme.dim
                     font.pixelSize: Theme.fontSmall
+                    wrapMode: Theme.phone ? Text.WordWrap : Text.NoWrap; maximumLineCount: Theme.phone ? 2 : 1
                     elide: Text.ElideRight
                 }
             }
@@ -175,16 +183,19 @@ FocusScope {
                 Column {
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.px(26) }
                     spacing: Theme.px(6)
-                    Text { text: I18n.s.statTime; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: Theme.px(1) }
+                    Text { textFormat: Text.PlainText; text: I18n.s.statTime; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: Theme.px(1) }
                     Text {
+                        textFormat: Text.PlainText
                         text: page.stats.total >= 60 ? page.dur(page.stats.total) : I18n.s.statNothing
-                        color: Theme.text; font.pixelSize: Theme.px(54); font.bold: true
+                        color: Theme.text; font.pixelSize: Theme.fs(54); font.bold: true
                     }
                     Text {
+                        textFormat: Text.PlainText
                         text: I18n.s.statWeek.replace("%1", page.dur(page.stats.week))
                         color: Theme.accent2; font.pixelSize: Theme.fontSmall; font.bold: true
                     }
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width; elide: Text.ElideRight
                         text: page.stats.streak > 0 ? "▲  " + I18n.s.statStreak.replace("%1", page.stats.streak) : I18n.s.statNoStreak
                         color: page.stats.streak > 0 ? "#fbbf24" : Theme.dim
@@ -202,6 +213,7 @@ FocusScope {
                 readonly property var days: page.stats.last7 || [0, 0, 0, 0, 0, 0, 0]
                 readonly property real most: Math.max(1800, Math.max.apply(null, days))
                 Text {
+                    textFormat: Text.PlainText
                     x: Theme.px(26); y: Theme.px(26)
                     text: I18n.s.statLast7; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: Theme.px(1)
                 }
@@ -218,11 +230,12 @@ FocusScope {
                             readonly property real v: weekCard.days[index] || 0
                             readonly property bool today: index === 6
                             Text {
+                                textFormat: Text.PlainText
                                 anchors { horizontalCenter: parent.horizontalCenter; bottom: bar.top; bottomMargin: Theme.px(4) }
                                 visible: parent.v >= 60
                                 text: parent.v >= 3600 ? Math.round(parent.v / 360) / 10 + "h" : Math.round(parent.v / 60) + "m"
                                 color: parent.today ? Theme.text : Theme.dim
-                                font.pixelSize: Theme.px(15)
+                                font.pixelSize: Theme.fs(15)
                             }
                             Rectangle {
                                 id: bar
@@ -235,11 +248,12 @@ FocusScope {
                                 Behavior on height { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } }
                             }
                             Text {
+                                textFormat: Text.PlainText
                                 id: dayName
                                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
                                 text: I18n.s.weekdaysShort.split(",")[(new Date(Date.now() - (6 - index) * 86400000)).getDay()]
                                 color: parent.today ? Theme.text : Theme.dim
-                                font.pixelSize: Theme.px(17); font.bold: parent.today
+                                font.pixelSize: Theme.fs(17); font.bold: parent.today
                             }
                         }
                     }
@@ -269,7 +283,7 @@ FocusScope {
                 Column {
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.px(26) }
                     spacing: Theme.px(8)
-                    Text { text: I18n.s.gamesMine; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: Theme.px(1) }
+                    Text { textFormat: Text.PlainText; text: I18n.s.gamesMine; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: Theme.px(1) }
                     Grid {
                         width: parent.width
                         columns: 2
@@ -282,15 +296,17 @@ FocusScope {
                                 width: (parent.width - Theme.px(18)) / 2
                                 spacing: Theme.px(8)
                                 Text {
+                                    textFormat: Text.PlainText
                                     width: parent.width - recText.width - parent.spacing
                                     text: page.gameTitle(modelData)
-                                    color: Theme.text; font.pixelSize: Theme.px(18)
+                                    color: Theme.text; font.pixelSize: Theme.fs(18)
                                     elide: Text.ElideRight
                                 }
                                 Text {
+                                    textFormat: Text.PlainText
                                     id: recText
                                     text: page.gameRecord(modelData).toLocaleString(Qt.locale(), "f", 0)
-                                    color: "#fbbf24"; font.pixelSize: Theme.px(18); font.bold: true
+                                    color: "#fbbf24"; font.pixelSize: Theme.fs(18); font.bold: true
                                 }
                             }
                         }
@@ -298,6 +314,7 @@ FocusScope {
                 }
                 // Play: a plain label that lights up with the card.
                 Text {
+                    textFormat: Text.PlainText
                     anchors { right: parent.right; rightMargin: Theme.px(26); bottom: parent.bottom; bottomMargin: Theme.px(18) }
                     text: I18n.s.gamesChoose
                     color: gameTile.activeFocus ? Theme.text : Theme.accent2
@@ -319,6 +336,7 @@ FocusScope {
 
         // Phone: the games as one line (the cards above are for the TV).
         Text {
+            textFormat: Text.PlainText
             id: phoneGames
             visible: Theme.phone && page.gamesOn
             anchors { left: header.left; top: header.bottom; topMargin: Theme.px(26) }
@@ -367,23 +385,27 @@ FocusScope {
                         Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         x: Theme.phone ? (parent.width - width) / 2 : Theme.px(28); y: Theme.px(Theme.phone ? 4 : 18)
                         text: modelData.count
                         color: tile.selected || tile.activeFocus ? Theme.text : Theme.dim
-                        font.pixelSize: Theme.px(Theme.phone ? 40 : 52); font.bold: true
+                        font.pixelSize: Theme.fs(Theme.phone ? 40 : 52); font.bold: true
                     }
                     Text {
+                        textFormat: Text.PlainText
                         visible: !Theme.phone
                         anchors { right: parent.right; rightMargin: Theme.px(26); top: parent.top; topMargin: Theme.px(22) }
                         text: modelData.icon
                         color: tile.tint
-                        font.pixelSize: Theme.px(40); font.bold: true
+                        font.pixelSize: Theme.fs(40); font.bold: true
                     }
                     Text {
+                        textFormat: Text.PlainText
                         x: Theme.phone ? (parent.width - width) / 2 : Theme.px(28)
-                        width: Theme.phone ? Math.min(implicitWidth, parent.width) : implicitWidth
+                        width: Theme.phone ? Math.min(implicitWidth, tabRow.tileW + Theme.px(10)) : implicitWidth
                         elide: Text.ElideRight
                         font.pixelSize: Theme.phone ? Theme.fontSmall : Theme.fontNormal
+                        fontSizeMode: Theme.phone ? Text.HorizontalFit : Text.FixedSize; minimumPixelSize: 8
                         anchors { bottom: parent.bottom; bottomMargin: Theme.px(18) }
                         text: modelData.label
                         color: tile.selected ? tile.tint : Theme.dim
@@ -521,6 +543,7 @@ FocusScope {
             height: (groupStart ? Theme.px(56) : 0) + Theme.px(150)
 
             Text {
+                textFormat: Text.PlainText
                 visible: row.groupStart
                 y: Theme.px(8)
                 text: (row.wait ? I18n.s.alertsWaiting : I18n.s.alertsInbox) + "  ·  "
@@ -566,6 +589,7 @@ FocusScope {
                     Row {
                         spacing: Theme.px(12)
                         Text {
+                            textFormat: Text.PlainText
                             text: row.wait ? "⚑  " + row.a.quality
                                            : row.a.kind === "quality" ? I18n.s.alertQualityTitle.replace("%1", row.a.quality)
                                                                       : I18n.s.alertEpisodeTitle
@@ -573,6 +597,7 @@ FocusScope {
                             font.pixelSize: Theme.fontSmall; font.bold: true
                         }
                         Text {
+                            textFormat: Text.PlainText
                             visible: !row.wait && !row.a.read
                             text: "●  " + I18n.s.notifNew
                             color: Theme.danger
@@ -580,6 +605,7 @@ FocusScope {
                         }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         text: row.a.name || ""
                         color: row.lit ? "white" : Theme.text
@@ -587,6 +613,7 @@ FocusScope {
                         elide: Text.ElideRight
                     }
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         text: row.wait ? I18n.s.notifWaitingFor.replace("%1", row.a.quality).replace("%2", Theme.ago(row.a.added || 0))
                                        : (row.a.kind === "episode" ? Theme.alertDetail(row.a) + "   ·   " : "") + Theme.ago(row.a.at)
@@ -609,6 +636,7 @@ FocusScope {
                             readonly property bool on: row.lit && row.act === index
                             width: actText.implicitWidth; height: actText.implicitHeight + Theme.px(12)
                             Text {
+                                textFormat: Text.PlainText
                                 id: actText
                                 text: modelData
                                 color: parent.on ? "white" : "#b4b4c4"
@@ -648,13 +676,15 @@ FocusScope {
         anchors { horizontalCenter: grid.horizontalCenter; top: grid.top; topMargin: Theme.px(80) }
         spacing: Theme.px(14)
         Text {
+            textFormat: Text.PlainText
             anchors.horizontalCenter: parent.horizontalCenter
             text: page.tab === "watching" ? "▶" : page.tab === "favorites" ? "♥" : page.tab === "later" ? "◷" : page.tab === "alerts" ? "⚑" : "✓"
             color: page.tabColor
             opacity: 0.6
-            font.pixelSize: Theme.px(90); font.bold: true
+            font.pixelSize: Theme.fs(90); font.bold: true
         }
         Text {
+            textFormat: Text.PlainText
             anchors.horizontalCenter: parent.horizontalCenter
             text: page.tab === "watching" ? I18n.s.profileEmptyWatching
                   : page.tab === "favorites" ? I18n.s.profileEmptyFavorites
@@ -700,6 +730,7 @@ FocusScope {
             border.color: "#30ffffff"; border.width: 1
             MouseArea { anchors.fill: parent }
             Text {
+                textFormat: Text.PlainText
                 id: gamesHead
                 anchors { left: parent.left; top: parent.top; margins: Theme.px(36) }
                 text: I18n.s.gamesTitle
@@ -730,13 +761,15 @@ FocusScope {
                         anchors { left: parent.left; leftMargin: Theme.px(20); right: recCol.left; rightMargin: Theme.px(20); verticalCenter: parent.verticalCenter }
                         spacing: Theme.px(4)
                         Text {
+                            textFormat: Text.PlainText
                             text: page.gameTitle(gl.modelData)
                             color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
                         }
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             text: gl.modelData === "maze" ? I18n.s.gameHintShort : (I18n.s["gameHow_" + gl.modelData] || "")
-                            color: Theme.dim; font.pixelSize: Theme.px(17)
+                            color: Theme.dim; font.pixelSize: Theme.fs(17)
                             wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
                         }
                     }
@@ -744,14 +777,16 @@ FocusScope {
                         id: recCol
                         anchors { right: parent.right; rightMargin: Theme.px(20); verticalCenter: parent.verticalCenter }
                         Text {
+                            textFormat: Text.PlainText
                             anchors.right: parent.right
                             text: I18n.s.gameRecord
-                            color: Theme.dim; font.pixelSize: Theme.px(16)
+                            color: Theme.dim; font.pixelSize: Theme.fs(16)
                         }
                         Text {
+                            textFormat: Text.PlainText
                             anchors.right: parent.right
                             text: page.gameRecord(gl.modelData).toLocaleString(Qt.locale(), "f", 0)
-                            color: "#fbbf24"; font.pixelSize: Theme.px(30); font.bold: true
+                            color: "#fbbf24"; font.pixelSize: Theme.fs(30); font.bold: true
                         }
                     }
                     MouseArea { anchors.fill: parent; onClicked: page.playGame(gl.modelData) }
@@ -782,10 +817,11 @@ FocusScope {
                 Row {
                     anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                     spacing: Theme.px(18)
-                    Text { text: I18n.s.gameName; color: Theme.dim; font.pixelSize: Theme.fontNormal; anchors.verticalCenter: parent.verticalCenter }
+                    Text { textFormat: Text.PlainText; text: I18n.s.gameName; color: Theme.dim; font.pixelSize: Theme.fontNormal; anchors.verticalCenter: parent.verticalCenter }
                     Text {
+                        textFormat: Text.PlainText
                         text: I18n.s.gameLevel.replace("%1", profileGame.level).replace("!", "")
-                        color: "#fbbf24"; font.pixelSize: Theme.px(38); font.bold: true
+                        color: "#fbbf24"; font.pixelSize: Theme.fs(38); font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Row {
@@ -805,16 +841,17 @@ FocusScope {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     spacing: Theme.px(28)
                     Column {
-                        Text { anchors.right: parent.right; text: I18n.s.gamePoints; color: Theme.dim; font.pixelSize: Theme.px(16) }
-                        Text { anchors.right: parent.right; text: profileGame.score; color: Theme.text; font.pixelSize: Theme.px(32); font.bold: true }
+                        Text { textFormat: Text.PlainText; anchors.right: parent.right; text: I18n.s.gamePoints; color: Theme.dim; font.pixelSize: Theme.fs(16) }
+                        Text { textFormat: Text.PlainText; anchors.right: parent.right; text: profileGame.score; color: Theme.text; font.pixelSize: Theme.fs(32); font.bold: true }
                     }
                     Column {
-                        Text { anchors.right: parent.right; text: I18n.s.gameRecord; color: Theme.dim; font.pixelSize: Theme.px(16) }
+                        Text { textFormat: Text.PlainText; anchors.right: parent.right; text: I18n.s.gameRecord; color: Theme.dim; font.pixelSize: Theme.fs(16) }
                         Text {
+                            textFormat: Text.PlainText
                             anchors.right: parent.right
                             text: Math.max(profileGame.best, profileGame.score)
                             color: profileGame.score > profileGame.best && profileGame.best > 0 ? "#fbbf24" : Theme.accent2
-                            font.pixelSize: Theme.px(32); font.bold: true
+                            font.pixelSize: Theme.fs(32); font.bold: true
                         }
                     }
                 }
@@ -862,16 +899,19 @@ FocusScope {
                             running: gameLayer.visible
                         }
                         Text {
+                            textFormat: Text.PlainText
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: I18n.s.gameLevel.replace("%1", profileGame.level).replace("!", "")
-                            color: "#fbbf24"; font.pixelSize: Theme.px(44); font.bold: true
+                            color: "#fbbf24"; font.pixelSize: Theme.fs(44); font.bold: true
                         }
                         Text {
+                            textFormat: Text.PlainText
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: I18n.s.gameStartProfile
                             color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
                         }
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.WordWrap
@@ -882,6 +922,7 @@ FocusScope {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 text: I18n.s.gameHintProfile
                 color: Theme.dim; font.pixelSize: Theme.fontSmall
             }

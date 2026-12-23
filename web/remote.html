@@ -244,7 +244,7 @@
   #pinbox { min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; }
   #pinbox img { width:84px; height:84px; border-radius:24px; box-shadow:0 20px 50px rgba(123,91,245,.35); }
   #pinbox h1 { font-size:28px; letter-spacing:-.5px; margin:22px 0 6px; } #pinbox p { color:var(--dim); margin:0 0 26px; font-size:14px; }
-  #pin { width:220px; height:64px; text-align:center; font-size:32px; letter-spacing:16px; padding-left:16px; border-radius:18px; background:var(--card); border:1px solid var(--line); outline:none; }
+  #pin { width:260px; height:64px; text-align:center; font-size:32px; letter-spacing:16px; padding-left:16px; border-radius:18px; background:var(--card); border:1px solid var(--line); outline:none; }
   #pin:focus { border-color:rgba(166,139,255,.6); }
   #pinok { width:220px; margin-top:14px; }
 </style>
@@ -255,7 +255,7 @@
   <img src="/logo.png" alt="">
   <h1>JIMMY</h1>
   <p>Escreve o PIN que aparece na TV<br>(Definições → Comando no telemóvel)</p>
-  <input id="pin" inputmode="numeric" maxlength="4" autocomplete="off">
+  <input id="pin" inputmode="numeric" maxlength="8" autocomplete="off">
   <button class="btn main" id="pinok">Ligar</button>
 </section>
 
@@ -403,6 +403,9 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// A picture's address for url('…'): only web addresses, and nothing in it
+// that could end the quotes.
+const cssUrl = u => /^(https?:\/\/|\/|data:image\/)/i.test(u || "") ? String(u).replace(/["'()\\<>\s]/g, c => "%" + c.charCodeAt(0).toString(16).padStart(2, "0")) : "";
 const ICON = {
   play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
@@ -434,6 +437,7 @@ async function api(path, body) {
   if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers["Content-Type"] = "application/json"; }
   const r = await fetch(path, opts);
   if (r.status === 403) { showPin(); throw new Error("pin"); }
+  if (r.status === 429) { showPin(); const w = await r.json().catch(() => ({})); throw new Error("wait:" + (w.secs || 30)); }
   return r.json();
 }
 const buzz = () => { if (navigator.vibrate) navigator.vibrate(10); };
@@ -531,7 +535,10 @@ async function connect() {
       history.pushState(null, "", h);
     }
     render(); pollNow();
-  } catch (e) { toast(e.message === "pin" ? "PIN errado" : "Sem ligação à box"); }
+  } catch (e) {
+    const w = /^wait:(\d+)/.exec(e.message);
+    toast(w ? `Demasiados PIN errados. Tenta daqui a ${w[1] < 90 ? w[1] + " s" : Math.ceil(w[1] / 60) + " min"}.` : e.message === "pin" ? "PIN errado" : "Sem ligação à box", w ? 5000 : 0);
+  }
 }
 $("pinok").onclick = () => { pin = $("pin").value.trim(); connect(); };
 $("pin").addEventListener("keydown", e => { if (e.key === "Enter") $("pinok").click(); });
@@ -581,9 +588,9 @@ let items = {};
 const remember = it => { if (it && it.id) items[it.type + ":" + it.id] = it; return it; };
 const titleHash = it => `#/titulo/${encodeURIComponent(it.type)}/${encodeURIComponent(it.id)}`;
 const posterHtml = it => { remember(it);
-  return `<div class="poster" data-h="${esc(titleHash(it))}"><div class="img" style="background-image:url('${esc(it.poster || "")}')">${it.poster ? "" : "<span>" + esc(it.name) + "</span>"}</div><p>${esc(it.name)}</p></div>`; };
+  return `<div class="poster" data-h="${esc(titleHash(it))}"><div class="img" style="background-image:url('${esc(cssUrl(it.poster || ""))}')">${it.poster ? "" : "<span>" + esc(it.name) + "</span>"}</div><p>${esc(it.name)}</p></div>`; };
 const wideHtml = it => { remember(it); const pct = it.duration ? Math.min(100, it.position / it.duration * 100) : 0;
-  return `<div class="wide" data-h="${esc(titleHash(it))}"><div class="img" style="background-image:url('${esc(it.background || it.poster || "")}')"><b>${esc(it.name)}<small>${esc(it.videoTitle && it.videoTitle !== it.name ? it.videoTitle + " · " : "")}${left(it.position, it.duration).replace(/^(\d)/, "faltam $1")}</small></b><div class="bar"><i style="width:${pct}%"></i></div></div></div>`; };
+  return `<div class="wide" data-h="${esc(titleHash(it))}"><div class="img" style="background-image:url('${esc(cssUrl(it.background || it.poster || ""))}')"><b>${esc(it.name)}<small>${esc(it.videoTitle && it.videoTitle !== it.name ? it.videoTitle + " · " : "")}${left(it.position, it.duration).replace(/^(\d)/, "faltam $1")}</small></b><div class="bar"><i style="width:${pct}%"></i></div></div></div>`; };
 const rowHtml = (title, html, extra) => `<div class="sect">${esc(title)}${extra ? "<small>" + esc(extra) + "</small>" : ""}</div><div class="strip">${html}</div>`;
 const skeleton = () => [1, 2].map(() => `<div class="sect"><span class="skel" style="width:130px;height:18px;border-radius:6px;display:inline-block"></span></div><div class="strip">${[1, 2, 3, 4].map(() => `<div class="poster"><div class="img skel"></div></div>`).join("")}</div>`).join("");
 document.addEventListener("click", e => { const p = e.target.closest("[data-h]"); if (p) { buzz(); go(p.dataset.h); } });
@@ -592,7 +599,7 @@ let watchKey = "", library = null;
 async function renderWatch() {
   const r = route;
   $("wq").value = r.q || "";
-  $("jimmyHint").classList.toggle("hidden", !r.jimmy);
+  $("jimmyHint").classList.toggle("hidden", !r.jimmy || !!r.q);
   $("wjimmyBtn").classList.toggle("on", !!r.jimmy);
   $("wq").placeholder = r.jimmy ? "Diz ao Jimmy o que te apetece…" : "Filmes, séries…";
   const k = location.hash; if (k === watchKey && $("wrows").children.length) return;
@@ -632,6 +639,7 @@ async function renderWatch() {
 // A name ("Inception") or a request ("comédias dos anos 90 em família")?
 function looksLikeRequest(q) {
   const words = q.trim().split(/\s+/).filter(Boolean).length;
+  if (words >= 3 && /^(quem|qual|quais|quando|onde|como|porqu|quant|o que|que|de que|em que)/i.test(q.trim())) return true;
   return words >= 4 || (words >= 2 && /(apetece|quero|algo|parecid|tipo|sobre|anos ?\d0|para ver|filmes? de|s[ée]ries? de|que (seja|tenha|n[ãa]o)|com |sem |recomend|sugere|melhores|engra[çc]ad|assustador|rom[âa]ntic|infantil|fam[íi]lia)/i.test(q));
 }
 async function search(q) {
@@ -652,15 +660,14 @@ async function askAi(q, auto) {
   if (!auto) $("wrows").innerHTML = "";
   const r = await api("/api/ai?q=" + encodeURIComponent(q)).catch(() => null);
   if (aiAsked !== q) return;
-  const errors = { off: "O assistente está desligado. Liga-o em Definições.", key: "A chave da IA não foi aceite. Verifica-a em Definições.",
-    network: "Não foi possível falar com a IA. Tenta outra vez.", answer: "A IA respondeu de forma estranha. Tenta com outras palavras.",
-    none: "Nenhum dos títulos sugeridos foi encontrado nas tuas extensões." };
-  if (!r || !r.ok) {
-    if (auto && r && (r.error === "off" || r.error === "none")) { box.innerHTML = ""; return; }
-    box.innerHTML = `<div class="jimmy">⚠ ${esc(errors[(r && r.error) || "network"] || errors.network)}</div>`; return;
-  }
-  box.innerHTML = `<div class="sect">🐾 O Jimmy sugere<small>${esc(r.title || "")}</small></div>` + r.items.map(it => { remember(it);
-    return `<div class="aicard" data-h="${esc(titleHash(it))}"><div class="img" style="background-image:url('${esc(it.poster || "")}')"></div>
+  // (He always answers: only the box itself may be out of reach.)
+  if (!r) { box.innerHTML = `<div class="jimmy">⚠ Sem ligação à box. Tenta outra vez.</div>`; return; }
+  if (auto && r.guess) { box.innerHTML = ""; return; }
+  const said = r.answer ? `<div class="jimmy said">🐾 ${esc(r.answer)}</div>` : "";
+  const note = r.note ? `<p class="note">${esc(r.note)}</p>` : "";
+  if (!(r.items || []).length) { box.innerHTML = said + note; return; }
+  box.innerHTML = said + note + `<div class="sect">🐾 O Jimmy sugere<small>${esc(r.title || "")}</small></div>` + r.items.map(it => { remember(it);
+    return `<div class="aicard" data-h="${esc(titleHash(it))}"><div class="img" style="background-image:url('${esc(cssUrl(it.poster || ""))}')"></div>
       <div><b>${esc(it.name)}</b><small>${esc([it.releaseInfo || it.year, it.type === "series" ? "Série" : "Filme", it.imdbRating && "★ " + it.imdbRating].filter(Boolean).join(" · "))}</small><p>${esc(it.why || "")}</p></div></div>`; }).join("");
 }
 function doSearch() {
@@ -680,7 +687,7 @@ async function renderTitle() {
   if (cur && cur.key === k && page.children.length) { if (cur.meta) showSeason(r.season || cur.season); return; }
   const it = items[k] || { id: r.id, type: r.type, name: "" };
   cur = { key: k, item: it, meta: null, season: r.season };
-  page.innerHTML = `<div class="hero" id="thero" style="background-image:url('${esc(it.background || it.poster || "")}')"><button class="iconbtn back" onclick="history.back()">${ICON.back}</button></div>
+  page.innerHTML = `<div class="hero" id="thero" style="background-image:url('${esc(cssUrl(it.background || it.poster || ""))}')"><button class="iconbtn back" onclick="history.back()">${ICON.back}</button></div>
     <div class="tbody"><h1 id="tname">${esc(it.name || "")}</h1><div class="meta" id="tmeta"></div><div class="tags" id="ttags"></div>
     <p class="syn" id="tsyn">${esc(it.description || "")}</p>
     <button class="cta busy" id="tplay"><span class="play">${ICON.play}</span><span>Ver na TV</span></button>
@@ -696,9 +703,9 @@ async function renderTitle() {
   library = lib || library;
   if (!m) { $("tplay").classList.remove("busy"); return; }
   const meta = Object.assign({}, it, m); cur.meta = meta; remember(meta);
-  if (meta.background || meta.poster) $("thero").style.backgroundImage = `url('${(meta.background || meta.poster).replace(/'/g, "%27")}')`;
+  if (meta.background || meta.poster) $("thero").style.backgroundImage = `url('${cssUrl(meta.background || meta.poster)}')`;
   $("tname").textContent = meta.name || "";
-  $("tmeta").innerHTML = [meta.releaseInfo || meta.year, meta.imdbRating && `<span class="star">★</span> ${esc(meta.imdbRating)}`, meta.runtime, meta.type === "series" ? "Série" : "Filme"]
+  $("tmeta").innerHTML = [esc(meta.releaseInfo || meta.year), meta.imdbRating && `<span class="star">★</span> ${esc(meta.imdbRating)}`, esc(meta.runtime), meta.type === "series" ? "Série" : "Filme"]
     .filter(Boolean).map(x => `<span>${x}</span>`).join("");
   $("ttags").innerHTML = (meta.genres || []).slice(0, 4).map(g => `<span>${esc(genreName(g))}</span>`).join("");
   $("tsyn").textContent = meta.description || "";
@@ -737,7 +744,7 @@ function showSeason(s) {
   const res = cur.resume;
   $("teps").innerHTML = `<div style="margin-top:14px">` + cur.eps.filter(e => e.season === s).map(e => {
     const pr = res && res.videoId === e.id ? res.position / res.duration * 100 : 0;
-    return `<div class="ep" data-v="${esc(e.id)}"><div class="img" style="background-image:url('${esc(e.thumbnail || cur.meta.background || "")}')">${ICON.play}${pr ? `<div class="bar"><i style="width:${pr}%"></i></div>` : ""}</div>
+    return `<div class="ep" data-v="${esc(e.id)}"><div class="img" style="background-image:url('${esc(cssUrl(e.thumbnail || cur.meta.background || ""))}')">${ICON.play}${pr ? `<div class="bar"><i style="width:${pr}%"></i></div>` : ""}</div>
       <div><b>${e.episode}. ${esc(e.title || "Episódio " + e.episode)}</b><small>${esc(epLabel(e))}${pr ? " · a ver" : ""}</small></div></div>`; }).join("") + `</div>`;
   $("teps").querySelectorAll("[data-v]").forEach(d => d.onclick = () => { const e = cur.eps.find(x => x.id === d.dataset.v); playOnBox(e.id, cur.meta.name + " · " + epLabel(e) + (e.title ? " · " + e.title : "")); });
 }
@@ -782,7 +789,7 @@ function bestStream(list, forPhone) {
     if (/\b(cam|camrip|hdcam|ts|telesync|tc|hdts)\b/.test(t)) return -50;
     let v = /2160|4k|uhd/.test(t) ? (forPhone ? 5 : 20) : /1080/.test(t) ? 30 : /720/.test(t) ? (forPhone ? 32 : 25) : 10;
     if (/remux/.test(t)) v -= 8; if (/bluray|blu-ray|web-?dl|webrip/.test(t)) v += 4; if (/hevc|x265|h\.?265/.test(t)) v -= forPhone ? 6 : 2;
-    const seeds = +((t.match(/👤\s*(\d+)/) || [])[1] || 0); return v + Math.min(10, Math.log2(seeds + 1)); };
+    const seeds = +((t.match(/👤\s*(\d+)/) || [])[1] || 0); const r = s.rate || {}; return v + Math.min(10, Math.log2(seeds + 1)) + (r.bonus || 0) / 3 - (r.failed ? 60 : 0) - (r.poor || (seeds < 3 && /👤/.test(t)) ? 15 : 0); };
   return list.slice().sort((a, b) => q(b) - q(a))[0];
 }
 async function castTo(target) {
@@ -832,7 +839,7 @@ function showMini() {
   $("mini").classList.toggle("hidden", !on);
   document.querySelectorAll(".page,.tpage").forEach(p => p.classList.toggle("withnow", on));
   if (!on) return;
-  $("miniImg").style.backgroundImage = nowState.poster ? `url('${nowState.poster.replace(/'/g, "%27")}')` : "";
+  $("miniImg").style.backgroundImage = nowState.poster ? `url('${cssUrl(nowState.poster)}')` : "";
   $("miniTitle").textContent = nowState.title || "";
   $("miniSub").textContent = nowState.loading ? "A preparar na TV…" : (nowState.subtitle || nowTarget.name || "Na TV");
   $("miniPP").innerHTML = nowState.paused ? ICON.play : ICON.pause;
@@ -902,7 +909,7 @@ function paintNow() {
   document.querySelectorAll('[data-page="now"] .transport, [data-page="now"] .scrub').forEach(x => x.classList.toggle("hidden", !!s.game));
   $("nowGameHint").textContent = s.loading ? "Setas para mexer · o filme começa quando estiver pronto" : "O filme está pronto · OK para começar";
   $("nowWhere").textContent = (nowTarget.kind === "box" ? "NA TV" : String(nowTarget.name || "").toUpperCase());
-  $("nowArt").style.backgroundImage = s.poster ? `url('${s.poster.replace(/'/g, "%27")}')` : "";
+  $("nowArt").style.backgroundImage = s.poster ? `url('${cssUrl(s.poster)}')` : "";
   $("nowT").textContent = s.title || ""; $("nowS").textContent = s.loading ? "A preparar… (a TV escolhe a melhor fonte)" : (s.subtitle || "");
   $("nPP").innerHTML = s.paused ? ICON.play : ICON.pause;
   $("nNext").classList.toggle("hidden", !s.hasNext);
@@ -934,7 +941,7 @@ async function installAddon(text, btn) {
 function addonRow(a, buttons) {
   const row = document.createElement("div"); row.className = "addon";
   const logo = document.createElement("div"); logo.className = "logo";
-  if (a.logo) logo.style.backgroundImage = `url('${String(a.logo).replace(/'/g, "%27")}')`; else logo.textContent = (a.name || "?").trim()[0] || "?";
+  if (a.logo) logo.style.backgroundImage = `url('${cssUrl(a.logo)}')`; else logo.textContent = (a.name || "?").trim()[0] || "?";
   const info = document.createElement("div"); info.className = "txt";
   const name = document.createElement("b"); name.textContent = a.name + (a.version ? " · " + a.version : "");
   const sub = document.createElement("small"); sub.textContent = a.about || a.description || a.transportUrl || a.url || "";

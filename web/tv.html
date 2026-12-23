@@ -130,6 +130,8 @@
 function $(id) { return document.getElementById(id); }
 function each(list, fn) { for (var i = 0; i < list.length; i++) fn(list[i], i); }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+// A picture's address for url('…'): nothing in it may end the quotes.
+function cssUrl(u) { return /^(https?:\/\/|\/|data:image\/)/i.test(u || "") ? String(u).replace(/["'()\\<>\s]/g, function (c) { return "%" + ("0" + c.charCodeAt(0).toString(16)).slice(-2); }) : ""; }
 function enc(s) { return encodeURIComponent(s); }
 function get(url, cb, timeout) {
   var x = new XMLHttpRequest();
@@ -210,7 +212,7 @@ function renderRows() {
   each(rows, function (r, k) {
     h += '<div class="row"><h2>' + esc(r.name) + '</h2><div class="strip" id="strip' + k + '">';
     each(r.items, function (it, j) {
-      var bg = it.poster ? ' style="background-image:url(\'' + esc(it.poster) + '\')"' : "";
+      var bg = it.poster ? ' style="background-image:url(\'' + esc(cssUrl(it.poster)) + '\')"' : "";
       h += '<div class="item" id="it' + k + '_' + j + '"' + bg + '>' + (it.poster ? "" : "<span>" + esc(it.name) + "</span>") + "</div>";
     });
     h += "</div></div>";
@@ -243,7 +245,7 @@ function showInfo(it) {
                  "&d=" + encodeURIComponent((it.description || "").slice(0, 300)), function (r) {
     if (r && r.description && $("iTitle").textContent === (it.name || "")) $("iDesc").textContent = r.description;
   }, 8000);
-  $("hero").style.backgroundImage = it.background ? "url('" + it.background + "')" : "none";
+  $("hero").style.backgroundImage = it.background ? "url('" + cssUrl(it.background) + "')" : "none";
 }
 function rowsKey(k) {
   if (zone === "tabs") {
@@ -286,7 +288,7 @@ $("q").addEventListener("keydown", function (e) { if (e.keyCode === 13) { e.prev
 // ------------------------------------------------------------ detail
 function openDetail(item) {
   detail = item; zone = "detail"; dZone = "btns"; dFocus = 0; seasons = []; season = 0; epIndex = 0;
-  $("detail").className = ""; $("detail").style.backgroundImage = item.background ? "url('" + item.background + "')" : "none";
+  $("detail").className = ""; $("detail").style.backgroundImage = item.background ? "url('" + cssUrl(item.background) + "')" : "none";
   $("dTitle").textContent = item.name || ""; $("dDesc").textContent = item.description || "";
   $("dMeta").textContent = [item.releaseInfo || item.year, item.imdbRating ? "★ " + item.imdbRating : "", (item.genres || []).slice(0, 3).join(", ")].filter(Boolean).join("  ·  ");
   $("epsInner").innerHTML = "";
@@ -294,7 +296,7 @@ function openDetail(item) {
   get("/api/meta?type=" + enc(item.type) + "&id=" + enc(item.id), function (m) {
     if (!m || detail !== item) return;
     if (m.description) $("dDesc").textContent = m.description;
-    if (m.background) $("detail").style.backgroundImage = "url('" + m.background + "')";
+    if (m.background) $("detail").style.backgroundImage = "url('" + cssUrl(m.background) + "')";
     var bySeason = {};
     each(m.videos || [], function (v) { if (!v.season) return; (bySeason[v.season] = bySeason[v.season] || []).push(v); });
     seasons = [];
@@ -315,7 +317,7 @@ function renderEpisodes() {
   if (!seasons.length) { $("epsInner").innerHTML = ""; return; }
   var h = "";
   each(seasons[season].eps, function (e, i) {
-    h += '<div class="ep' + (dZone === "eps" && epIndex === i ? " focus" : "") + '"><b>' + e.episode + ". " + esc(e.title || "Episódio " + e.episode) + "</b></div>";
+    h += '<div class="ep' + (dZone === "eps" && epIndex === i ? " focus" : "") + '"><b>' + esc(e.episode) + ". " + esc(e.title || "Episódio " + e.episode) + "</b></div>";
   });
   $("epsInner").innerHTML = h;
   var el = $("epsInner").children[epIndex];

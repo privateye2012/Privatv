@@ -58,6 +58,7 @@ Rectangle {
             anchors.verticalCenter: poster.verticalCenter
             spacing: Theme.px(6)
             Text {
+                textFormat: Text.PlainText
                 anchors.right: parent.right
                 text: !card.current ? "" : card.current.kind === "quality" ? I18n.s.alertQualityTitle.replace("%1", card.current.quality)
                                                                            : I18n.s.alertEpisodeTitle
@@ -65,6 +66,7 @@ Rectangle {
                 font.pixelSize: Theme.fontSmall; font.bold: true
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 horizontalAlignment: Text.AlignRight
                 text: card.current ? card.current.name || "" : ""
@@ -79,6 +81,7 @@ Rectangle {
                 color: card.tint
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 horizontalAlignment: Text.AlignRight
                 text: !card.current ? "" : card.current.kind === "episode"

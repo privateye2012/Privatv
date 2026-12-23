@@ -55,12 +55,14 @@ FocusScope {
         width: parent.width * 0.8
         spacing: Theme.px(16)
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: page.title
             color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
             horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
         }
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: page.failed ? I18n.s.trailerFailed : I18n.s.loading
             color: Theme.dim; font.pixelSize: Theme.fontNormal

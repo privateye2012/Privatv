@@ -78,6 +78,7 @@ FocusScope {
     function groupLabel(name) { return name === favGroup ? "★  " + I18n.s.tvFavorites : (name || I18n.s.allChannels) }
 
     Text {
+        textFormat: Text.PlainText
         id: heading
         x: Theme.px(Theme.phone ? 30 : 60); y: Theme.px(Theme.phone ? 34 : 50)
         text: I18n.s.tvSection
@@ -86,6 +87,7 @@ FocusScope {
         font.bold: true
     }
     Text {
+        textFormat: Text.PlainText
         anchors { left: heading.right; leftMargin: Theme.px(24); baseline: heading.baseline }
         text: Iptv.loading ? I18n.s.loading : Iptv.channelCount + " " + I18n.s.channels
         color: Theme.dim
@@ -93,6 +95,7 @@ FocusScope {
     }
     // Phone: the guide, top right.
     Text {
+        textFormat: Text.PlainText
         visible: Theme.phone && Iptv.channelCount > 0
         anchors { right: parent.right; rightMargin: Theme.px(30); verticalCenter: heading.verticalCenter }
         text: "▦  " + I18n.s.tvGuide
@@ -130,6 +133,7 @@ FocusScope {
                 anchors.centerIn: parent
                 spacing: Theme.px(10)
                 Text {
+                    textFormat: Text.PlainText
                     id: chipText
                     text: page.groupLabel(modelData.name)
                     color: parent.parent.on ? "white" : Theme.text
@@ -137,6 +141,7 @@ FocusScope {
                     font.bold: parent.parent.on
                 }
                 Text {
+                    textFormat: Text.PlainText
                     id: chipCount
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.count
@@ -168,6 +173,7 @@ FocusScope {
             color: sel ? Theme.focus : (chosen ? Theme.panel2 : (gm.containsMouse ? Theme.panel : "transparent"))
             Behavior on color { ColorAnimation { duration: Theme.fast } }
             Text {
+                textFormat: Text.PlainText
                 anchors { left: parent.left; leftMargin: Theme.px(20); right: countText.left; rightMargin: Theme.px(10); verticalCenter: parent.verticalCenter }
                 text: page.groupLabel(modelData.name)
                 color: parent.sel ? "#111" : Theme.text
@@ -176,11 +182,12 @@ FocusScope {
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 id: countText
                 anchors { right: parent.right; rightMargin: Theme.px(20); verticalCenter: parent.verticalCenter }
                 text: modelData.count
                 color: parent.sel ? "#555" : Theme.dim
-                font.pixelSize: Theme.px(18)
+                font.pixelSize: Theme.fs(18)
             }
             MouseArea {
                 id: gm
@@ -229,13 +236,14 @@ FocusScope {
             Behavior on color { ColorAnimation { duration: Theme.fast } }
 
             Text {
+                textFormat: Text.PlainText
                 id: num
                 anchors { left: parent.left; leftMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
                 width: Theme.phone ? 0 : Theme.px(50)
                 visible: !Theme.phone
                 text: index + 1
                 color: ch.sel ? "#555" : Theme.dim
-                font.pixelSize: Theme.px(20)
+                font.pixelSize: Theme.fs(20)
                 horizontalAlignment: Text.AlignRight
             }
             Rectangle {
@@ -255,6 +263,7 @@ FocusScope {
                 }
                 // No logo (or it would not load): the channel's initials.
                 Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     visible: logoImg.status !== Image.Ready
                     text: String(modelData.name || "").replace(/\(.*?\)|\[.*?\]/g, "").trim().split(/\s+/).slice(0, 2)
@@ -268,6 +277,7 @@ FocusScope {
                 anchors { left: logoBox.right; leftMargin: Theme.px(20); right: parent.right; rightMargin: Theme.px(Theme.phone ? 96 : 20); verticalCenter: parent.verticalCenter }
                 spacing: Theme.px(Theme.phone ? 8 : 6)
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     text: (page.isFav(modelData) && !Theme.phone ? "★ " : "") + modelData.name
                     color: ch.sel ? "#111" : Theme.text
@@ -276,11 +286,12 @@ FocusScope {
                     elide: Text.ElideRight
                 }
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     visible: !!ch.nn.now
                     text: ch.nn.now ? ch.nn.now.title : ""
                     color: ch.sel ? "#444" : Theme.dim
-                    font.pixelSize: Theme.px(Theme.phone ? 21 : 19)
+                    font.pixelSize: Theme.fs(Theme.phone ? 21 : 19)
                     elide: Text.ElideRight
                 }
                 Rectangle {
@@ -303,6 +314,7 @@ FocusScope {
                 anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
                 width: Theme.px(92)
                 Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     text: page.isFav(modelData) ? "★" : "☆"
                     color: page.isFav(modelData) ? "#fbbf24" : Theme.dim
@@ -332,6 +344,7 @@ FocusScope {
         readonly property var items: { page.tick; return current && Iptv.epgLoaded ? Iptv.schedule(current.epgKey) : [] }
 
         Text {
+            textFormat: Text.PlainText
             id: schedTitle
             anchors { left: parent.left; top: parent.top; margins: Theme.px(24) }
             width: parent.width - Theme.px(48)
@@ -362,6 +375,7 @@ FocusScope {
             Keys.onDownPressed: channelList.forceActiveFocus()
         }
         Text {
+            textFormat: Text.PlainText
             anchors { left: parent.left; top: panelActions.bottom; leftMargin: Theme.px(24); topMargin: Theme.px(8) }
             text: I18n.s.schedule
             color: Theme.accent2
@@ -377,11 +391,13 @@ FocusScope {
                 width: ListView.view.width
                 spacing: Theme.px(2)
                 Text {
+                    textFormat: Text.PlainText
                     text: Qt.formatTime(modelData.start, "hh:mm") + " – " + Qt.formatTime(modelData.stop, "hh:mm")
                     color: index === 0 ? Theme.accent2 : Theme.dim
-                    font.pixelSize: Theme.px(18)
+                    font.pixelSize: Theme.fs(18)
                 }
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     text: modelData.title
                     color: Theme.text
@@ -392,6 +408,7 @@ FocusScope {
             }
         }
         Text {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             visible: schedulePanel.items.length === 0
             text: Iptv.epgLoaded ? "—" : (Iptv.channelCount > 0 ? I18n.s.loading : "")
@@ -406,9 +423,10 @@ FocusScope {
         anchors.centerIn: parent
         spacing: Theme.px(24)
         visible: Iptv.channelCount === 0 && !Iptv.loading
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: I18n.s.noChannels; color: Theme.text; font.pixelSize: Theme.fontLarge }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: I18n.s.noChannelsHint; color: Theme.dim; font.pixelSize: Theme.fontNormal }
+        Text { textFormat: Text.PlainText; anchors.horizontalCenter: parent.horizontalCenter; text: I18n.s.noChannels; color: Theme.text; font.pixelSize: Theme.fontLarge }
+        Text { textFormat: Text.PlainText; anchors.horizontalCenter: parent.horizontalCenter; text: I18n.s.noChannelsHint; color: Theme.dim; font.pixelSize: Theme.fontNormal }
         Text {
+            textFormat: Text.PlainText
             anchors.horizontalCenter: parent.horizontalCenter
             visible: Remote.running && Remote.addresses.length > 0
             text: I18n.s.remote + ":  " + (Remote.addresses[0] || "") + "   ·   " + I18n.s.pin + " " + Settings.values.remotePin
@@ -480,6 +498,7 @@ FocusScope {
         readonly property real x0: side + labelW
 
         Text {
+            textFormat: Text.PlainText
             id: gridTitle
             x: gridView.side; y: Theme.px(Theme.phone ? 34 : 40)
             width: parent.width - x * 2 - (Theme.phone ? gridNav.width : 0)
@@ -500,6 +519,7 @@ FocusScope {
             Repeater {
                 model: [-1, 1]
                 Text {
+                    textFormat: Text.PlainText
                     required property int modelData
                     text: modelData < 0 ? "◀" : "▶"
                     color: Theme.accent2
@@ -515,17 +535,20 @@ FocusScope {
             height: Theme.px(110)
             spacing: Theme.px(4)
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: page.gridChosen ? page.gridChosen.title : (Iptv.epgLoaded ? "—" : I18n.s.loading)
                 color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 text: page.gridChosen ? Qt.formatTime(page.gridChosen.start, "hh:mm") + " – " + Qt.formatTime(page.gridChosen.stop, "hh:mm")
                                         + "   ·   " + (page.channels[guide.currentIndex] || {}).name : ""
                 color: Theme.accent2; font.pixelSize: Theme.fontSmall
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: page.gridChosen ? (page.gridChosen.desc || "") : ""
                 color: Theme.dim; font.pixelSize: Theme.fontSmall
@@ -542,9 +565,10 @@ FocusScope {
             Repeater {
                 model: Math.round(page.gridSpan / page.halfHour)
                 Text {
+                    textFormat: Text.PlainText
                     x: index * page.halfHour * gridView.msPx + Theme.px(8)
                     text: Qt.formatTime(new Date(page.gridFrom + index * page.halfHour), "hh:mm")
-                    color: Theme.dim; font.pixelSize: Theme.px(19)
+                    color: Theme.dim; font.pixelSize: Theme.fs(19)
                 }
             }
         }
@@ -571,6 +595,7 @@ FocusScope {
                     radius: Theme.px(12)
                     color: gr.cur && guide.activeFocus ? Theme.panel2 : Theme.panel
                     Text {
+                        textFormat: Text.PlainText
                         anchors { left: parent.left; leftMargin: Theme.px(18); right: parent.right; rightMargin: Theme.px(12); verticalCenter: parent.verticalCenter }
                         text: (Theme.phone ? "" : (index + 1) + "   ") + (page.isFav(modelData) ? "★ " : "") + modelData.name
                         color: gr.cur ? Theme.text : Theme.dim
@@ -608,19 +633,21 @@ FocusScope {
                                 }
                             }
                             Text {
+                                textFormat: Text.PlainText
                                 anchors { left: parent.left; leftMargin: Theme.px(14); right: parent.right; rightMargin: Theme.px(10); verticalCenter: parent.verticalCenter }
                                 text: modelData.title
                                 color: parent.chosen ? "#111" : Theme.text
-                                font.pixelSize: Theme.px(20); font.bold: parent.chosen
+                                font.pixelSize: Theme.fs(20); font.bold: parent.chosen
                                 elide: Text.ElideRight
                             }
                         }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         visible: gr.items.length === 0
                         anchors { left: parent.left; leftMargin: Theme.px(14); verticalCenter: parent.verticalCenter }
                         text: Iptv.epgLoaded ? I18n.s.tvNoGuide : ""
-                        color: Theme.dim; font.pixelSize: Theme.px(19)
+                        color: Theme.dim; font.pixelSize: Theme.fs(19)
                     }
                 }
             }

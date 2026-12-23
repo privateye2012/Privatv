@@ -416,6 +416,30 @@ void Tmdb::getJson(const QUrl &url, std::function<void(bool, QJsonObject)> done)
     });
 }
 
+void Tmdb::whoIs(const QString &name, std::function<void(QStringList)> done)
+{
+    const QString lang = language().section(QLatin1Char('-'), 0, 0);
+    QUrl u(wikidataApi());
+    u.setQuery(QUrlQuery{{"action", "wbsearchentities"}, {"format", "json"}, {"type", "item"}, {"limit", "6"},
+                         {"search", QString::fromLatin1(QUrl::toPercentEncoding(name))}, {"language", lang}, {"uselang", lang}});
+    getJson(u, [done](bool, const QJsonObject &o) {
+        static const QRegularExpression item(QStringLiteral("^Q\\d+$"));
+        QStringList out;
+        for (const QJsonValue &v : o["search"].toArray())
+            if (item.match(v["id"].toString()).hasMatch())
+                out << QStringLiteral("wd:") + v["id"].toString();
+        done(out);
+    });
+}
+
+void Tmdb::sparql(const QString &query, std::function<void(QJsonArray)> done)
+{
+    const QString test = qEnvironmentVariable("PRIVATV_WIKI_TEST");
+    QUrl u(test.isEmpty() ? QStringLiteral("https://query.wikidata.org/sparql") : test + QStringLiteral("/sparql"));
+    u.setQuery(QUrlQuery{{"format", "json"}, {"query", QString::fromLatin1(QUrl::toPercentEncoding(query))}});
+    getJson(u, [done](bool, const QJsonObject &o) { done(o["results"]["bindings"].toArray()); });
+}
+
 void Tmdb::wikiInfo(const QString &id, std::function<void(Wiki)> done)
 {
     const QString lang = language().section(QLatin1Char('-'), 0, 0);

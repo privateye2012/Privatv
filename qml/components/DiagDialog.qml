@@ -65,10 +65,10 @@ FocusScope {
             spacing: Theme.phone ? 10 : Theme.px(16)
             readonly property int fs: Theme.phone ? 13 : Theme.px(20)
 
-            Text { text: I18n.s.diagTitle; color: Theme.text; font.pixelSize: col.fs * 1.6; font.bold: true }
-            Text { width: parent.width; text: I18n.s.diagHint; color: Theme.dim; font.pixelSize: col.fs; wrapMode: Text.WordWrap }
+            Text { textFormat: Text.PlainText; text: I18n.s.diagTitle; color: Theme.text; font.pixelSize: col.fs * 1.6; font.bold: true }
+            Text { textFormat: Text.PlainText; width: parent.width; text: I18n.s.diagHint; color: Theme.dim; font.pixelSize: col.fs; wrapMode: Text.WordWrap }
             TvButton { id: closeBtn; text: I18n.s.close; onClicked: dlg.close() }
-            Text { width: parent.width; text: Diag.environment(); color: Theme.text; font.pixelSize: col.fs; wrapMode: Text.WrapAnywhere }
+            Text { textFormat: Text.PlainText; width: parent.width; text: Diag.environment(); color: Theme.text; font.pixelSize: col.fs; wrapMode: Text.WrapAnywhere }
 
             Repeater {
                 model: dlg.urls
@@ -99,8 +99,9 @@ FocusScope {
                     }
                 }
             }
-            Text { text: I18n.s.diagLog; color: Theme.accent2; font.pixelSize: col.fs; font.bold: true }
+            Text { textFormat: Text.PlainText; text: I18n.s.diagLog; color: Theme.accent2; font.pixelSize: col.fs; font.bold: true }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: dlg.visible ? Diag.log.split("\n").slice(-60).reverse().join("\n") : ""
                 color: Theme.dim; font.pixelSize: col.fs * 0.85

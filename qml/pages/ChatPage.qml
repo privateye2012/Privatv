@@ -63,19 +63,21 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 width: head.width - page.mx * 2 - Theme.px(200) - (leaveBtn.visible ? leaveBtn.width : 0)
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     text: page.chat.title || "…"
                     color: Theme.text
-                    font.pixelSize: Theme.px(Theme.phone ? 30 : 34)
+                    font.pixelSize: Theme.fs(Theme.phone ? 30 : 34)
                     font.bold: true
                     elide: Text.ElideRight
                 }
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     visible: !!page.chat.group
                     text: I18n.s.you + ", " + (page.chat.people || "")
                     color: Theme.dim
-                    font.pixelSize: Theme.px(19)
+                    font.pixelSize: Theme.fs(19)
                     elide: Text.ElideRight
                 }
             }
@@ -135,6 +137,7 @@ FocusScope {
         }
 
         Text {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             visible: msgs.count === 0
             width: parent.width * 0.8
@@ -159,12 +162,13 @@ FocusScope {
             height: bubble.height + (showName ? nameLbl.height + Theme.px(4) : 0)
 
             Text {
+                textFormat: Text.PlainText
                 id: nameLbl
                 visible: m.showName
                 x: Theme.px(14)
                 text: m.d.name || ""
                 color: Theme.accent2
-                font.pixelSize: Theme.px(18)
+                font.pixelSize: Theme.fs(18)
                 font.bold: true
             }
 
@@ -183,13 +187,14 @@ FocusScope {
                 border.width: Theme.px(3)
 
                 Text {
+                    textFormat: Text.PlainText
                     id: body
                     visible: !m.titleCard
                     x: Theme.px(16); y: Theme.px(12)
                     width: Math.min(implicitWidth, bubble.maxW - Theme.px(32))
                     text: m.d.text || ""
                     color: "white"
-                    font.pixelSize: Theme.px(Theme.phone ? 24 : 24)
+                    font.pixelSize: Theme.fs(Theme.phone ? 24 : 24)
                     wrapMode: Text.Wrap
                 }
 
@@ -213,45 +218,50 @@ FocusScope {
                         anchors { left: cardPoster.right; leftMargin: Theme.px(14); right: parent.right }
                         spacing: Theme.px(6)
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             text: m.d.title || ""
                             color: "white"
-                            font.pixelSize: Theme.px(24)
+                            font.pixelSize: Theme.fs(24)
                             font.bold: true
                             wrapMode: Text.WordWrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
                         }
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             text: (m.d.type === "series" ? I18n.s.show : I18n.s.movie) + (m.d.year ? " · " + m.d.year : "")
                             color: "#ddffffff"
-                            font.pixelSize: Theme.px(18)
+                            font.pixelSize: Theme.fs(18)
                         }
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             visible: !!m.d.text
                             text: "“" + (m.d.text || "") + "”"
                             color: "white"
-                            font.pixelSize: Theme.px(20)
+                            font.pixelSize: Theme.fs(20)
                             font.italic: true
                             wrapMode: Text.WordWrap
                         }
                         Text {
+                            textFormat: Text.PlainText
                             text: I18n.s.seeDetails + " ›"
                             color: m.mine ? "white" : Theme.accent2
-                            font.pixelSize: Theme.px(20)
+                            font.pixelSize: Theme.fs(20)
                             font.bold: true
                             font.underline: m.lit
                         }
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     id: stamp
                     anchors { right: parent.right; rightMargin: Theme.px(14); bottom: parent.bottom; bottomMargin: Theme.px(8) }
                     text: m.d.failed ? I18n.s.sendFailed : m.d.pending ? "…" : Qt.formatTime(new Date(m.d.at), "hh:mm")
                     color: "#bbffffff"
-                    font.pixelSize: Theme.px(16)
+                    font.pixelSize: Theme.fs(16)
                 }
                 MouseArea {
                     anchors.fill: parent

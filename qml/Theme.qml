@@ -30,6 +30,10 @@ QtObject {
     readonly property int slow: animate ? 450 : 0
 
     function px(v) { return Math.round(v * u) }
+    // Text: the same, but never too small to read on a screen held in the
+    // hand (a TV is only as small as the design makes it).
+    readonly property int least: !System.touchScreen ? 0 : Math.round((phone ? 11 : 9) * Math.min(1, Settings.values.uiScale || 1))
+    function fs(v) { return Math.max(px(v), least) }
 
     // A title's pictures. IMDb titles (tt...) have a logo and a wide
     // picture on metahub even when the add-on gives none.
@@ -69,7 +73,7 @@ QtObject {
     }
     function alertTint(a) { return a && a.kind === "quality" ? "#4ade80" : "#fbbf24" }
 
-    readonly property int fontSmall: px(20)
+    readonly property int fontSmall: fs(20)
     readonly property int fontNormal: px(24)
     readonly property int fontLarge: px(32)
     readonly property int fontTitle: px(54)

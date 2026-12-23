@@ -25,7 +25,7 @@ FocusScope {
         id: col
         anchors { left: parent.left; right: parent.right; margins: Theme.px(Theme.phone ? 26 : 24); verticalCenter: parent.verticalCenter }
         spacing: Theme.px(8)
-        Text { text: row.label; color: Theme.text; font.pixelSize: Theme.fontNormal }
+        Text { textFormat: Text.PlainText; text: row.label; color: Theme.text; font.pixelSize: Theme.fontNormal }
         TextField {
             id: field
             width: parent.width
@@ -47,12 +47,13 @@ FocusScope {
             Keys.onReturnPressed: { row.saved(text); event.accepted = false }
         }
         Text {
+            textFormat: Text.PlainText
             visible: row.hint !== ""
             text: row.hint
             width: parent.width
             wrapMode: Text.WordWrap
             color: Theme.dim
-            font.pixelSize: Theme.px(18)
+            font.pixelSize: Theme.fs(18)
         }
     }
 

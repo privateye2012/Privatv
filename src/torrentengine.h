@@ -1,6 +1,7 @@
 #pragma once
 #include <QHash>
 #include <QObject>
+#include <QSet>
 #include <QStringList>
 #include <QVariantMap>
 #include <memory>
@@ -38,7 +39,9 @@ public:
 
     // A URL other devices on the network can play: torrent URLs get the
     // box's address; other links go through the proxy (with their headers).
-    QString lanUrl(const QString &url, const QStringList &headers = {}) const;
+    QString lanUrl(const QString &url, const QStringList &headers = {});
+    // An address the TVs and phones may ask this box to fetch for them.
+    void allow(const QString &url);
 
     // Peers, speed and progress for the player's loading screen.
     Q_INVOKABLE QVariantMap stats(const QString &url) const;
@@ -49,6 +52,10 @@ public:
     // The next episode, while the current one ends: warmed like above but
     // kept for a couple of minutes even during playback.
     Q_INVOKABLE void warmNext(const QString &url);
+    // The second best source, while the first takes long to start: if that
+    // one gives up, this one is ready. dropSpare() once a film is playing.
+    Q_INVOKABLE void warmSpare(const QString &url);
+    Q_INVOKABLE void dropSpare();
 
     // Used by the streaming connections.
     struct Torrent {
@@ -85,4 +92,6 @@ private:
     QHash<QString, std::shared_ptr<Torrent>> m_torrents;
     QString m_dir;
     QByteArray m_token;
+    QString m_spare;
+    QSet<QString> m_given;      // see allow()
 };

@@ -204,16 +204,18 @@ FocusScope {
                 }
                 Column {
                     Text {
+                        textFormat: Text.PlainText
                         text: I18n.s.friends
                         color: Theme.text
-                        font.pixelSize: Theme.px(Theme.phone ? 40 : 50)
+                        font.pixelSize: Theme.fs(Theme.phone ? 40 : 50)
                         font.bold: true
                     }
                     Text {
-                        width: col.width - Theme.px(80)
+                        textFormat: Text.PlainText
+                        width: col.width - parent.x
                         text: I18n.s.friendsSub
                         color: Theme.dim
-                        font.pixelSize: Theme.px(Theme.phone ? 20 : 22)
+                        font.pixelSize: Theme.fs(Theme.phone ? 20 : 22)
                         wrapMode: Text.WordWrap
                     }
                 }
@@ -225,6 +227,7 @@ FocusScope {
                 width: col.width
                 spacing: Theme.px(18)
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     text: Social.cloud ? I18n.s.friendsSignIn : I18n.s.friendsOff
                     color: Theme.text
@@ -278,30 +281,34 @@ FocusScope {
                         y: Theme.phone ? Theme.px(20) : (parent.height - height) / 2
                         spacing: Theme.px(8)
                         Text {
+                            textFormat: Text.PlainText
                             text: I18n.s.myCode
                             color: Theme.dim
                             font.pixelSize: Theme.fontSmall
                         }
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             text: Social.myCode ? Social.myCode.slice(0, 4) + "-" + Social.myCode.slice(4) : "…"
                             color: Theme.text
-                            font.pixelSize: Theme.px(Theme.phone ? 34 : 44)
+                            font.pixelSize: Theme.fs(Theme.phone ? 34 : 44)
                             font.bold: true
                             font.letterSpacing: Theme.px(3)
                             fontSizeMode: Text.HorizontalFit
                             minimumPixelSize: 12
                         }
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             text: I18n.s.myCodeHint
                             color: Theme.dim
-                            font.pixelSize: Theme.px(Theme.phone ? 17 : 19)
+                            font.pixelSize: Theme.fs(Theme.phone ? 17 : 19)
                             wrapMode: Text.WordWrap
                             maximumLineCount: Theme.phone ? 5 : 3
                             elide: Text.ElideRight
                         }
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             text: I18n.s.yourName + ": " + Social.myName
                             color: Theme.accent2
@@ -323,6 +330,7 @@ FocusScope {
                         width: parent.width - Theme.px(48)
                         spacing: Theme.px(12)
                         Text {
+                            textFormat: Text.PlainText
                             text: I18n.s.addFriend
                             color: Theme.text
                             font.pixelSize: Theme.fontNormal
@@ -399,6 +407,7 @@ FocusScope {
                             }
                         }
                         Text {
+                            textFormat: Text.PlainText
                             visible: Theme.phone
                             text: I18n.s.changeName
                             color: Theme.accent2
@@ -466,11 +475,12 @@ FocusScope {
                             width: tabText.implicitWidth + (badge.visible ? badge.width + Theme.px(10) : 0)
                             height: tabFlick.height
                             Text {
+                                textFormat: Text.PlainText
                                 id: tabText
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: page.tabLabel(tabItem.key) + (tabItem.count ? "  " + tabItem.count : "")
                                 color: tabItem.activeFocus || tabItem.on ? Theme.text : Theme.dim
-                                font.pixelSize: Theme.px(Theme.phone ? 26 : 28)
+                                font.pixelSize: Theme.fs(Theme.phone ? 26 : 28)
                                 font.bold: tabItem.on
                             }
                             Rectangle {
@@ -481,11 +491,12 @@ FocusScope {
                                 radius: height / 2
                                 color: Theme.danger
                                 Text {
+                                    textFormat: Text.PlainText
                                     id: badgeText
                                     anchors.centerIn: parent
                                     text: tabItem.badgeCount
                                     color: "white"
-                                    font.pixelSize: Theme.px(17)
+                                    font.pixelSize: Theme.fs(17)
                                     font.bold: true
                                 }
                             }
@@ -523,6 +534,7 @@ FocusScope {
 
             // ---------------------------------------------------- the list
             Text {
+                textFormat: Text.PlainText
                 visible: Social.available && page.rows.length === 0
                 width: col.width
                 text: page.tab === "chats" ? I18n.s.noChats : page.tab === "friends" ? I18n.s.noFriends : page.tab === "recs" ? I18n.s.noRecs : I18n.s.noBlocked
@@ -595,11 +607,12 @@ FocusScope {
                         width: Theme.px(Theme.phone ? 64 : 60); height: width; radius: width / 2
                         color: row.kind === "blocked" ? "#4a4d5e" : page.avatarColor(row.d.uid || row.d.other || row.d.id)
                         Text {
+                            textFormat: Text.PlainText
                             anchors.centerIn: parent
                             visible: !row.d.group
                             text: page.initials(row.name)
                             color: "white"
-                            font.pixelSize: Theme.px(24)
+                            font.pixelSize: Theme.fs(24)
                             font.bold: true
                         }
                         LineIcon {
@@ -633,12 +646,13 @@ FocusScope {
                             width: parent.width
                             spacing: Theme.px(10)
                             Text {
+                                textFormat: Text.PlainText
                                 id: nameText
                                 width: Math.min(implicitWidth, parent.width - (timeText.visible ? timeText.width + Theme.px(10) : 0)
                                                                 - (dot.visible ? dot.width + Theme.px(10) : 0))
                                 text: row.name || "?"
                                 color: row.kind === "blocked" ? Theme.dim : Theme.text
-                                font.pixelSize: Theme.px(26)
+                                font.pixelSize: Theme.fs(26)
                                 font.bold: !!row.d.unread || row.kind === "in"
                                 elide: Text.ElideRight
                             }
@@ -650,15 +664,17 @@ FocusScope {
                                 color: Theme.danger
                             }
                             Text {
+                                textFormat: Text.PlainText
                                 id: timeText
                                 visible: (row.kind === "chat" || row.kind === "rec" || row.kind === "in") && !!row.d.at
                                 anchors.verticalCenter: nameText.verticalCenter
                                 text: page.when(row.d.at)
                                 color: Theme.dim
-                                font.pixelSize: Theme.px(18)
+                                font.pixelSize: Theme.fs(18)
                             }
                         }
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             visible: text !== ""
                             text: row.kind === "chat"
@@ -671,17 +687,18 @@ FocusScope {
                                   : row.kind === "blocked" ? I18n.s.blockedHint
                                   : ""
                             color: row.d.unread || row.kind === "in" ? Theme.text : Theme.dim
-                            font.pixelSize: Theme.px(20)
+                            font.pixelSize: Theme.fs(20)
                             wrapMode: Text.WordWrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
                         }
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             visible: row.kind === "rec" && !!row.d.note
                             text: "“" + (row.d.note || "") + "”"
                             color: Theme.text
-                            font.pixelSize: Theme.px(20)
+                            font.pixelSize: Theme.fs(20)
                             font.italic: true
                             wrapMode: Text.WordWrap
                             maximumLineCount: 2
@@ -761,14 +778,16 @@ FocusScope {
                         width: Theme.px(72); height: width; radius: width / 2
                         color: page.avatarColor(page.asking ? page.asking.uid : "")
                         Text {
+                            textFormat: Text.PlainText
                             anchors.centerIn: parent
                             text: page.initials(page.asking ? page.asking.name : "")
                             color: "white"
-                            font.pixelSize: Theme.px(28)
+                            font.pixelSize: Theme.fs(28)
                             font.bold: true
                         }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.verticalCenter: parent.verticalCenter
                         width: askCol.width - Theme.px(90)
                         text: I18n.s.askAdd.replace("%1", page.asking ? page.asking.name : "")
@@ -779,6 +798,7 @@ FocusScope {
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     width: parent.width
                     text: I18n.s.askAddHint.replace("%1", page.asking ? page.asking.name : "")
                           + (page.asking && page.asking.blocked ? " " + I18n.s.askAddBlocked : "")
@@ -832,6 +852,7 @@ FocusScope {
                 width: parent.width - Theme.px(60)
                 spacing: Theme.px(14)
                 Text {
+                    textFormat: Text.PlainText
                     text: I18n.s.newGroup
                     color: Theme.text
                     font.pixelSize: Theme.fontLarge
@@ -857,6 +878,7 @@ FocusScope {
                     Keys.onDownPressed: pickList.forceActiveFocus()
                 }
                 Text {
+                    textFormat: Text.PlainText
                     text: I18n.s.pickFriends
                     color: Theme.dim
                     font.pixelSize: Theme.fontSmall
@@ -903,6 +925,7 @@ FocusScope {
                             }
                         }
                         Text {
+                            textFormat: Text.PlainText
                             x: Theme.px(66)
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - x - Theme.px(16)

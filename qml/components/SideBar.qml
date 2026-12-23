@@ -70,12 +70,13 @@ FocusScope {
             smooth: true
         }
         Text {
+            textFormat: Text.PlainText
             id: logoText
             visible: bar.open
             anchors { left: logoImg.right; leftMargin: Theme.px(14); top: logoImg.top; topMargin: -Theme.px(4) }
             text: "JIMMY"
             color: Theme.text
-            font.pixelSize: Theme.px(36)
+            font.pixelSize: Theme.fs(36)
             font.bold: true
             font.letterSpacing: Theme.px(3)
         }
@@ -97,11 +98,12 @@ FocusScope {
                 Behavior on color { ColorAnimation { duration: Theme.fast } }
             }
             Text {
+                textFormat: Text.PlainText
                 id: chipText
                 anchors.centerIn: parent
                 text: I18n.s.profile
                 color: profileChip.lit ? "#111" : (profileChip.isCurrent ? Theme.accent2 : Theme.dim)
-                font.pixelSize: Theme.px(17)
+                font.pixelSize: Theme.fs(17)
                 font.bold: profileChip.lit || profileChip.isCurrent
             }
             MouseArea {
@@ -167,15 +169,17 @@ FocusScope {
                 radius: height / 2
                 color: Theme.danger
                 Text {
+                    textFormat: Text.PlainText
                     id: unreadText
                     anchors.centerIn: parent
                     text: Social.unread > 9 ? "9+" : Social.unread
                     color: "white"
-                    font.pixelSize: Theme.px(15)
+                    font.pixelSize: Theme.fs(15)
                     font.bold: true
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 x: Theme.px(88)
                 anchors.verticalCenter: parent.verticalCenter
                 text: I18n.s[modelData.key]
@@ -204,21 +208,24 @@ FocusScope {
         spacing: Theme.px(4)
         visible: bar.open && Remote.running && Remote.addresses.length > 0
         Text {
+            textFormat: Text.PlainText
             text: I18n.s.remote
             color: Theme.dim
-            font.pixelSize: Theme.px(17)
+            font.pixelSize: Theme.fs(17)
         }
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: Remote.addresses.length ? Remote.addresses[0].replace("http://", "") : ""
             color: Theme.text
-            font.pixelSize: Theme.px(19)
+            font.pixelSize: Theme.fs(19)
             elide: Text.ElideRight
         }
         Text {
+            textFormat: Text.PlainText
             text: I18n.s.pin + " " + Settings.values.remotePin
             color: Theme.accent2
-            font.pixelSize: Theme.px(19)
+            font.pixelSize: Theme.fs(19)
             font.bold: true
         }
     }

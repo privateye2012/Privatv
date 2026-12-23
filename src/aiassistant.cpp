@@ -1,7 +1,12 @@
 #include "aiassistant.h"
 #include "addonmanager.h"
+#include "i18n.h"
+#include "localjimmy.h"
+#include "netguard.h"
 #include "settings.h"
 
+#include <QDateTime>
+#include <QElapsedTimer>
 #include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -16,23 +21,25 @@
 QList<AiAssistant::Provider> AiAssistant::all()
 {
     return {
-        // Pollinations stopped answering without a key (Dec 2026): "free" is now
-        // Jimmy's own understanding, in the app (genres, decades, films or
-        // series), with no outside service. See SearchPage.understand().
-        {"free", "Jimmy, sem chave (no aparelho)", "", "", "", false},
+        // "free": Jimmy's own understanding (LocalJimmy), no outside service.
+        {"free", "Jimmy (sem chave)", "", {}, "", false},
+        // (Models are retired every few months: the first names always point
+        // to the newest, and the rest are there for when one is busy. If all
+        // are gone, the service itself is asked which it has.)
         {"gemini", "Google Gemini (grátis com chave)",
          "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-         "gemini-2.5-flash", "aistudio.google.com/apikey", true},
+         {"gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash"}, "aistudio.google.com/apikey", true},
         {"groq", "Groq (grátis com chave)", "https://api.groq.com/openai/v1/chat/completions",
-         "llama-3.3-70b-versatile", "console.groq.com/keys", true},
+         {"openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.6-27b"}, "console.groq.com/keys", true},
         {"deepseek", "DeepSeek", "https://api.deepseek.com/chat/completions",
-         "deepseek-chat", "platform.deepseek.com/api_keys", true},
-        {"custom", "Outro (compatível com OpenAI)", "", "", "", true},
+         {"deepseek-v4-flash", "deepseek-chat"}, "platform.deepseek.com/api_keys", true},
+        {"custom", "Outro (compatível com OpenAI)", "", {}, "", true},
     };
 }
 
-AiAssistant::AiAssistant(Settings *settings, AddonManager *addons, QNetworkAccessManager *nam, QObject *parent)
-    : QObject(parent), m_settings(settings), m_addons(addons), m_nam(nam)
+AiAssistant::AiAssistant(Settings *settings, AddonManager *addons, I18n *i18n, QNetworkAccessManager *nam, QObject *parent)
+    : QObject(parent), m_settings(settings), m_addons(addons), m_nam(nam), m_i18n(i18n),
+      m_local(new LocalJimmy(addons, i18n, this))
 {
     connect(m_settings, &Settings::valueChanged, this, [this](const QString &key) {
         if (key.startsWith(QLatin1String("ai")))
@@ -45,7 +52,7 @@ QVariantList AiAssistant::providers() const
     QVariantList out{QVariantMap{{"value", "off"}, {"label", "Desligado"}, {"needsKey", false}}};
     for (const Provider &p : all())
         out << QVariantMap{{"value", p.id}, {"label", p.label}, {"needsKey", p.needsKey},
-                           {"model", p.model}, {"keyUrl", p.keyUrl}};
+                           {"model", p.models.value(0)}, {"keyUrl", p.keyUrl}};
     return out;
 }
 
@@ -56,8 +63,10 @@ AiAssistant::Provider AiAssistant::current() const
         if (p.id != id)
             continue;
         const QString model = m_settings->value("aiModel").toString().trimmed();
-        if (!model.isEmpty())
-            p.model = model;
+        if (!model.isEmpty()) {
+            p.models.removeAll(model);
+            p.models.prepend(model);
+        }
         if (p.id == QLatin1String("custom"))
             p.url = m_settings->value("aiUrl").toString().trimmed();
         return p;
@@ -68,7 +77,7 @@ AiAssistant::Provider AiAssistant::current() const
 bool AiAssistant::enabled() const
 {
     const Provider p = current();
-    if (p.id.isEmpty() || p.url.isEmpty() || p.model.isEmpty())
+    if (p.id.isEmpty() || p.url.isEmpty() || p.models.isEmpty())
         return false;
     return !p.needsKey || p.id == QLatin1String("custom")
            || !m_settings->value("aiKey").toString().trimmed().isEmpty();
@@ -122,68 +131,205 @@ void AiAssistant::suggest(const QString &request, const QJSValue &callback)
     }));
 }
 
+struct AiAssistant::Job {
+    QString request, system, key, cacheKey;
+    Provider provider;
+    QStringList models;             // still to try
+    bool discovered = false;
+    QElapsedTimer clock;
+    std::function<void(QVariantMap)> done;
+};
+static constexpr int kPatience = 40000;     // for all the models together
+
 void AiAssistant::suggest(const QString &request, std::function<void(QVariantMap)> done)
 {
-    const Provider p = current();
-    if (!enabled()) {
-        done({{"ok", false}, {"error", p.id.isEmpty() ? "off" : "key"}});
+    const QString question = request.simplified().left(500);
+    if (question.isEmpty()) {
+        done({{"ok", false}, {"error", "none"}});
         return;
     }
     const QString lang = m_settings->value("contentLanguage").toString().isEmpty()
                              ? QStringLiteral("pt-PT") : m_settings->value("contentLanguage").toString();
-    const QString system = QStringLiteral(
-        "És um especialista em cinema e séries que ajuda a escolher o que ver numa TV. "
-        "O utilizador diz o que lhe apetece ver. Responde APENAS com JSON, sem mais texto, assim: "
-        "{\"title\": \"título curto para esta lista, em %1\", \"items\": [{\"title\": \"título original\", "
+    auto j = std::make_shared<Job>();
+    j->request = question;
+    j->provider = current();
+    j->key = m_settings->value("aiKey").toString().trimmed();
+    j->cacheKey = QStringList{enabled() ? j->provider.id + j->provider.models.value(0) : QString(), lang,
+                              m_i18n->language(), LocalJimmy::fold(question).simplified()}.join(QLatin1Char('|'));
+    j->clock.start();
+    // The same question a little later (the phone and the TV, or going back
+    // to the search): the same answer, at once.
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    m_answers.removeIf([now](auto it) { return now - it->at > 20 * 60 * 1000; });
+    if (const auto known = m_answers.constFind(j->cacheKey); known != m_answers.constEnd()) {
+        const QVariantMap r = known->result;
+        QTimer::singleShot(0, this, [done, r] { done(r); });
+        return;
+    }
+    const QString cacheKey = j->cacheKey;
+    j->done = [this, cacheKey, done](const QVariantMap &r) {
+        // (Not the time, nor what was a guess or a stand-in.)
+        if (!r.value("items").toList().isEmpty() && !r.value("guess").toBool() && r.value("note").toString().isEmpty()) {
+            if (m_answers.size() > 30)
+                m_answers.clear();
+            m_answers.insert(cacheKey, {r, QDateTime::currentMSecsSinceEpoch()});
+        }
+        done(r);
+    };
+    if (!enabled()) {
+        m_local->ask(question, j->done);
+        return;
+    }
+    // A key only travels encrypted, or inside the house.
+    const QUrl url(j->provider.url);
+    if (url.scheme() != QLatin1String("https") && !(url.scheme() == QLatin1String("http") && NetGuard::homeName(url.host()))) {
+        fallBack(j, "jimmyAiDown");
+        return;
+    }
+    j->system = QStringLiteral(
+        "És o Jimmy, o ajudante de uma app de filmes e séries numa TV. Hoje é %2. "
+        "Respondes SEMPRE, a qualquer pergunta, APENAS com JSON, sem mais texto, assim: "
+        "{\"answer\": \"a resposta, em %1\", \"title\": \"título curto para a lista, em %1\", \"items\": [{\"title\": \"título original\", "
         "\"localTitle\": \"título em %1 se existir\", \"year\": 2010, \"type\": \"movie\" ou \"series\", "
         "\"why\": \"uma frase curta em %1 a dizer porque encaixa\"}]}. "
-        "Dá entre 30 e 40 títulos que existem mesmo e encaixam no pedido (nunca inventes nem acrescentes "
-        "títulos que não encaixam só para chegar ao número: se o pedido for muito específico, dá só os que "
-        "encaixam), sem repetir, dos mais conhecidos e bem avaliados primeiro. A frase do why tem no máximo "
-        "12 palavras. Se pedir só filmes, só filmes; se pedir séries, só séries; se não disser, "
-        "podes misturar. O ano é o da estreia.").arg(languageName(lang));
+        "Se for um pedido do que ver: answer com uma frase curta e, em items, entre 20 e 30 títulos que existem mesmo e "
+        "encaixam no pedido (nunca inventes nem acrescentes títulos que não encaixam só para chegar ao número), sem "
+        "repetir, dos mais conhecidos e bem avaliados primeiro. A frase do why tem no máximo 12 palavras. Se pedir só "
+        "filmes, só filmes; se pedir séries, só séries; se não disser, podes misturar. O ano é o da estreia. "
+        "Se for uma pergunta (sobre um filme, uma série, um ator ou outra coisa qualquer): responde-lhe em answer, em 1 a 4 "
+        "frases claras, sem formatação; em items põe os títulos de que se fala ou relacionados, ou [] se não houver. "
+        "Se não tiveres a certeza, ou for mais recente do que sabes, di-lo com franqueza em vez de inventar.")
+        .arg(languageName(lang), QDate::currentDate().toString(Qt::ISODate));
+    j->models = j->provider.models;
+    // The one that answered last time goes first.
+    const QString good = m_works.value(j->provider.id);
+    if (!good.isEmpty() && m_settings->value("aiModel").toString().trimmed().isEmpty()) {
+        j->models.removeAll(good);
+        j->models.prepend(good);
+    }
+    next(j);
+}
 
-    QJsonObject body{{"model", p.model},
-                     {"temperature", 0.6},
-                     {"messages", QJsonArray{QJsonObject{{"role", "system"}, {"content", system}},
-                                             QJsonObject{{"role", "user"}, {"content", request.left(500)}}}}};
-    // Asks for clean JSON where the service supports it.
-    if (p.id != QLatin1String("free"))
+void AiAssistant::next(const std::shared_ptr<Job> &j)
+{
+    if (j->clock.elapsed() > kPatience - 5000)
+        return fallBack(j, "jimmyAiDown");
+    if (j->models.isEmpty())
+        return j->discovered ? fallBack(j, "jimmyAiDown") : discover(j);
+    post(j, j->models.takeFirst(), false);
+}
+
+// None of the names is known to the service any more: which does it have?
+void AiAssistant::discover(const std::shared_ptr<Job> &j)
+{
+    j->discovered = true;
+    QString address = j->provider.url;
+    if (!address.endsWith(QLatin1String("/chat/completions")))
+        return fallBack(j, "jimmyAiDown");
+    address.chop(int(qstrlen("/chat/completions")));
+    QNetworkRequest req{QUrl(address + QStringLiteral("/models"))};
+    if (!j->key.isEmpty())
+        req.setRawHeader("Authorization", "Bearer " + j->key.toUtf8());
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
+    req.setTransferTimeout(8000);
+    QNetworkReply *reply = m_nam->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, j] {
+        reply->deleteLater();
+        // Those that talk (not the ones for pictures, voices...), quick ones first.
+        static const QRegularExpression other(QStringLiteral(
+            "whisper|tts|speech|audio|embed|guard|image|imagen|vision|video|veo|live|orpheus|safeguard|rerank|moderation|robotics|computer|aqa"));
+        static const QRegularExpression quick(QStringLiteral("flash|gpt-oss|llama|qwen|chat|mini|instant"));
+        QStringList first, rest;
+        for (const QJsonValue &m : QJsonDocument::fromJson(reply->readAll()).object()["data"].toArray()) {
+            QString id = m["id"].toString();
+            if (id.startsWith(QLatin1String("models/")))
+                id = id.mid(7);
+            if (id.isEmpty() || other.match(id).hasMatch() || j->provider.models.contains(id))
+                continue;
+            (quick.match(id).hasMatch() ? first : rest) << id;
+        }
+        j->models = (first + rest).mid(0, 3);
+        next(j);
+    });
+}
+
+void AiAssistant::post(const std::shared_ptr<Job> &j, const QString &model, bool simple)
+{
+    QJsonObject body{{"model", model},
+                     {"messages", QJsonArray{QJsonObject{{"role", "system"}, {"content", j->system}},
+                                             QJsonObject{{"role", "user"}, {"content", j->request}}}}};
+    // What not every model takes: left out if this one complains.
+    if (!simple) {
+        body["temperature"] = 0.6;
         body["response_format"] = QJsonObject{{"type", "json_object"}};
-
-    QNetworkRequest req{QUrl(p.url)};
+        if (j->provider.id == QLatin1String("gemini") || model.contains(QLatin1String("gpt-oss")))
+            body["reasoning_effort"] = "low";       // seconds, not minutes
+    }
+    QNetworkRequest req{QUrl(j->provider.url)};
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-    const QString key = m_settings->value("aiKey").toString().trimmed();
-    if (!key.isEmpty() && p.needsKey)
-        req.setRawHeader("Authorization", "Bearer " + key.toUtf8());
-    req.setTransferTimeout(60000);   // free services can be slow
+    if (!j->key.isEmpty() && j->provider.needsKey)
+        req.setRawHeader("Authorization", "Bearer " + j->key.toUtf8());
+    // (The key is not carried to another site by a redirect.)
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
+    req.setTransferTimeout(qBound(5000, kPatience - int(j->clock.elapsed()), 25000));
 
     QNetworkReply *reply = m_nam->post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, done] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, j, model, simple] {
         reply->deleteLater();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QByteArray data = reply->readAll();
-        if (status == 401 || status == 403) {
-            done({{"ok", false}, {"error", "key"}});
-            return;
-        }
-        if (reply->error() != QNetworkReply::NoError) {
-            qWarning("AI: %s %s", qPrintable(reply->errorString()), data.left(300).constData());
-            done({{"ok", false}, {"error", "network"}});
-            return;
+        // Gemini says "400: API key not valid", not 401.
+        if (status == 401 || status == 403 || (status == 400 && data.contains("API key")))
+            return fallBack(j, "jimmyKeyBad");
+        if ((status == 400 || status == 422) && !simple)
+            return post(j, model, true);
+        if (reply->error() != QNetworkReply::NoError || status != 200) {
+            qWarning("AI: %s: HTTP %d", qPrintable(model), status);
+            // No internet at all: the others would not answer either.
+            if (!status && reply->error() != QNetworkReply::OperationCanceledError && reply->error() != QNetworkReply::TimeoutError)
+                return fallBack(j, "jimmyAiDown");
+            return next(j);
         }
         const QJsonObject o = QJsonDocument::fromJson(data).object();
-        QString text = o["choices"].toArray().first().toObject()["message"].toObject()["content"].toString();
+        const QString text = o["choices"].toArray().first().toObject()["message"].toObject()["content"].toString().trimmed();
         if (text.isEmpty())
-            text = QString::fromUtf8(data);   // some free services answer with the text only
-        const QJsonObject answer = jsonIn(text);
-        const QVariantList wanted = answer["items"].toArray().toVariantList();
-        if (wanted.isEmpty()) {
-            qWarning("AI: unexpected answer: %s", qPrintable(text.left(300)));
-            done({{"ok", false}, {"error", "answer"}});
-            return;
-        }
-        resolve(answer["title"].toString(), wanted, done);
+            return next(j);
+        m_works.insert(j->provider.id, model);
+        understood(j, text);
+    });
+}
+
+void AiAssistant::understood(const std::shared_ptr<Job> &j, const QString &text)
+{
+    const QJsonObject o = jsonIn(text);
+    QString answer = o["answer"].toString().simplified();
+    const QVariantList wanted = o["items"].toArray().toVariantList();
+    // Answered in plain words, not as asked: as good an answer.
+    if (o.isEmpty() && !text.startsWith(QLatin1Char('{')) && !text.startsWith(QLatin1Char('['))) {
+        answer = text;
+        answer.remove(QRegularExpression(QStringLiteral("<think>.*</think>|```\\w*|[*#`]+"), QRegularExpression::DotMatchesEverythingOption));
+        answer = answer.simplified();
+    }
+    answer = answer.left(1200);
+    if (answer.isEmpty() && wanted.isEmpty())
+        return next(j);
+    resolve(o["title"].toString(), wanted, [this, j, answer](QVariantMap r) {
+        r["answer"] = answer;
+        if (r["items"].toList().isEmpty() && answer.isEmpty())
+            return fallBack(j, "jimmyAiDown");
+        r["ok"] = true;
+        r["error"] = QString();
+        j->done(r);
+    });
+}
+
+// Jimmy himself, saying why it was him.
+void AiAssistant::fallBack(const std::shared_ptr<Job> &j, const char *why)
+{
+    const QString note = m_i18n->t(QString::fromLatin1(why));
+    m_local->ask(j->request, [j, note](QVariantMap r) {
+        r["note"] = note;
+        j->done(r);
     });
 }
 

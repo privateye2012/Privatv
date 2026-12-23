@@ -7,12 +7,16 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QCursor>
 #include <QMouseEvent>
 #include <QTimer>
 #include <QDir>
 #include <QStorageInfo>
 #include <clocale>
+#ifdef Q_OS_UNIX
+#include <sys/stat.h>
+#endif
 #include <functional>
 #include <memory>
 #if defined(__GLIBC__)
@@ -33,6 +37,7 @@
 #include "paths.h"
 #include "remoteserver.h"
 #include "settings.h"
+#include "sourcestats.h"
 #include "tmdb.h"
 #include "torrentengine.h"
 #include "subsync.h"
@@ -47,6 +52,7 @@
 #include "updater.h"
 #include "aiassistant.h"
 #include "diagnostics.h"
+#include "layoutaudit.h"
 
 namespace {
 // A TV app: the box's remote, a keyboard or the phone. No mouse pointer, and
@@ -95,8 +101,13 @@ static void runShots(QQmlApplicationEngine &engine, const QString &plan, const Q
         }
         QMetaObject::invokeMethod(w, "devStep", Q_ARG(QVariant, steps[i]));
         // Pictures and catalogs need a moment to arrive.
-        QTimer::singleShot(9000, w, [w, i, dir, next] {
-            w->grabWindow().save(dir + QStringLiteral("/%1.png").arg(i + 1, 2, 10, QLatin1Char('0')));
+        const int wait = qEnvironmentVariableIntValue("PRIVATV_SHOTWAIT");
+        QTimer::singleShot(wait > 0 ? wait : 9000, w, [w, i, dir, next, steps] {
+            const QString name = QStringLiteral("/%1").arg(i + 1, 2, 10, QLatin1Char('0'));
+            w->grabWindow().save(dir + name + QStringLiteral(".png"));
+            QFile f(dir + name + QStringLiteral(".txt"));
+            if (f.open(QIODevice::WriteOnly))
+                f.write((steps[i] + QLatin1Char('\n') + LayoutAudit::check(w, w->height() > w->width()).join(QLatin1Char('\n'))).toUtf8());
             (*next)(i + 1);
         });
     };
@@ -109,8 +120,11 @@ int main(int argc, char *argv[])
     //   QT_QPA_PLATFORM=offscreen PRIVATV_SHOTS='540x1170;section:search;open:movie:tt0099785'
     //   PRIVATV_SHOTDIR=/tmp/shots privatv
     // Each step is handed to Main.qml's devStep(), then the window is saved
-    // as NN.png; the app quits after the last one. Drawn in software.
+    // as NN.png, with what looks wrong in it as NN.txt; the app quits after the last one. Drawn in software.
     const QString shots = qEnvironmentVariable("PRIVATV_SHOTS");
+#ifdef Q_OS_UNIX
+    ::umask(077);       // what the app writes (sessions, keys) is only its own to read
+#endif
     // mpv draws through OpenGL inside the Qt Quick scene.
     QQuickWindow::setGraphicsApi(shots.isEmpty() ? QSGRendererInterface::OpenGL : QSGRendererInterface::Software);
     Diagnostics::install();
@@ -125,6 +139,7 @@ int main(int argc, char *argv[])
     // libmpv needs C number formatting (decimal point, not comma).
     std::setlocale(LC_NUMERIC, "C");
     Platform::init();
+    Paths::closeToOthers();
 
 #ifdef Q_OS_ANDROID
     // Phones and tablets are used by touch: taps stay.
@@ -186,11 +201,13 @@ int main(int argc, char *argv[])
     auto *torrents = new TorrentEngine(settings, &app);
     auto *dlna = new Dlna(&app);
     auto *remote = new RemoteServer(settings, addons, iptv, torrents, dlna, &app);
-    auto *ai = new AiAssistant(settings, addons, nam, &app);
+    auto *ai = new AiAssistant(settings, addons, i18n, nam, &app);
     remote->setAi(ai);
     auto *share = new AddonShare(settings, addons, library, nam, &app);
     remote->setShare(share);
     remote->setLibrary(library);
+    auto *sources = new SourceStats(&app);
+    remote->setSources(sources);
 
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Settings", settings);
     auto *swipeBack = new SwipeBack(&app);
@@ -210,6 +227,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Tmdb", tmdb);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Torrents", torrents);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Dlna", dlna);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "SourceStats", sources);
     auto *system = new SystemControl(&app);
     QObject::connect(system, &SystemControl::temperatureChanged, torrents, [system, torrents] { torrents->setHot(system->hot()); });
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "System", system);
@@ -255,9 +273,11 @@ int main(int argc, char *argv[])
     // A film starts: once it is under way, hand back the memory the menus
     // used (freed JavaScript objects, the window's spare graphics caches,
     // and the heap's empty pages), so the box has the most room for video.
-    QObject::connect(Playback::instance(), &Playback::sidewaysChanged, &app, [] {
-        Platform::playing(Playback::isActive() || Playback::isSideways());
-    });
+    const auto turn = [] { Platform::playing(Playback::isActive() || Playback::isSideways()); };
+    QObject::connect(Playback::instance(), &Playback::sidewaysChanged, &app, turn);
+    turn();     // a phone's menus are upright from the start
+    if (QScreen *s = app.primaryScreen())
+        QObject::connect(s, &QScreen::geometryChanged, &app, turn);     // a folding phone opened or closed
     QObject::connect(Playback::instance(), &Playback::activeChanged, &app, [&engine] {
         Platform::playing(Playback::isActive() || Playback::isSideways());
         if (!Playback::isActive())

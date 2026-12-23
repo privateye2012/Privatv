@@ -11,7 +11,9 @@ Item {
         hideTimer.restart()
     }
 
-    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+    // (A phone's tabs stay in sight under it.)
+    property real above: 0
+    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: above }
     height: Theme.px(190)
     opacity: 0
     visible: opacity > 0
@@ -27,10 +29,11 @@ Item {
         }
     }
     Text {
+        textFormat: Text.PlainText
         id: label
         anchors { horizontalCenter: parent.horizontalCenter; bottom: line.top; bottomMargin: Theme.px(12) }
         y: (1 - toast.opacity) * Theme.px(20)
-        width: Math.min(implicitWidth, parent.width - Theme.px(160))
+        width: Math.min(implicitWidth, parent.width - Theme.px(Theme.phone ? 60 : 160))
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         color: Theme.text
@@ -41,7 +44,7 @@ Item {
     }
     Rectangle {
         id: line
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.px(56) }
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.px(toast.above ? 24 : 56) }
         width: Math.min(label.paintedWidth, Theme.px(120)); height: Theme.px(3); radius: height / 2
         color: Theme.accent2
     }

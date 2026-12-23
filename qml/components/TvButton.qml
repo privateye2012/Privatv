@@ -38,6 +38,7 @@ Rectangle {
             border.color: Qt.lighter(Theme.accent, 1.5)
             Behavior on color { ColorAnimation { duration: Theme.fast } }
             Text {
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 anchors.horizontalCenterOffset: btn.icon === "▶" ? btn.px(2) : 0
                 text: btn.icon
@@ -46,6 +47,7 @@ Rectangle {
             }
         }
         Text {
+            textFormat: Text.PlainText
             id: label
             anchors.verticalCenter: parent.verticalCenter
             text: (btn.icon && !mark.visible ? btn.icon + (btn.text ? "  " : "") : "") + btn.text

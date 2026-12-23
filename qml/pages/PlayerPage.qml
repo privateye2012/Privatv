@@ -106,6 +106,7 @@ FocusScope {
     }
     function begin() {
         if (auto && !url) { findSources(); return }
+        sourceSince = Date.now()
         load(isLive ? channel.url : url, isLive ? channel.headers : headers)
     }
 
@@ -117,6 +118,9 @@ FocusScope {
     property var candidates: []
     property var current: null
     property var tried: ({})
+    // A source chosen by hand in the title's page: {addonName, key}.
+    property var chosen: null
+    property string binge: ""               // the release the last episode came from
     property int triedCount: 0
     property bool sourcesDone: false
     property int srcGen: 0
@@ -128,16 +132,18 @@ FocusScope {
     function findSources() {
         var gen = ++srcGen
         candidates = []; current = null; tried = ({}); triedCount = 0; sourcesDone = false
+        spare = null
+        var last = Library.lastSource(meta.id || "")
+        binge = last && last.videoId !== videoId && last.binge ? last.binge : ""
         // Already found while the previous episode was ending.
         if (preNext && preNext.videoId === videoId && preNext.done && preNext.list.length) {
-            candidates = Sources.forQuality(preNext.list, quality)
+            candidates = Sources.forQuality(preNext.list, quality, binge)
             preNext = null
             sourcesDone = true
             startNext()
             return
         }
         var series = meta.type === "series"
-        var last = Library.lastSource(meta.id || "")
         if (!last || last.videoId !== videoId) last = null
         Addons.loadStreams(meta.type, videoId, function(group) {
             if (gen !== page.srcGen) return
@@ -147,10 +153,12 @@ FocusScope {
                 var src = page.sourceFrom(group, s, series)
                 list.push(src)
                 // The source used last time for this episode: straight away.
-                if (!page.current && last && src.url === last.url) { page.candidates = Sources.forQuality(list, page.quality); page.playSource(src); }
+                if (!page.current && last && src.url === last.url && !src.q.failed) { page.candidates = Sources.forQuality(list, page.quality, page.binge); page.playSource(src); }
             }
-            page.candidates = Sources.forQuality(list, page.quality)
+            page.candidates = Sources.forQuality(list, page.quality, page.binge)
             if (!page.current && page.waitingMore) page.startNext()
+            // A very good one already: only a moment more for a better one.
+            else if (!page.current && !earlyTimer.running && Sources.excellent(page.candidates[0], page.quality, page.binge)) earlyTimer.start()
         }, function() {
             if (gen !== page.srcGen) return
             page.sourcesDone = true
@@ -164,18 +172,27 @@ FocusScope {
         interval: 4500
         onTriggered: if (page.auto && !page.current && page.candidates.length) page.startNext()
     }
+    Timer {
+        id: earlyTimer
+        interval: 1100
+        onTriggered: if (page.auto && !page.current && page.candidates.length) page.startNext()
+    }
     property bool waitingMore: false
+    function isTried(s) { return !!tried[Sources.keyOf(s)] }
     function startNext() {
         for (var i = 0; i < candidates.length; ++i)
-            if (!tried[candidates[i].url]) { playSource(candidates[i]); return }
-        if (!sourcesDone) { waitingMore = true; return }
+            if (!isTried(candidates[i])) { playSource(candidates[i]); return }
+        // (None of these is playing: the next add-on to answer starts.)
+        if (!sourcesDone) { waitingMore = true; current = null; return }
         waitingMore = false
         errorText = candidates.length ? I18n.s.autoNoneWorked : I18n.s.noStreams
+        Addons.forgetStreams(meta.type || "", videoId)
         showControls()
     }
     function playSource(src) {
         waitingMore = false
-        var t = tried; t[src.url] = true; tried = t
+        var t = tried; t[Sources.keyOf(src)] = true; tried = t
+        if (spare && Sources.keyOf(spare) === Sources.keyOf(src)) spare = null
         triedCount += 1
         current = src
         url = src.url
@@ -184,12 +201,13 @@ FocusScope {
         torrentStats = ({})
         sourceSince = Date.now()
         if (meta.id)
-            Library.rememberSource(meta.id, { videoId: videoId, url: src.url, name: src.name, title: src.title, addonName: src.addonName })
+            Library.rememberSource(meta.id, { videoId: videoId, url: src.url, name: src.name, title: src.title, addonName: src.addonName, binge: src.binge })
         load(src.url, src.headers)
     }
     function tryNext() {
         if (!auto) return false
-        var left = candidates.some(function(c) { return !tried[c.url] })
+        if (current && !started) SourceStats.failed(current.addonName, current.key)
+        var left = candidates.some(function(c) { return !isTried(c) })
         if (!left && sourcesDone) return false
         if (started && mpv.position > 5) resumeAt = mpv.position
         Theme.nav.toast(I18n.s.autoTryingNext)
@@ -205,9 +223,35 @@ FocusScope {
             var st = page.torrentStats || {}
             var stuck = page.torrent
                 ? (secs > 25 && !st.hasMetadata) || (secs > 35 && !(st.peers > 0)) || secs > 75
-                : secs > 25
+                : secs > (page.current && page.hasOther() ? SourceStats.patience(page.current.addonName) : 30)
+            // Slow to start: the next one gets ready meanwhile, and takes
+            // over as soon as it is while this one still has nothing.
+            if (!stuck && secs > 6) {
+                if (!page.spare) page.readySpare()
+                else if (page.torrent && secs > 12 && !st.hasMetadata) {
+                    var other = Torrents.stats(page.spare.url) || {}
+                    stuck = !!other.hasMetadata && other.peers > 0
+                }
+            }
             if (stuck) page.tryNext()
         }
+    }
+    // The next source to try, when it is a torrent (a direct link needs no
+    // preparing): it looks for people to download from while it waits.
+    property var spare: null
+    function hasOther() { return candidates.some(function(c) { return !isTried(c) && !c.q.cam && !c.q.failed && !c.q.weak }) }
+    function readySpare() {
+        var next = candidates.filter(function(c) { return !isTried(c) })[0]
+        if (!next || next.kind !== "torrent" || next.q.cam) return
+        spare = next
+        Torrents.warmSpare(next.url)
+    }
+    // It opened: remembered for the next choices (and the spare is let go).
+    function sourceStarted() {
+        var from = current || chosen
+        if (from && from.addonName) SourceStats.started(from.addonName, from.key || "", (Date.now() - sourceSince) / 1000)
+        spare = null
+        Torrents.dropSpare()
     }
     // Stalling a lot (3 stops in 3 minutes, or one of more than 20 s):
     // go down a quality (4K → 1080p → 720p) from the same point.
@@ -240,10 +284,11 @@ FocusScope {
         var cur = rank[current.q.res]
         for (var i = 0; i < candidates.length; ++i) {
             var c = candidates[i]
-            if (tried[c.url] || c.q.cam || !(rank[c.q.res] < cur)) continue
+            if (isTried(c) || c.q.cam || c.q.failed || !(rank[c.q.res] < cur)) continue
             // The best one of the next quality down (candidates are in order).
             var next = c.q.res
-            var pick = candidates.filter(function(x) { return x.q.res === next && !tried[x.url] && !x.q.cam })[0]
+            var pick = candidates.filter(function(x) { return x.q.res === next && !isTried(x) && !x.q.cam && !x.q.failed })[0]
+            SourceStats.stalled(current.addonName, current.key)
             stalls = []
             stallSince = Date.now()
             if (started && mpv.position > 5) resumeAt = mpv.position
@@ -258,7 +303,7 @@ FocusScope {
     // The person picked a quality in the player.
     function setQuality(q) {
         quality = q   // only for this film; the default is in Settings
-        candidates = Sources.forQuality(candidates, q)
+        candidates = Sources.forQuality(candidates, q, binge)
         closeMenu()
         if (q === "auto" || (current && current.q.res === q)) return
         if (started && mpv.position > 5) resumeAt = mpv.position
@@ -277,7 +322,10 @@ FocusScope {
         subDelay = 0; subSpeed = 1
         subsTouched = false
         SubSync.cancel()
-        mpv.setProp("http-header-fields", (hdrs || []).join(","))
+        mpv.setHeaders(hdrs || [])
+        // yt-dlp is for pages (YouTube...). A dead link from an add-on would
+        // only take five more seconds to be given up.
+        mpv.setProp("ytdl", (auto || chosen) && !/youtu\.?be/i.test(u) ? "no" : "yes")
         mpv.setLive(isLive)
         liveBehind = 0
         var startAt = (!isLive && !isTrailer) ? (resumeAt > 0 ? resumeAt : Library.progress(videoId)) : 0
@@ -799,6 +847,7 @@ FocusScope {
         id: mpv
         anchors.fill: parent
         onFileLoaded: {
+            if (!page.started) page.sourceStarted()
             page.started = true
             page.retried = false
             page.volume = Number(getProp("volume")) || 100
@@ -826,6 +875,7 @@ FocusScope {
                 retryTimer.restart()
                 return
             }
+            if (!page.started && page.chosen) SourceStats.failed(page.chosen.addonName, page.chosen.key || "")
             page.errorText = I18n.s.playbackError + (message ? " (" + message + ")" : "")
             page.showControls()
         }
@@ -919,6 +969,7 @@ FocusScope {
             color: "#30ffffff"
             radius: height / 2
             Text {
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 text: tapSeek.dir < 0 ? "«  " + tapSeek.total + " s" : tapSeek.total + " s  »"
                 color: "white"; font.pixelSize: Theme.fontLarge; font.bold: true
@@ -969,12 +1020,14 @@ FocusScope {
             Column {
                 spacing: page.cp(6)
                 Text {
+                    textFormat: Text.PlainText
                     text: page.isLive ? page.channel.name : page.title
                     color: "white"
                     font.pixelSize: page.fLarge
                     font.bold: true
                 }
                 Text {
+                    textFormat: Text.PlainText
                     visible: text !== ""
                     text: page.isLive ? I18n.s.live : page.subtitle
                     color: page.isLive ? Theme.danger : Theme.accent2
@@ -984,6 +1037,7 @@ FocusScope {
             }
         }
         Text {
+            textFormat: Text.PlainText
             id: clock
             anchors { right: parent.right; top: parent.top; margins: page.cp(50) }
             color: "white"
@@ -1002,6 +1056,7 @@ FocusScope {
             spacing: page.cp(10)
             property var nn: page.isLive && Iptv.epgLoaded ? Iptv.nowNext(page.channel.epgKey) : ({})
             Text {
+                textFormat: Text.PlainText
                 visible: !!parent.nn.now
                 text: parent.nn.now ? I18n.s.now + ":  " + parent.nn.now.title : ""
                 color: "white"; font.pixelSize: page.fNormal; font.bold: true
@@ -1012,6 +1067,7 @@ FocusScope {
                 Rectangle { width: parent.width * (parent.parent.nn.now ? parent.parent.nn.now.progress : 0); height: parent.height; radius: height / 2; color: Theme.accent }
             }
             Text {
+                textFormat: Text.PlainText
                 visible: !!parent.nn.next
                 text: parent.nn.next ? I18n.s.next + " (" + Qt.formatTime(parent.nn.next.start, "hh:mm") + "):  " + parent.nn.next.title : ""
                 color: Theme.dim; font.pixelSize: page.fSmall
@@ -1025,12 +1081,14 @@ FocusScope {
             anchors { left: parent.left; right: parent.right; bottom: buttonsRow.top; margins: page.cp(50); bottomMargin: page.cp(30) }
             height: page.cp(40)
             Text {
+                textFormat: Text.PlainText
                 id: posText
                 anchors { left: parent.left; verticalCenter: bar.verticalCenter }
                 text: page.fmt(mpv.position)
                 color: "white"; font.pixelSize: page.fSmall
             }
             Text {
+                textFormat: Text.PlainText
                 id: durText
                 anchors { right: parent.right; verticalCenter: bar.verticalCenter }
                 text: page.fmt(mpv.duration)
@@ -1193,6 +1251,7 @@ FocusScope {
             FontMetrics { id: epMetrics; font.pixelSize: episodesStrip.nameSize }
             Item { id: epLines; visible: false; height: epMetrics.lineSpacing * 3 }
             Text {
+                textFormat: Text.PlainText
                 id: epsTitle
                 text: I18n.s.episodesTitle
                 color: "white"
@@ -1239,6 +1298,7 @@ FocusScope {
                         }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         id: epNumber
                         anchors { top: epThumb.bottom; topMargin: page.cp(8); left: parent.left; right: parent.right }
                         text: (parent.playing ? "▶ " : "") + page.episodeNumber(modelData)
@@ -1246,6 +1306,7 @@ FocusScope {
                         font.pixelSize: episodesStrip.nameSize; font.bold: true
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors { top: epNumber.bottom; left: parent.left; right: parent.right }
                         text: page.episodeName(modelData)
                         color: parent.lit ? "white" : parent.playing ? Theme.accent2 : "#d8d8e4"
@@ -1296,6 +1357,7 @@ FocusScope {
                 color: "transparent"
                 border.color: ib.lit ? "white" : "#c8c8d6"; border.width: page.cp(2)
                 Text {
+                    textFormat: Text.PlainText
                     id: badgeText
                     anchors.centerIn: parent
                     text: ib.badge
@@ -1305,6 +1367,7 @@ FocusScope {
             }
         }
         Text {
+            textFormat: Text.PlainText
             id: extraText
             visible: ib.extra !== ""
             anchors { left: sym.right; leftMargin: page.cp(10); verticalCenter: parent.verticalCenter }
@@ -1313,6 +1376,7 @@ FocusScope {
             font.pixelSize: page.fSmall; font.bold: true
         }
         Text {
+            textFormat: Text.PlainText
             anchors { top: parent.bottom; topMargin: page.cp(2); horizontalCenter: sym.horizontalCenter }
             text: ib.text
             color: "white"
@@ -1357,11 +1421,13 @@ FocusScope {
             anchors { right: parent.right; rightMargin: page.cp(60); verticalCenter: parent.verticalCenter }
             spacing: page.cp(18)
             Text {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: I18n.s.introSkipKeys
                 color: Theme.dim; font.pixelSize: page.cp(17)
             }
             Text {
+                textFormat: Text.PlainText
                 id: introLabel
                 text: "⏭  " + I18n.s.introSkip
                 color: Theme.text; font.pixelSize: page.fNormal; font.bold: true
@@ -1405,16 +1471,19 @@ FocusScope {
             anchors { left: upNextThumb.right; leftMargin: page.cp(22); right: parent.right; rightMargin: page.cp(22); verticalCenter: parent.verticalCenter }
             spacing: page.cp(6)
             Text {
+                textFormat: Text.PlainText
                 text: I18n.s.upNext.arg(page.upNextLeft)
                 color: Theme.accent2; font.pixelSize: page.fSmall; font.bold: true
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: page.nextEpisode ? page.episodeLabel(page.nextEpisode) : ""
                 color: Theme.text; font.pixelSize: page.fNormal; font.bold: true
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: I18n.s.upNextKeys
                 color: Theme.dim; font.pixelSize: page.cp(17)
@@ -1442,6 +1511,7 @@ FocusScope {
         width: bannerText.implicitWidth + page.cp(60); height: page.cp(80); radius: page.cp(16)
         color: "#cc161824"
         Text {
+            textFormat: Text.PlainText
             id: bannerText
             anchors.centerIn: parent
             text: page.isLive ? (page.channelIndex + 1) + "  ·  " + page.channel.name : ""
@@ -1651,8 +1721,9 @@ FocusScope {
     property var preNext: null          // {videoId, list, done}
     function sourceFrom(group, s, series) {
         var src = { addonName: group.addonName, name: s.name || "", title: s.title || "",
-                    url: s.url, kind: s.kind, headers: s.headers || [] }
-        src.q = Sources.describe(src, series)
+                    url: s.url, kind: s.kind, headers: s.headers || [],
+                    key: s.key || "", size: s.size || 0, file: s.file || "", binge: s.binge || "" }
+        src.q = Sources.describe(src, series, SourceStats.rate(src.addonName, src.key))
         return src
     }
     function prefetchNext() {
@@ -1665,7 +1736,7 @@ FocusScope {
                 p.list.push(page.sourceFrom(group, group.streams[i], true))
         }, function() {
             p.done = true
-            var best = Sources.forQuality(p.list, page.quality)[0]
+            var best = Sources.forQuality(p.list, page.quality, page.current ? page.current.binge : "")[0]
             if (best && best.kind === "torrent") Torrents.warmNext(best.url)
         })
     }
@@ -1816,6 +1887,7 @@ FocusScope {
             Item {
                 width: page.loadGame === "maze" ? loadingGame.width : arcadeBox.width; height: Theme.px(52)
                 Text {
+                    textFormat: Text.PlainText
                     visible: !page.ready
                     anchors { left: parent.left; right: livesRow.left; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
                     text: !page.gamePlayed ? I18n.s.gameStart
@@ -1832,6 +1904,7 @@ FocusScope {
                     radius: height / 2
                     color: "#16a34a"
                     Text {
+                        textFormat: Text.PlainText
                         id: readyText
                         anchors.centerIn: parent
                         text: "▶  " + I18n.s.gameReadyTitle + "  " + I18n.s.gameReadyOk
@@ -1855,6 +1928,7 @@ FocusScope {
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     id: scoreText
                     visible: page.loadGame === "maze"
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
@@ -1950,12 +2024,14 @@ FocusScope {
                     RotationAnimation on rotation { running: barSpinner.visible && page.gameOn; from: 0; to: 360; duration: 1000; loops: Animation.Infinite }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     text: page.title + (page.subtitle ? "  ·  " + page.subtitle : "")
                     color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
                     width: Math.min(implicitWidth, Theme.px(520)); elide: Text.ElideRight
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     text: page.ready ? I18n.s.gameReadyMore : page.loadingText()
                     color: page.ready ? "#4ade80" : Theme.dim
@@ -1964,11 +2040,12 @@ FocusScope {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter; left: barLeft.right; leftMargin: Theme.px(30) }
                 horizontalAlignment: Text.AlignRight
                 text: page.loadGame === "maze" ? I18n.s.gameHintShort : (I18n.s["gameHow_" + page.loadGame] || "")
                 wrapMode: Text.WordWrap; maximumLineCount: 2
-                color: Theme.dim; font.pixelSize: Theme.px(17)
+                color: Theme.dim; font.pixelSize: Theme.fs(17)
                 elide: Text.ElideRight
             }
         }
@@ -1993,6 +2070,7 @@ FocusScope {
             width: castCard.shown && !page.upright ? page.width * 0.6 - Theme.px(240) : page.width - Theme.px(180)
             spacing: Theme.px(14)
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: page.title
                 color: Theme.text
@@ -2000,6 +2078,7 @@ FocusScope {
                 wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 visible: text !== ""
                 text: page.subtitle
                 color: Theme.accent2
@@ -2026,6 +2105,7 @@ FocusScope {
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     text: page.loadingText()
                     color: page.errorText !== "" ? Theme.danger : "white"
@@ -2058,6 +2138,7 @@ FocusScope {
             }
         }
         Text {
+            textFormat: Text.PlainText
             anchors.horizontalCenter: parent.horizontalCenter
             text: I18n.s.buffering + " " + mpv.bufferingPercent + "%"
             color: "white"
@@ -2083,6 +2164,7 @@ FocusScope {
             color: Theme.accent
         }
         Text {
+            textFormat: Text.PlainText
             anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: page.cp(10) }
             text: page.volume
             color: "white"; font.pixelSize: page.cp(20)
@@ -2107,6 +2189,7 @@ FocusScope {
             anchors.centerIn: parent
             spacing: page.cp(6)
             Text {
+                textFormat: Text.PlainText
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: I18n.s.subSyncManual
                 color: Theme.dim; font.pixelSize: page.fSmall; font.bold: true
@@ -2115,18 +2198,21 @@ FocusScope {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: page.cp(34)
                 Text {
+                    textFormat: Text.PlainText
                     text: "−"; color: minusArea.pressed ? Theme.accent2 : Theme.text
                     font.pixelSize: Theme.fontTitle; font.bold: true
                     anchors.verticalCenter: parent.verticalCenter
                     MouseArea { id: minusArea; anchors.fill: parent; anchors.margins: -page.cp(16); onClicked: page.nudgeSub(-0.1) }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     width: page.cp(230); horizontalAlignment: Text.AlignHCenter
                     text: page.delayLabel()
                     color: "white"; font.pixelSize: Theme.fontTitle; font.bold: true
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Text {
+                    textFormat: Text.PlainText
                     text: "+"; color: plusArea.pressed ? Theme.accent2 : Theme.text
                     font.pixelSize: Theme.fontTitle; font.bold: true
                     anchors.verticalCenter: parent.verticalCenter
@@ -2134,6 +2220,7 @@ FocusScope {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: I18n.s.subSyncKeys
                 color: Theme.dim; font.pixelSize: page.fSmall
@@ -2156,6 +2243,7 @@ FocusScope {
         MouseArea { anchors.fill: parent; onWheel: (w) => w.accepted = true }
         // ✕ for fingers (on a TV, Back closes it).
         Text {
+            textFormat: Text.PlainText
             visible: page.touch
             anchors { right: parent.right; top: parent.top; margins: page.mp(26) }
             text: "✕"
@@ -2194,6 +2282,7 @@ FocusScope {
         }
 
         Text {
+            textFormat: Text.PlainText
             x: page.mp(40); y: page.mp(40)
             text: menu.subs ? I18n.s.subtitles : page.menuMode === "quality" ? I18n.s.quality : page.menuMode === "sleep" ? I18n.s.sleepTimer : I18n.s.audio
             color: Theme.text; font.pixelSize: page.mLarge; font.bold: true
@@ -2216,6 +2305,7 @@ FocusScope {
             spacing: page.mp(14)
             Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
             Text {
+                textFormat: Text.PlainText
                 text: I18n.s.voice
                 color: Theme.text; font.pixelSize: page.mNormal; font.bold: true
             }
@@ -2236,6 +2326,7 @@ FocusScope {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: I18n.s.voiceHint
                 color: Theme.dim; font.pixelSize: page.mSmall
@@ -2291,6 +2382,7 @@ FocusScope {
                            enabled: (Settings.values.subScale || 1) > 0.51
                            KeyNavigation.right: sizePlus; KeyNavigation.down: syncBox.below }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     text: Math.round((Settings.values.subScale || 1) * 100) + "%"
                     color: Theme.dim; font.pixelSize: page.mSmall
@@ -2309,6 +2401,7 @@ FocusScope {
                            KeyNavigation.left: syncManual; KeyNavigation.down: syncBox.below }
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: !syncBox.usable ? I18n.s.subSyncPick
                       : SubSync.running ? (SubSync.status === "matching" ? I18n.s.subSyncMatching : SubSync.status === "waiting" ? I18n.s.subSyncWaiting : I18n.s.subSyncListening)
@@ -2330,6 +2423,7 @@ FocusScope {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 visible: page.syncMsg !== "" && !SubSync.running
                 width: parent.width
                 text: "⚠ " + page.syncMsg
@@ -2346,6 +2440,7 @@ FocusScope {
                 visible: canUse || canShare || page.communityApplied
                 spacing: page.mp(2)
                 Text {
+                    textFormat: Text.PlainText
                     visible: page.communityApplied || communityRow.canUse
                     text: page.communityApplied ? "✓ " + I18n.s.subCommunityOn2.arg(page.communityText(page.community))
                                                 : I18n.s.subCommunityHas2.arg(page.communityText(page.community))
@@ -2405,6 +2500,7 @@ FocusScope {
                 readonly property bool sel: ListView.isCurrentItem && tl.activeFocus
                 color: sel ? Theme.focus : (tm.containsMouse ? Theme.panel2 : "transparent")
                 Text {
+                    textFormat: Text.PlainText
                     anchors { left: parent.left; right: parent.right; leftMargin: page.mp(16); rightMargin: page.mp(16); verticalCenter: parent.verticalCenter }
                     text: (modelData.selected ? "✓  " : "     ") + menu.trackLabel(modelData)
                     color: parent.sel ? "#111" : (modelData.selected ? Theme.accent2 : Theme.text)

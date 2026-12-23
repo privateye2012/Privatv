@@ -103,6 +103,7 @@ Item {
 
     // "12 seguidos" while the bones keep coming.
     Text {
+        textFormat: Text.PlainText
         anchors.horizontalCenter: parent.horizontalCenter
         y: scene.height * 0.16
         visible: (scene.f, scene.s ? scene.s.combo >= 3 : false)

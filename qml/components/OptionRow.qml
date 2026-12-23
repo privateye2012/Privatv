@@ -40,8 +40,8 @@ FocusScope {
         y: (opt.height - implicitHeight) / 2
         width: valueBox.x - x - Theme.px(20)
         spacing: Theme.px(4)
-        Text { text: opt.label; color: Theme.text; font.pixelSize: Theme.fontNormal; width: parent.width; elide: Text.ElideRight }
-        Text { visible: opt.hint !== ""; text: opt.hint; color: Theme.dim; font.pixelSize: Theme.px(18); width: parent.width; wrapMode: Text.WordWrap }
+        Text { textFormat: Text.PlainText; text: opt.label; color: Theme.text; font.pixelSize: Theme.fontNormal; width: parent.width; wrapMode: Theme.phone ? Text.WordWrap : Text.NoWrap; maximumLineCount: Theme.phone ? 2 : 1; elide: Text.ElideRight }
+        Text { textFormat: Text.PlainText; visible: opt.hint !== ""; text: opt.hint; color: Theme.dim; font.pixelSize: Theme.fs(18); width: parent.width; wrapMode: Text.WordWrap }
     }
 
     Row {
@@ -50,11 +50,12 @@ FocusScope {
         y: (opt.height - height) / 2
         spacing: Theme.px(Theme.phone ? 8 : 14)
         Text {
-            text: "‹"; color: opt.activeFocus ? Theme.text : Theme.dim; font.pixelSize: Theme.px(Theme.phone ? 34 : 40)
+            textFormat: Text.PlainText
+            text: "‹"; color: opt.activeFocus ? Theme.text : Theme.dim; font.pixelSize: Theme.fs(Theme.phone ? 34 : 40)
             anchors.verticalCenter: parent.verticalCenter
-            MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(10); onClicked: { opt.forceActiveFocus(); opt.step(-1) } }
         }
         Text {
+            textFormat: Text.PlainText
             width: Theme.phone ? Math.min(implicitWidth, opt.width * 0.4) : Theme.px(300)
             horizontalAlignment: Text.AlignHCenter
             anchors.verticalCenter: parent.verticalCenter
@@ -65,10 +66,16 @@ FocusScope {
             elide: Text.ElideRight
         }
         Text {
-            text: "›"; color: opt.activeFocus ? Theme.text : Theme.dim; font.pixelSize: Theme.px(Theme.phone ? 34 : 40)
+            textFormat: Text.PlainText
+            text: "›"; color: opt.activeFocus ? Theme.text : Theme.dim; font.pixelSize: Theme.fs(Theme.phone ? 34 : 40)
             anchors.verticalCenter: parent.verticalCenter
-            MouseArea { anchors.fill: parent; anchors.margins: -Theme.px(10); onClicked: { opt.forceActiveFocus(); opt.step(1) } }
         }
+    }
+    // The left half of the choice goes back, the right half on (easy to hit
+    // with a finger, unlike the arrows alone).
+    MouseArea {
+        x: valueBox.x - Theme.px(26); width: opt.width - x; height: opt.height
+        onClicked: (m) => { opt.forceActiveFocus(); opt.step(m.x < Theme.px(26) + valueBox.width / 2 ? -1 : 1) }
     }
 
     MouseArea {

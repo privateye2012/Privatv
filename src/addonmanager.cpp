@@ -6,6 +6,10 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QTimer>
+#include <QUrlQuery>
+#include <QRegularExpression>
+#include <QElapsedTimer>
 #include <QStringDecoder>
 #include <QSet>
 #include <QJSEngine>
@@ -73,7 +77,7 @@ AddonManager::AddonManager(Settings *settings, Tmdb *tmdb, QNetworkAccessManager
     m_rowSave.setInterval(3000);
     connect(&m_rowSave, &QTimer::timeout, this, &AddonManager::saveRowCache);
     // Other add-ons can give other details.
-    connect(this, &AddonManager::addonsChanged, this, [this] { m_metaCache.clear(); });
+    connect(this, &AddonManager::addonsChanged, this, [this] { m_metaCache.clear(); m_streams.clear(); });
 }
 
 void AddonManager::saveRowCache()
@@ -157,10 +161,17 @@ void AddonManager::getJson(const QString &url, std::function<void(QJsonObject, Q
     req.setTransferTimeout(20000);
     req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferNetwork);
     QNetworkReply *reply = m_nam->get(req);
+    // (An answer without end would fill the box's memory.)
+    connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 got, qint64) {
+        if (got > 24 * 1024 * 1024)
+            reply->abort();
+    });
     connect(reply, &QNetworkReply::finished, this, [reply, done] {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
-            done({}, reply->errorString());
+            // (Without the address: it may carry a key.)
+            const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            done({}, code >= 400 ? QStringLiteral("HTTP %1").arg(code) : reply->errorString().section(QStringLiteral("://"), 0, 0));
             return;
         }
         QJsonParseError err;
@@ -362,9 +373,7 @@ void AddonManager::reload()
 void AddonManager::save() const
 {
     const QJsonArray arr = exportList();
-    QFile f(Paths::profileDir() + QStringLiteral("/addons.json"));
-    if (f.open(QIODevice::WriteOnly))
-        f.write(QJsonDocument(arr).toJson());
+    Paths::write(Paths::profileDir() + QStringLiteral("/addons.json"), QJsonDocument(arr).toJson());
 }
 
 QVariantList AddonManager::addons() const
@@ -861,8 +870,8 @@ void AddonManager::newEpisodes(const QVariantList &series, const QJSValue &callb
                     continue;
                 if (!bestAt.isValid() || at > bestAt) {
                     bestAt = at;
-                    best = QVariantMap{{"id", e.value("id")}, {"season", e.value("season")},
-                                       {"episode", e.value("episode")}, {"released", at.toMSecsSinceEpoch()}};
+                    best = QVariantMap{{"id", e.value("id")}, {"season", e.value("season").toInt()},
+                                       {"episode", e.value("episode").toInt()}, {"released", at.toMSecsSinceEpoch()}};
                 }
             }
             if (!best.isEmpty()) {
@@ -961,13 +970,57 @@ void AddonManager::recommendFor(const QString &type, const QString &id, const QS
 
 // ---------------------------------------------------------------- streams
 
+// A torrent's name as 40 hexadecimal digits (some add-ons write it in base
+// 32); empty when it is no such thing.
+static QString torrentName(QString hash)
+{
+    hash = hash.trimmed().toLower();
+    static const QRegularExpression hex(QStringLiteral("^[0-9a-f]{40}$")), b32(QStringLiteral("^[a-z2-7]{32}$"));
+    if (hex.match(hash).hasMatch())
+        return hash;
+    if (!b32.match(hash).hasMatch())
+        return {};
+    QByteArray out;
+    quint32 bits = 0;
+    int n = 0;
+    for (const QChar c : std::as_const(hash)) {
+        bits = (bits << 5) | quint32(c.isDigit() ? c.unicode() - '2' + 26 : c.unicode() - 'a');
+        n += 5;
+        if (n >= 8) {
+            n -= 8;
+            out.append(char((bits >> n) & 0xFF));
+        }
+    }
+    return QString::fromLatin1(out.toHex());
+}
+
 QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonName) const
 {
-    QString url, kind;
+    QString url, kind, key;
+    if (s["url"].toString().startsWith(QLatin1String("magnet:"))) {
+        // A torrent given as a magnet link: the same as any other.
+        const QUrlQuery q(QUrl(s["url"].toString()));
+        QJsonObject t = s;
+        t.remove("url");
+        t["infoHash"] = q.queryItemValue("xt").section(QLatin1Char(':'), -1);
+        QJsonArray from;
+        for (const QString &tr : q.allQueryItemValues("tr", QUrl::FullyDecoded))
+            from.append(QStringLiteral("tracker:") + tr);
+        t["sources"] = from;
+        return toStream(t, addonName);
+    }
     if (s.contains("url")) {
         url = s["url"].toString();
         kind = QStringLiteral("url");
+        // Only addresses of the network (never the device's own files).
+        static const QRegularExpression net(QStringLiteral("^(https?|rtmp[a-z]?|rtsps?|rtp|udp|srt|mms[a-z]?|ftps?)://"),
+                                            QRegularExpression::CaseInsensitiveOption);
+        if (!net.match(url).hasMatch())
+            return {};
     } else if (s.contains("infoHash")) {
+        const QString hash = torrentName(s["infoHash"].toString());
+        if (hash.isEmpty())
+            return {};
         QString server = m_settings->value("streamingServer").toString().trimmed();
         while (server.endsWith(QLatin1Char('/')))
             server.chop(1);
@@ -975,7 +1028,8 @@ QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonNam
             return {};
         // -1: no file given, the engine picks the biggest video file.
         const int idx = s.contains("fileIdx") && !s["fileIdx"].isNull() ? s["fileIdx"].toInt() : -1;
-        url = server + QLatin1Char('/') + s["infoHash"].toString().toLower() + QLatin1Char('/') + QString::number(idx);
+        url = server + QLatin1Char('/') + hash + QLatin1Char('/') + QString::number(idx);
+        key = QStringLiteral("t:") + hash + QLatin1Char('/') + QString::number(idx);
         QStringList trackers;
         for (const QJsonValue &v : s["sources"].toArray()) {
             const QString src = v.toString();
@@ -993,14 +1047,23 @@ QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonNam
     }
 
     QStringList headers;
-    const QJsonObject req = s["behaviorHints"].toObject()["proxyHeaders"].toObject()["request"].toObject();
+    const QJsonObject hints = s["behaviorHints"].toObject();
+    const QJsonObject req = hints["proxyHeaders"].toObject()["request"].toObject();
     for (auto it = req.begin(); it != req.end(); ++it)
         headers << it.key() + QStringLiteral(": ") + it.value().toString();
 
     QString title = s["title"].toString();
     if (title.isEmpty())
         title = s["description"].toString();
+    // The same source next time, even when its address changes every time.
+    if (key.isEmpty())
+        key = QStringLiteral("u:") + addonName + QLatin1Char('|') + s["name"].toString() + QLatin1Char('|') + title
+              + QLatin1Char('|') + hints["filename"].toString() + (title.isEmpty() ? url : QString());
     return {
+        {"key", key},
+        {"size", hints["videoSize"].toDouble()},
+        {"file", hints["filename"].toString()},
+        {"binge", hints["bingeGroup"].toString()},
         {"addonName", addonName},
         {"name", s["name"].toString().isEmpty() ? addonName : s["name"].toString()},
         {"title", title},
@@ -1021,27 +1084,83 @@ void AddonManager::loadStreams(const QString &type, const QString &videoId, cons
 void AddonManager::loadStreams(const QString &type, const QString &videoId, std::function<void(QVariantMap)> groupCb,
                                std::function<void()> doneCb)
 {
+    const QString key = type + QLatin1Char('|') + videoId;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    m_streams.removeIf([now](auto it) { return it.value()->done && now > it.value()->until; });
+    std::shared_ptr<Streams> job = m_streams.value(key);
+    if (job) {
+        // What there is so far, then the rest as it comes.
+        QTimer::singleShot(0, this, [job, groupCb, doneCb] {
+            const QList<QVariantMap> sofar = job->groups;
+            const bool done = job->done;
+            if (!done)
+                job->waiting.append({groupCb, doneCb});
+            for (const QVariantMap &g : sofar)
+                groupCb(g);
+            if (done)
+                doneCb();
+        });
+        return;
+    }
+    job = std::make_shared<Streams>();
+    job->waiting.append({groupCb, doneCb});
+    m_streams.insert(key, job);
+
     auto pending = std::make_shared<int>(0);
+    auto troubles = std::make_shared<int>(0);
+    auto finish = [this, job, key, troubles] {
+        job->done = true;
+        // Complete: good for ten minutes. An add-on did not answer: a
+        // little while only. Nothing at all: not kept.
+        job->until = QDateTime::currentMSecsSinceEpoch() + (*troubles ? 45 : 600) * 1000;
+        if (job->groups.isEmpty() && m_streams.value(key) == job)
+            m_streams.remove(key);
+        const auto waiting = std::exchange(job->waiting, {});
+        for (const auto &w : waiting)
+            w.second();
+    };
     for (const Addon &a : m_addons) {
         if (!supports(a.manifest, "stream", type, videoId))
             continue;
         ++*pending;
         const QString addonName = a.manifest["name"].toString();
-        getJson(resourceUrl(a, "stream", type, videoId), [=](QJsonObject o, QString) {
+        const QString url = resourceUrl(a, "stream", type, videoId);
+        auto arrived = [this, job, addonName, pending, troubles, finish](const QJsonObject &o, const QString &error) {
             QVariantList streams;
             for (const QJsonValue &v : o["streams"].toArray()) {
                 const QJsonObject s = toStream(v.toObject(), addonName);
                 if (!s.isEmpty())
                     streams.append(s.toVariantMap());
+                if (streams.size() >= 400)
+                    break;
             }
-            if (!streams.isEmpty())
-                groupCb(QVariantMap{{"addonName", addonName}, {"streams", streams}});
+            if (!error.isEmpty())
+                ++*troubles;
+            if (!streams.isEmpty()) {
+                const QVariantMap group{{"addonName", addonName}, {"streams", streams}};
+                job->groups.append(group);
+                const auto waiting = job->waiting;
+                for (const auto &w : waiting)
+                    w.first(group);
+            }
             if (--*pending == 0)
-                doneCb();
+                finish();
+        };
+        QElapsedTimer clock;
+        clock.start();
+        getJson(url, [this, url, clock, arrived](QJsonObject o, QString error) {
+            // A hiccup (it failed at once): one more time.
+            if (!error.isEmpty() && error != QLatin1String("HTTP 404") && clock.elapsed() < 6000) {
+                QTimer::singleShot(600, this, [this, url, arrived] {
+                    getJson(url, [arrived](QJsonObject o2, QString error2) { arrived(o2, error2); });
+                });
+                return;
+            }
+            arrived(o, error);
         });
     }
     if (*pending == 0)
-        doneCb();
+        QTimer::singleShot(0, this, finish);
 }
 
 void AddonManager::loadSubtitles(const QString &type, const QString &videoId, const QJSValue &callback)

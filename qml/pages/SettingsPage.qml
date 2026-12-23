@@ -109,6 +109,7 @@ FocusScope {
     Keys.onDownPressed: (event) => { event.accepted = move(1) }
 
     component Header: Text {
+        textFormat: Text.PlainText
         topPadding: Theme.px(Theme.phone ? 22 : 36)
         bottomPadding: Theme.px(10)
         leftPadding: Theme.px(10)
@@ -117,6 +118,7 @@ FocusScope {
         font.bold: true
     }
     component Info: Text {
+        textFormat: Text.PlainText
         width: col.width
         leftPadding: Theme.px(24)
         rightPadding: Theme.px(24)
@@ -152,12 +154,14 @@ FocusScope {
             border.width: Theme.px(3)
         }
         Text {
+            textFormat: Text.PlainText
             anchors { left: parent.left; leftMargin: Theme.px(24); verticalCenter: parent.verticalCenter }
             text: nr.icon + "   " + nr.label
             color: Theme.text
             font.pixelSize: Theme.fontNormal
         }
         Text {
+            textFormat: Text.PlainText
             anchors { right: arrow.left; rightMargin: Theme.px(20); verticalCenter: parent.verticalCenter }
             width: Math.min(implicitWidth, nr.width * 0.55)
             horizontalAlignment: Text.AlignRight
@@ -167,9 +171,10 @@ FocusScope {
             elide: Text.ElideRight
         }
         Text {
+            textFormat: Text.PlainText
             id: arrow
             anchors { right: parent.right; rightMargin: Theme.px(24); verticalCenter: parent.verticalCenter }
-            text: "›"; color: nr.activeFocus ? Theme.text : Theme.dim; font.pixelSize: Theme.px(40)
+            text: "›"; color: nr.activeFocus ? Theme.text : Theme.dim; font.pixelSize: Theme.fs(40)
         }
         MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; onClicked: { nr.forceActiveFocus(); nr.open() } }
         Keys.onReturnPressed: nr.open()
@@ -178,6 +183,7 @@ FocusScope {
     }
 
     Text {
+        textFormat: Text.PlainText
         id: heading
         x: Theme.px(Theme.phone ? 24 : 60); y: Theme.px(Theme.phone ? 30 : 50)
         text: I18n.s.settings
@@ -710,7 +716,7 @@ FocusScope {
                     objectName: "row"; width: col.width
                     label: I18n.s.aiProvider
                     hint: I18n.s.aiProviderHint
-                    options: Ai.providers().map(function(p) { return { value: p.value, label: p.value === "off" ? I18n.s.off : p.label } })
+                    options: Ai.providers().map(function(p) { return { value: p.value, label: p.value === "off" ? I18n.s.off : p.value === "free" ? I18n.s.aiProviderFree : p.label } })
                     value: Settings.values.aiProvider
                     onChosen: (v) => { Settings.set("aiProvider", v); Settings.set("aiModel", "") }
                 }

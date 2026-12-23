@@ -89,6 +89,7 @@ FocusScope {
     }
 
     Text {
+        textFormat: Text.PlainText
         id: header
         x: Theme.px(8)
         text: row.title
@@ -104,6 +105,7 @@ FocusScope {
         anchors { right: parent.right; rightMargin: Theme.px(24); verticalCenter: header.verticalCenter }
         width: allText.implicitWidth + Theme.px(30); height: allText.implicitHeight
         Text {
+            textFormat: Text.PlainText
             id: allText
             text: I18n.s.seeAllShort
             color: Theme.accent2
@@ -119,6 +121,7 @@ FocusScope {
     }
 
     Text {
+        textFormat: Text.PlainText
         anchors { left: header.right; leftMargin: Theme.px(16); baseline: header.baseline }
         visible: row.loading
         text: I18n.s.loading
