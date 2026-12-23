@@ -54,8 +54,10 @@ for i in 01 02 03 04 05 06 07 08 09 10 11 12; do sleep 2; shot "p$i"; done
 sleep 8; shot film1; sleep 3; shot film2
 # Out to the home screen in the middle of the film, and back.
 key KEYCODE_HOME; sleep 4; adb shell am start -n $P/.JimmyActivity > /dev/null; sleep 3
-key KEYCODE_DPAD_CENTER; sleep 4; shot again1; sleep 3; shot again2
-echo "$(t) s: pausa"; key KEYCODE_DPAD_CENTER; sleep 3; shot pause
+shot return             # (paused, on a TV: the picture is there all the same)
+case "$NAME" in tv*) key KEYCODE_MEDIA_PLAY_PAUSE;; esac
+sleep 4; shot again1; sleep 3; shot again2
+echo "$(t) s: pausa"; key KEYCODE_MEDIA_PLAY_PAUSE; sleep 3; shot pause
 key KEYCODE_BACK; sleep 1; key KEYCODE_BACK; sleep 4; shot back
 adb shell dumpsys SurfaceFlinger --list | grep -i "$P" || true
 adb shell dumpsys SurfaceFlinger | grep -iE "^GLES|vendor|renderer" | head -3
@@ -64,16 +66,17 @@ python3 - "$OUT" <<'P'
 import sys
 from PIL import Image, ImageChops
 o = sys.argv[1]
-for what, one, two in (("FILM", "film1", "film2"), ("AFTER HOME", "again1", "again2")):
-    a, b = (Image.open(f"{o}/{i}.png").convert("RGB").resize((192, 108)) for i in (one, two))
+for what, one, two in (("FILM", "film1", "film2"), ("BACK FROM HOME", "return", ""), ("AFTER HOME", "again1", "again2")):
+    a, b = (Image.open(f"{o}/{i}.png").convert("RGB").resize((192, 108)) for i in (one, two or one))
     diff = sum(sum(p) for p in ImageChops.difference(a, b).getdata()) / (192 * 108 * 3)
-    loud = sum(1 for r, g, v in a.getdata() if max(r, g, v) - min(r, g, v) > 150) / (192 * 108)
-    print("%s %s: moves %.1f, colours %.2f" % (what, "OK" if diff > 2 and loud > 0.2 else "NOT ON SCREEN", diff, loud))
+    # (The top left, away from what the controls darken.)
+    loud = sum(1 for r, g, v in a.crop((0, 25, 192, 60)).getdata() if max(r, g, v) - min(r, g, v) > 100) / (192 * 35)
+    print("%s %s: moves %.1f, colours %.2f" % (what, "OK" if (diff > 2 or not two) and loud > 0.2 else "NOT ON SCREEN", diff, loud))
 P
 kill $SERVER
 adb shell run-as $P cat cache/freeze.log 2>/dev/null
 echo "== server"; tail -40 "$OUT/server.log"
 echo "== app"; grep -iE "privatv|libmpv|mpv\[|MediaCodec|AndroidRuntime|DEBUG  |ANR|EGL|qt\." "$OUT/logcat.txt" | grep -v "chatty" | cut -c1-260 | tail -400
 convert "$OUT"/p*.jpg -resize 640x640 miff:- | montage - -tile 3x -geometry +4+4 -quality 80 "$OUT/sheet.jpg"
-for f in first detail film1 film2 again1 again2 pause back sheet; do keep "$OUT/$f.jpg"; done
+for f in first detail film1 film2 return again1 again2 pause back sheet; do keep "$OUT/$f.jpg"; done
 gzip -9 "$OUT/logcat.txt"; keep "$OUT/logcat.txt.gz"

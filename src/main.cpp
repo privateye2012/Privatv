@@ -284,6 +284,11 @@ int main(int argc, char *argv[])
         QObject::connect(s, &QScreen::geometryChanged, &app, turn);     // a folding phone opened or closed
     QObject::connect(Playback::instance(), &Playback::activeChanged, &app, [&engine] {
         Platform::playing(Playback::isActive() || Playback::isSideways());
+#ifdef Q_OS_ANDROID
+        // (Android has the memory, and a TV stood still often enough at the
+        // start of a film without the app also tidying up right then.)
+        return;
+#endif
         if (!Playback::isActive())
             return;
         QTimer::singleShot(8000, &engine, [&engine] {

@@ -134,6 +134,8 @@ private:
     void start(const QString &url, double startSeconds);
     void watch();
     void checkPicture();
+    QString pictureInfo() const;
+    void setVideoReady(bool ready);
 
     std::shared_ptr<mpv_handle> m_mpv;
     std::shared_ptr<QList<std::shared_ptr<void>>> m_surfaces;   // kept until mpv has ended

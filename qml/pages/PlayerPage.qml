@@ -889,20 +889,13 @@ FocusScope {
         }
     }
 
-    // The layer holds only the picture: the subtitles are drawn here, the
-    // size and look mpv gives them.
-    Text {
-        textFormat: Text.PlainText
-        visible: text !== "" && page.ready && !page.gameHold
+    // The layer holds only the picture: the subtitles are drawn here.
+    FilmSubtitle {
+        visible: page.ready && !page.gameHold
         text: mpv.subText
+        screen: page.height
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom
                   margins: parent.width * 0.03; bottomMargin: page.subMargin / 720 * parent.height }
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.WordWrap
-        color: Settings.values.subColor || "white"
-        font.pixelSize: Math.max(8, 34 / 720 * page.height * (Settings.values.subScale || 1))
-        font.bold: Settings.values.subBold === true
-        style: Text.Outline; styleColor: "black"
     }
 
     // The player itself stopped answering: another one in its place, from

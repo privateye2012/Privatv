@@ -423,6 +423,11 @@ void MpvObject::applyWay()
 #endif
     const char *yes = "auto";
     mpv_set_property_async(m_mpv.get(), ToldPicture, "vid", MPV_FORMAT_STRING, &yes);
+    // Paused, the new picture's first frame can wait for a time that does not
+    // come, with the sound standing still (black until play): going to where
+    // the film already is starts both afresh.
+    if (m_paused && m_duration > 0)
+        command({"seek", "0", "relative+exact"});
 }
 
 // The TV's decoder does not take this film's kind of video: mpv gives up on
@@ -459,8 +464,7 @@ void MpvObject::watch()
     } else if (++m_unanswered > 7) {
         *m_stuck = true;
         m_watch.stop();
-        qWarning("vídeo: o leitor deixou de responder (%s, descodificador %s)",
-                 m_way == InApp ? "na app" : m_way == Direct ? "direto" : "camada", qPrintable(m_hwdecCurrent));
+        qWarning("vídeo: o leitor deixou de responder: %s", qPrintable(pictureInfo()));
         // The next player does it another way.
         if (m_way == Direct)
             s_noDirect = true;
@@ -579,8 +583,7 @@ void MpvObject::processEvents()
 #endif
                 break;
             case PropVoConfigured:
-                m_videoReady = has && *static_cast<int *>(p->data);
-                emit videoReadyChanged();
+                setVideoReady(has && *static_cast<int *>(p->data));
                 break;
             }
             break;
@@ -612,10 +615,8 @@ void MpvObject::processEvents()
             if (ev->reply_userdata == AskAlive) {
                 m_unanswered = 0;
             } else if (ev->reply_userdata == AskPicture) {
-                if (has && *static_cast<int *>(p->data) && !m_videoReady) {
-                    m_videoReady = true;
-                    emit videoReadyChanged();
-                }
+                if (has && *static_cast<int *>(p->data))
+                    setVideoReady(true);
             } else {
                 QJSValue cb = m_asked.take(ev->reply_userdata);
                 const QVariant v = has ? nodeToVariant(static_cast<mpv_node *>(p->data)) : QVariant();
@@ -800,10 +801,7 @@ void MpvObject::play(const QString &url, double startSeconds)
         useWay(Direct);
     // A new file (another quality, the next episode): no picture until
     // it shows its first frame, so the loading screen (and the game) comes up.
-    if (m_videoReady) {
-        m_videoReady = false;
-        emit videoReadyChanged();
-    }
+    setVideoReady(false);
     // (The layer takes a moment to be there, the first time.)
     if (m_way != InApp && !m_layer->surface()) {
         m_waitingUrl = url;
@@ -849,19 +847,37 @@ void MpvObject::setPaused(bool paused)
     command({"set", "pause", paused ? "yes" : "no"});
 }
 
+void MpvObject::setVideoReady(bool ready)
+{
+    if (ready == m_videoReady)
+        return;
+    m_videoReady = ready;
+    if (ready && androidVideo())
+        qWarning("vídeo: %s", qPrintable(pictureInfo()));
+    emit videoReadyChanged();
+}
+
+// For the log (Definições → Sobre → Diagnóstico).
+QString MpvObject::pictureInfo() const
+{
+    QString video;
+    for (const QVariant &v : m_tracks) {
+        const QVariantMap t = v.toMap();
+        if (t["type"] == QLatin1String("video"))
+            video = QStringLiteral("%1 %2x%3").arg(t["codec"].toString(), t["demux-w"].toString(), t["demux-h"].toString());
+    }
+    return QStringLiteral("%1, %2, descodificador %3")
+        .arg(video, m_way == InApp ? QStringLiteral("na app") : m_way == Direct ? QStringLiteral("direto") : QStringLiteral("camada"),
+             m_hwdecCurrent.isEmpty() ? QStringLiteral("?") : m_hwdecCurrent);
+}
+
 // The decoders of some TVs take the film and never give a picture, and mpv
 // only changes by itself when they say so.
 bool MpvObject::unstick()
 {
     if (!androidVideo())
         return false;
-    QString video;
-    for (const QVariant &t : std::as_const(m_tracks))
-        if (t.toMap().value("type") == QLatin1String("video"))
-            video = QStringLiteral("%1 %2x%3").arg(t.toMap().value("codec").toString(), t.toMap().value("demux-w").toString(),
-                                                   t.toMap().value("demux-h").toString());
-    qWarning("vídeo parado aos %.1f s (carregado até %.1f): %s, %s, descodificador %s", m_position, m_cachedUntil,
-             qPrintable(video), m_way == InApp ? "na app" : m_way == Direct ? "direto" : "camada", qPrintable(m_hwdecCurrent));
+    qWarning("vídeo parado aos %.1f s (carregado até %.1f): %s", m_position, m_cachedUntil, qPrintable(pictureInfo()));
     if (m_way == Direct) {
         s_noDirect = true;
         useWay(Layer);
