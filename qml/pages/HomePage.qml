@@ -58,10 +58,36 @@ FocusScope {
             r.push({ kind: "catalog", addon: c.addon, type: c.type, id: c.id, name: c.name, genre: c.genre })
         }
         rows = r
+        if (Theme.phone) featureTv(cats)
     }
+    // Phone: the channels on top, one per swipe: the last one watched, the
+    // favourites and the first of the list; with no list, an add-on's.
+    function featureTv(cats) {
+        var out = [], seen = {}
+        function add(c, group) {
+            if (!c || seen[c.name] || out.length >= 8) return
+            seen[c.name] = true
+            out.push({ live: true, type: "tv", id: "iptv:" + c.name, name: c.name, poster: c.logo || "", url: c.url,
+                       epgKey: c.epgKey || "", group: group, genres: [c.group || ""] })
+        }
+        var all = Iptv.channelCount > 0 ? Iptv.channels("") : []
+        var last = Settings.values.tvLast || ""
+        if (last) add(all.filter(function(c) { return c.name === last })[0], "")
+        if (all.length) Theme.nav.channelsOf("\u2605").forEach(function(c) { add(c, "\u2605") })
+        if (Iptv.groups.length) Iptv.channels(Iptv.groups[0].name).slice(0, 8).forEach(function(c) { add(c, Iptv.groups[0].name) })
+        if (out.length || !cats.length) { featured = out; return }
+        var c0 = cats[0]
+        Addons.loadCatalogGenre(c0.addon, c0.type, c0.id, 0, c0.genre || "", function(list) {
+            if (Iptv.channelCount > 0) return
+            page.featured = list.slice(0, 8)
+        })
+    }
+    property int minute: 0        // what is on now: looked at again
+    Timer { interval: 60000; repeat: true; running: page.tv && Theme.phone && page.visible; onTriggered: page.minute++ }
     // What is on now on a channel, for the top of the page.
-    function devRow(i) { rowsView.currentIndex = i === undefined ? rows.length - 1 : Number(i) }     // screenshots
+    function devRow(i) { rowsView.moved = true; rowsView.currentIndex = i === undefined ? rows.length - 1 : Number(i) }     // screenshots
     function devOpen() { Theme.nav.openItem(hero) }
+    function devChannels(guide) { Theme.nav.openChannels("", guide === "1") }
     function onNow(h) {
         if (!h || !h.live || !Iptv.epgLoaded) return ""
         var nn = Iptv.nowNext(h.epgKey)
@@ -606,7 +632,14 @@ FocusScope {
         highlightMoveVelocity: -1
         topMargin: Theme.px(Theme.phone ? 14 : 20)
         // Phone: the slide show is the top of the list and scrolls with it.
+        // Until the finger moves the list it stays at its top, whatever
+        // arrives (the slide show comes after the rows, and hid above them).
         header: Theme.phone ? phoneHero : null
+        property bool moved: false
+        onMovementStarted: moved = true
+        onContentHeightChanged: toTop()
+        function toTop() { if (Theme.phone && !moved) Qt.callLater(rowsView.goTop) }
+        function goTop() { if (!moved) positionViewAtBeginning() }
 
         delegate: Loader {
             id: rowLoader
@@ -683,11 +716,12 @@ FocusScope {
             height: page.featured.length ? heroList.height + dots.height + Theme.px(52) : 0
             visible: page.featured.length > 0
             // It arrives after the rows: show it, unless the user scrolled on.
-            onHeightChanged: if (!rowsView.moving && rowsView.contentY < rowsView.originY + Theme.px(200)) Qt.callLater(rowsView.positionViewAtBeginning)
+            onHeightChanged: rowsView.toTop()
+            Component.onCompleted: rowsView.toTop()
             ListView {
                 id: heroList
                 width: parent.width - Theme.px(24)
-                height: Math.round(width * 0.7)
+                height: Math.round(width * (page.tv ? 0.56 : 0.7))
                 orientation: ListView.Horizontal
                 snapMode: ListView.SnapOneItem
                 highlightRangeMode: ListView.StrictlyEnforceRange
@@ -699,7 +733,27 @@ FocusScope {
                     id: slideItem
                     required property var modelData
                     width: heroList.width; height: heroList.height
-                    Rectangle { anchors.fill: parent; color: Theme.panel }
+                    Rectangle {
+                        anchors.fill: parent
+                        color: Theme.panel
+                        gradient: page.tv ? channelTint : null
+                        Gradient {
+                            id: channelTint
+                            GradientStop { position: 0.0; color: "#3a3460" }
+                            GradientStop { position: 1.0; color: "#1a1c2b" }
+                        }
+                    }
+                    // A channel: its logo at the side, as on the TV.
+                    Image {
+                        visible: page.tv && status === Image.Ready && !slideItem.modelData.background
+                        anchors { right: parent.right; rightMargin: Theme.px(30); top: parent.top; topMargin: Theme.px(30) }
+                        width: parent.width * 0.4; height: parent.height * 0.42
+                        source: page.tv ? (slideItem.modelData.logo || slideItem.modelData.poster || "") : ""
+                        fillMode: Image.PreserveAspectFit
+                        horizontalAlignment: Image.AlignRight; verticalAlignment: Image.AlignTop
+                        asynchronous: true
+                        sourceSize.width: 480
+                    }
                     Image {
                         anchors.fill: parent
                         source: Theme.backdropOf(slideItem.modelData)
@@ -720,18 +774,19 @@ FocusScope {
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.px(30) }
                         spacing: Theme.px(10)
                         Item {
-                            width: parent.width; height: Theme.px(84)
+                            width: parent.width; height: page.tv ? channelName.implicitHeight : Theme.px(84)
                             Image {
                                 id: heroLogo
                                 height: parent.height; width: Math.min(parent.width * 0.62, implicitWidth * height / Math.max(1, implicitHeight))
                                 anchors.bottom: parent.bottom
-                                source: Theme.logoOf(slideItem.modelData)
+                                source: page.tv ? "" : Theme.logoOf(slideItem.modelData)
                                 fillMode: Image.PreserveAspectFit
                                 horizontalAlignment: Image.AlignLeft
                                 asynchronous: true
                                 visible: status === Image.Ready
                             }
                             Text {
+                                id: channelName
                                 visible: heroLogo.status !== Image.Ready
                                 anchors.bottom: parent.bottom
                                 width: parent.width
@@ -742,7 +797,18 @@ FocusScope {
                                 style: Text.Raised; styleColor: "#80000000"
                             }
                         }
+                        // What is on now and next, or the kind of channel.
                         Text {
+                            visible: page.tv && text !== ""
+                            width: parent.width
+                            text: !page.tv ? "" : (page.minute, Iptv.epgLoaded, page.onNow(slideItem.modelData))
+                                  || (slideItem.modelData.genres || []).filter(function(g) { return !!g }).slice(0, 2).map(page.genreName).join("  ·  ")
+                            color: "#d8d8e4"
+                            font.pixelSize: Theme.fontSmall
+                            maximumLineCount: 2; elide: Text.ElideRight
+                        }
+                        Text {
+                            visible: !page.tv
                             text: (slideItem.modelData.type === "series" ? I18n.s.show : I18n.s.movie)
                                   + (slideItem.modelData.releaseInfo || slideItem.modelData.year ? "  ·  " + String(slideItem.modelData.releaseInfo || slideItem.modelData.year).slice(0, 4) : "")
                             color: "#d8d8e4"
@@ -756,8 +822,8 @@ FocusScope {
                                 id: goRow
                                 anchors.centerIn: parent
                                 spacing: Theme.px(8)
-                                Text { text: I18n.s.seeDetails; color: "white"; font.pixelSize: Theme.fontSmall * 1.05; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
-                                LineIcon { width: Theme.px(24); height: width; name: "chevron"; color: "white"; anchors.verticalCenter: parent.verticalCenter }
+                                Text { text: slideItem.modelData.live ? "▶  " + I18n.s.watchNow : I18n.s.seeDetails; color: "white"; font.pixelSize: Theme.fontSmall * 1.05; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+                                LineIcon { visible: !slideItem.modelData.live; width: Theme.px(24); height: width; name: "chevron"; color: "white"; anchors.verticalCenter: parent.verticalCenter }
                             }
                             MouseArea { id: goArea; anchors.fill: parent; anchors.margins: -Theme.px(8); onClicked: Theme.nav.openItem(slideItem.modelData) }
                         }
@@ -938,7 +1004,7 @@ FocusScope {
                 TvButton {
                     id: lastBtn
                     readonly property string last: Settings.values.tvLast || ""
-                    visible: bar.any && last !== "" && !Theme.phone
+                    visible: bar.any && last !== ""
                     text: "▶  " + last
                     onClicked: Theme.nav.playChannel({ name: last, group: "" })
                     KeyNavigation.right: listBtn
@@ -973,7 +1039,9 @@ FocusScope {
         if (g === genre) return
         genre = g
         build()
+        rowsView.moved = false
         rowsView.currentIndex = 0
+        rowsView.toTop()
         Qt.callLater(function() { rowsView.forceActiveFocus() })
     }
 
