@@ -242,7 +242,7 @@ function showInfo(it) {
   $("iDesc").textContent = it.description || "";
   // The add-ons often only have English: ask the box for the chosen language.
   if (it.id) get("/api/describe?type=" + encodeURIComponent(it.type || "") + "&id=" + encodeURIComponent(it.id) +
-                 "&d=" + encodeURIComponent((it.description || "").slice(0, 300)), function (r) {
+                 "&d=" + encodeURIComponent((it.description || "").slice(0, 1000)), function (r) {
     if (r && r.description && $("iTitle").textContent === (it.name || "")) $("iDesc").textContent = r.description;
   }, 8000);
   $("hero").style.backgroundImage = it.background ? "url('" + cssUrl(it.background) + "')" : "none";

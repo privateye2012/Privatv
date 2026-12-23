@@ -1,6 +1,7 @@
 #include "tmdb.h"
 #include "paths.h"
 #include "settings.h"
+#include "translator.h"
 
 #include <QFile>
 #include <QJSEngine>
@@ -136,7 +137,7 @@ static QString pickSynopsis(const QString &article)
 // ---------------------------------------------------------------- cache
 
 Tmdb::Tmdb(Settings *settings, QNetworkAccessManager *nam, QObject *parent)
-    : QObject(parent), m_settings(settings), m_nam(nam)
+    : QObject(parent), m_settings(settings), m_nam(nam), m_translator(new Translator(nam, this))
 {
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(3000);
@@ -512,45 +513,39 @@ void Tmdb::wikiInfo(const QString &id, std::function<void(Wiki)> done)
     });
 }
 
-// True for a text in English (what Cinemeta and most add-ons give).
-static bool looksEnglish(const QString &text)
-{
-    static const QSet<QString> en{"the", "and", "of", "with", "his", "her", "their", "is", "to",
-                                  "who", "when", "after", "from", "for", "an", "they", "he", "she"};
-    const QStringList w = plain(text).split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    int n = 0;
-    for (const QString &x : w)
-        if (en.contains(x))
-            ++n;
-    return n >= 3 && n * 12 >= w.size();
-}
-
 void Tmdb::describe(const QString &type, const QString &id, const QString &current,
-                    const QJSValue &callback)
+                    const QJSValue &callback, bool passing)
 {
     QJSValue cb = callback;
     describe(type, id, current, std::function<void(QString)>([cb](const QString &text) mutable {
         if (cb.isCallable())
             cb.call({QJSValue(text)});
-    }));
+    }), passing);
 }
 
 void Tmdb::describe(const QString &type, const QString &id, const QString &current,
-                    std::function<void(QString)> reply)
+                    std::function<void(QString)> reply, bool passing)
 {
     // English is wanted, or the add-on already speaks the language.
-    if (language().startsWith(QLatin1String("en")) || (!current.trimmed().isEmpty() && !looksEnglish(current))) {
+    if (language().startsWith(QLatin1String("en")) || (!current.trimmed().isEmpty() && !Translator::english(current))) {
         reply(QString());
         return;
     }
-    auto viaWiki = [this, id, reply] {
-        wikiInfo(id, [reply](const Wiki &w) { reply(w.text); });
+    auto viaWiki = [this, id, current, reply, passing] {
+        wikiInfo(id, [this, current, reply, passing](const Wiki &w) {
+            if (!w.text.isEmpty() || current.trimmed().isEmpty())
+                reply(w.text);
+            else
+                m_translator->translate(clip(current, 1000), language(), reply, passing);
+        });
     };
     if (enabled() && supportedId(id)) {
-        auto check = [this, id, reply, viaWiki] {
+        auto check = [this, id, current, reply, viaWiki] {
             auto it = m_cache.constFind(cacheKey(id));
+            // TMDB already gave the translation: as a rule it is the text
+            // shown, but not where only the add-on's details came.
             if (it != m_cache.constEnd() && !it->miss && !it->overview.isEmpty())
-                reply(QString());       // TMDB already gave the translation
+                reply(it->overview == current ? QString() : it->overview);
             else
                 viaWiki();
         };
@@ -563,18 +558,27 @@ void Tmdb::describe(const QString &type, const QString &id, const QString &curre
     }
 }
 
-// ---------------------------------------------------------------- trailers
-
-void Tmdb::episodeInfo(const QString &id, int season, const QJSValue &callback)
+QString Tmdb::described(const QString &id, const QString &current) const
 {
-    QJSValue cb = callback;
-    const QString key = id + QLatin1Char('|') + QString::number(season);
-    auto reply = [this, cb](const QVariantMap &m) mutable {
-        if (cb.isCallable() && m_engine)
-            cb.call({m_engine->toScriptValue(m)});
-    };
-    auto known = m_runtimes.constFind(key);
-    if (known != m_runtimes.constEnd()) {
+    if (language().startsWith(QLatin1String("en")) || !Translator::english(current))
+        return current;
+    const auto it = m_cache.constFind(cacheKey(id));
+    if (enabled() && it != m_cache.constEnd() && !it->miss && !it->overview.isEmpty())
+        return it->overview;
+    const QString wiki = m_wiki.value(language().section(QLatin1Char('-'), 0, 0) + QLatin1Char('|') + id).text;
+    if (!wiki.isEmpty())
+        return wiki;
+    const QString made = m_translator->known(clip(current, 1000), language());
+    return made.isEmpty() ? current : made;
+}
+
+// ---------------------------------------------------------------- episodes
+
+void Tmdb::seasonFromTmdb(const QString &id, int season, std::function<void(QVariantMap)> reply)
+{
+    const QString key = language() + QLatin1Char('|') + id + QLatin1Char('|') + QString::number(season);
+    auto known = m_seasons.constFind(key);
+    if (known != m_seasons.constEnd()) {
         reply(*known);
         return;
     }
@@ -616,7 +620,7 @@ void Tmdb::episodeInfo(const QString &id, int season, const QJSValue &callback)
             // much closer than the English the add-on gives.
             const QString alt = neighbour(language());
             if (!missing || alt.isEmpty()) {
-                m_runtimes.insert(key, out);
+                m_seasons.insert(key, out);
                 reply(out);
                 return;
             }
@@ -635,7 +639,7 @@ void Tmdb::episodeInfo(const QString &id, int season, const QJSValue &callback)
                         out.insert(n, m);
                     }
                 }
-                m_runtimes.insert(key, out);
+                m_seasons.insert(key, out);
                 reply(out);
             });
         });
@@ -645,6 +649,81 @@ void Tmdb::episodeInfo(const QString &id, int season, const QJSValue &callback)
     else
         lookup(id, QStringLiteral("series"), fetchSeason);
 }
+
+void Tmdb::episodeInfo(const QString &id, int season, const QVariantList &episodes, const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    episodeInfo(id, season, episodes, std::function<void(QVariantMap)>([this, cb](const QVariantMap &m) mutable {
+        if (cb.isCallable() && m_engine)
+            cb.call({m_engine->toScriptValue(m)});
+    }));
+}
+
+void Tmdb::episodeInfo(const QString &id, int season, const QVariantList &episodes, std::function<void(QVariantMap)> reply)
+{
+    seasonFromTmdb(id, season, [this, episodes, season, reply](const QVariantMap &known) {
+        struct Wanted { QString number, text; };
+        QList<Wanted> wanted;
+        const QString lang = language();
+        if (!lang.startsWith(QLatin1String("en"))) {
+            int in = 0, out = 0;
+            for (const QVariant &v : episodes) {
+                const QVariantMap e = v.toMap();
+                if (e.value("season").toInt() != season)
+                    continue;
+                const QString number = QString::number(e.value("episode", e.value("number")).toInt());
+                const QString text = e.value("overview", e.value("description")).toString().simplified();
+                if (text.isEmpty())
+                    continue;
+                (Translator::english(text) ? in : out)++;
+                if (known.value(number).toMap().value("overview").toString().isEmpty())
+                    wanted << Wanted{number, clip(text, 600)};
+            }
+            // The season speaks one language; "Harry returns home." says
+            // too little by itself.
+            if (in <= out)
+                wanted.clear();
+        }
+        auto all = std::make_shared<QVariantMap>(known);
+        auto left = std::make_shared<int>(int(wanted.size()));
+        auto put = [all](const QString &number, const QString &text) {
+            QVariantMap m = all->value(number).toMap();
+            m["overview"] = text;
+            all->insert(number, m);
+        };
+        // Those made before are there at once.
+        for (int i = int(wanted.size()) - 1; i >= 0; --i) {
+            const QString made = m_translator->known(wanted[i].text, lang);
+            if (made.isEmpty())
+                continue;
+            put(wanted[i].number, made);
+            wanted.removeAt(i);
+            --*left;
+        }
+        reply(*all);
+        if (wanted.isEmpty())
+            return;
+        // The others as they come, a few at a time.
+        auto *soon = new QTimer(this);
+        soon->setSingleShot(true);
+        soon->setInterval(250);
+        connect(soon, &QTimer::timeout, this, [all, left, reply, soon] {
+            reply(*all);
+            if (*left <= 0)
+                soon->deleteLater();
+        });
+        for (const Wanted &w : std::as_const(wanted))
+            m_translator->translate(w.text, lang, [put, left, soon, n = w.number](const QString &made) {
+                if (!made.isEmpty())
+                    put(n, made);
+                --*left;
+                if (!soon->isActive())
+                    soon->start();
+            });
+    });
+}
+
+// ---------------------------------------------------------------- trailers
 
 void Tmdb::trailer(const QString &type, const QString &id, const QString &name,
                    const QString &year, const QJSValue &callback)

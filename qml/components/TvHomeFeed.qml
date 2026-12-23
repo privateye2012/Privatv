@@ -21,7 +21,7 @@ Item {
     Connections { target: Addons; function onAddonsChanged() { soon.restart() } }
 
     function entry(m) {
-        var o = { type: m.type, id: m.id, name: m.name || "", description: String(m.description || "").slice(0, 300),
+        var o = { type: m.type, id: m.id, name: m.name || "", description: Tmdb.described(m.id, String(m.description || "")).slice(0, 300),
                   background: Theme.backdropOf(m), logo: Theme.logoOf(m), poster: m.poster || "",
                   year: String(m.releaseInfo || m.year || "").slice(0, 4) }
         if (m.duration > 0) {

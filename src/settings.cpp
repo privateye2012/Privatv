@@ -12,7 +12,7 @@ bool Settings::isDeviceKey(const QString &key)
     static const QSet<QString> device{"uiScale", "hwdec", "lowPower", "cacheSecs", "audioDevice",
                                       "streamingServer", "remoteEnabled", "remotePort", "remotePin",
                                       "animations", "navSounds", "guestChosen", "passthrough",
-                                      "heroTrailer", "friendSound"};
+                                      "heroTrailer", "friendSound", "filmPlace"};
     return device.contains(key);
 }
 
@@ -140,6 +140,7 @@ QVariantMap Settings::defaults()
         {"uiScale", 1.0},
         // Player
         {"hwdec", "auto-safe"},         // mpv --hwdec
+        {"filmPlace", "auto"},         // Android TV: "app" draws the film inside the app
         {"lowPower", true},             // lighter decoding/rendering for weak boxes
         {"subScale", 1.0},
         {"subColor", "#FFFFFF"},

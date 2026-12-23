@@ -119,7 +119,7 @@ FocusScope {
         seasonIndex = (i + seasons.length) % seasons.length
         var n = seasons[seasonIndex]
         epRuntimes = ({})
-        Tmdb.episodeInfo(meta.id, n, function(m) { if (page.seasons[page.seasonIndex] === n) page.epRuntimes = m || ({}) })
+        Tmdb.episodeInfo(meta.id, n, meta.videos, function(m) { if (page.seasons[page.seasonIndex] === n) page.epRuntimes = m || ({}) })
         episodes = meta.videos.filter(function(v) { return (v.season || 0) === n })
                               .sort(function(a, b) { return (a.episode || a.number || 0) - (b.episode || b.number || 0) })
         episodeList.currentIndex = 0

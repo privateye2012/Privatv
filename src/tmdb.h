@@ -12,6 +12,7 @@
 class QNetworkAccessManager;
 class QNetworkRequest;
 class QUrlQuery;
+class Translator;
 class Settings;
 class QJSEngine;
 
@@ -20,7 +21,8 @@ class QJSEngine;
 //  - With a TMDB key: The Movie Database, falling back to the closest
 //    language (pt-PT <-> pt-BR) when a synopsis has not been translated.
 //  - Without a key, or when TMDB has no translation: the synopsis comes from
-//    Wikipedia in that language (found through the IMDb id on Wikidata).
+//    Wikipedia in that language (found through the IMDb id on Wikidata), and
+//    if it has none the add-on's English one is translated (Translator).
 //  - Trailers: a TMDB video in the language, otherwise a YouTube search for
 //    a dubbed or subtitled trailer (yt-dlp). The page then falls back to the
 //    original trailer with automatic subtitles in the language.
@@ -45,10 +47,13 @@ public:
     // item already has is not in that language (no TMDB key, or TMDB has no
     // translation); with "" when there is nothing better.
     // `current` is the synopsis shown now: one not in English is kept.
+    // `passing`: the title is only being passed by (see Translator).
     Q_INVOKABLE void describe(const QString &type, const QString &id, const QString &current,
-                              const QJSValue &callback);
+                              const QJSValue &callback, bool passing = false);
     void describe(const QString &type, const QString &id, const QString &current,
-                  std::function<void(QString)> done);
+                  std::function<void(QString)> done, bool passing = false);
+    // The same, only with what is already known (`current` if nothing is).
+    Q_INVOKABLE QString described(const QString &id, const QString &current) const;
 
     // The cast, each with what there is to tell about them (castfacts.cpp):
     // [{name, character, photo, born, place, premiere, awards, awardCount,
@@ -60,10 +65,15 @@ public:
     // The content language, e.g. "pt-PT".
     Q_INVOKABLE QString language() const;
     // Each episode of a season in the chosen language, as {episodeNumber:
-    // {runtime (minutes), name, overview, still}} (empty without TMDB).
-    Q_INVOKABLE void episodeInfo(const QString &id, int season, const QJSValue &callback);
+    // {runtime (minutes), name, overview, still}}: from TMDB (with a key),
+    // and the synopses it does not have, translated from the add-on's
+    // (`episodes`, as they came in the title's details). Calls back more
+    // than once: with what there is, and again as the rest comes.
+    Q_INVOKABLE void episodeInfo(const QString &id, int season, const QVariantList &episodes, const QJSValue &callback);
+    void episodeInfo(const QString &id, int season, const QVariantList &episodes, std::function<void(QVariantMap)> reply);
 
     bool enabled() const;
+    Translator *translator() const { return m_translator; }
     void enrichList(const QJsonArray &items, std::function<void(QJsonArray)> done);
     void enrichOne(const QJsonObject &item, std::function<void(QJsonObject)> done);
 
@@ -97,6 +107,7 @@ private:
     void loadCache();
     void scheduleSave();
     void wikiInfo(const QString &id, std::function<void(Wiki)> done);
+    void seasonFromTmdb(const QString &id, int season, std::function<void(QVariantMap)> reply);
     static QString commonsPicture(const QString &file);
     struct CastJob;
     void castFromTmdb(qint64 tmdbId, bool isTv, const QString &id, std::shared_ptr<CastJob> job);
@@ -110,6 +121,7 @@ private:
 
     Settings *m_settings;
     QNetworkAccessManager *m_nam;
+    Translator *m_translator;
     QHash<QString, Entry> m_cache;
     QHash<QString, Wiki> m_wiki;                 // "pt|tt123"
     QHash<QString, QList<std::function<void(Wiki)>>> m_wikiWaiting;
@@ -117,5 +129,5 @@ private:
     QHash<QString, QVariantList> m_castFacts;    // "pt-PT|tt123"
     QTimer m_saveTimer;
     QJSEngine *m_engine = nullptr;
-    QHash<QString, QVariantMap> m_runtimes;   // id|season -> {episode: minutes}
+    QHash<QString, QVariantMap> m_seasons;    // "pt-PT|tt123|1": as episodeInfo gives it
 };

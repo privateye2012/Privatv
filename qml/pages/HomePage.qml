@@ -260,7 +260,7 @@ FocusScope {
             page.heroDescription = ""
             var h = page.hero
             if (page.tv) page.heroDescription = page.onNow(h)
-            else if (h && h.id) Tmdb.describe(h.type, h.id, h.description || "", function(t) { if (t && page.hero === h) page.heroDescription = t })
+            else if (h && h.id) Tmdb.describe(h.type, h.id, h.description || "", function(t) { if (t && page.hero === h) page.heroDescription = t }, true)
             trailer.later(h)
             // Its page opens at once if chosen (a series' details are big).
             if (h && h.id && h.type === "series") Addons.prefetchMeta(h.type, h.id)

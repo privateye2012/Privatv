@@ -39,6 +39,7 @@
 #include "settings.h"
 #include "sourcestats.h"
 #include "tmdb.h"
+#include "translator.h"
 #include "torrentengine.h"
 #include "subsync.h"
 #include "navsound.h"
@@ -203,6 +204,9 @@ int main(int argc, char *argv[])
     auto *remote = new RemoteServer(settings, addons, iptv, torrents, dlna, &app);
     auto *ai = new AiAssistant(settings, addons, i18n, nam, &app);
     remote->setAi(ai);
+    tmdb->translator()->setAi([ai](const QStringList &texts, const QString &lang, std::function<void(QStringList)> done) {
+        return ai->translate(texts, lang, std::move(done));
+    });
     auto *share = new AddonShare(settings, addons, library, nam, &app);
     remote->setShare(share);
     remote->setLibrary(library);

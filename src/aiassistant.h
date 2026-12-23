@@ -37,6 +37,10 @@ public:
     Q_INVOKABLE void suggest(const QString &request, const QJSValue &callback);
     void suggest(const QString &request, std::function<void(QVariantMap)> done);
 
+    // English synopses into `lang` ("pt-PT"), all in one question. False
+    // when there is no AI to ask; done with none when it could not.
+    bool translate(const QStringList &texts, const QString &lang, std::function<void(QStringList)> done);
+
     // Providers for the settings: [{value, label, needsKey, model, keyUrl}].
     Q_INVOKABLE QVariantList providers() const;
 
@@ -54,6 +58,8 @@ private:
     struct Job;
     static QList<Provider> all();
     Provider current() const;
+    static bool safe(const Provider &p);
+    void first(const std::shared_ptr<Job> &j);
     void next(const std::shared_ptr<Job> &j);
     void post(const std::shared_ptr<Job> &j, const QString &model, bool simple);
     void discover(const std::shared_ptr<Job> &j);

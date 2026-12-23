@@ -1,4 +1,4 @@
-// Qt 6.5.3's template (src/android/templates/build.gradle) plus the QR scanner.
+// Qt 6.5.3's template (src/android/templates/build.gradle) plus the QR scanner and the translator.
 buildscript {
     repositories {
         google()
@@ -22,6 +22,8 @@ dependencies {
     // Reads a friend's QR with the camera (Google Play services; the app
     // needs no camera permission).
     implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+    // Synopses into the chosen language, on the device (JimmyTranslate.java).
+    implementation 'com.google.mlkit:translate:17.0.3'
 }
 
 android {

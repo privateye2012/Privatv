@@ -852,7 +852,7 @@ FocusScope {
     MpvObject {
         id: mpv
         anchors.fill: parent
-        ownLayer: true
+        ownLayer: Settings.values.filmPlace !== "app"
         onStuck: page.renew()
         onFileLoaded: {
             if (!page.started) page.sourceStarted()

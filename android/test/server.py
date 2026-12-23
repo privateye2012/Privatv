@@ -47,8 +47,9 @@ class H(BaseHTTPRequestHandler):
             s.out(json.dumps({"meta": {
                 "id": "tt9000001", "type": "series", "name": "Série de Exemplo",
                 "poster": HERE + "/bg.png?w=600&h=900", "background": HERE + "/bg.png?w=1920&h=1080",
-                "description": "Uma série para experimentar.", "cast": ["Nome Um", "Nome Dois"],
+                "description": "Two families clash in a war that threatens to topple empires and lives.", "cast": ["Nome Um", "Nome Dois"],
                 "videos": [{"id": "tt9000001:1:%d" % e, "season": 1, "episode": e, "title": "Parte %d" % e,
+                            "overview": "Harry is sent to calm things down after a deal goes wrong between the two families.",
                             "thumbnail": HERE + "/bg.png?w=640&h=360&e=%d" % e,
                             "released": "2020-01-01T00:00:00.000Z"} for e in range(1, 7)]}}).encode())
         elif u.path == "/bg.png":

@@ -429,6 +429,15 @@ FocusScope {
                 }
                 OptionRow {
                     objectName: "row"; width: col.width
+                    visible: System.filmLayer
+                    label: I18n.s.filmPlace
+                    hint: I18n.s.filmPlaceHint
+                    options: [{ value: "auto", label: I18n.s.auto }, { value: "app", label: I18n.s.filmPlaceApp }]
+                    value: Settings.values.filmPlace
+                    onChosen: (v) => Settings.set("filmPlace", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
                     label: I18n.s.lowPower
                     hint: I18n.s.lowPowerHint
                     options: page.onOff()
