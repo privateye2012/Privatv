@@ -1,0 +1,122 @@
+# JIMMY on a real Android TV and a real phone (emulators): opens a series,
+# plays an episode while the waiting game is on, and checks that the film
+# reaches the screen. Runs on work branches; nothing is published.
+name: Android test
+
+on:
+  push:
+    branches: [claude/keen-hypatia-lkclwd]
+    paths: ['.github/workflows/android-test.yml', 'android/**', 'src/**', 'qml/**', 'CMakeLists.txt']
+  workflow_dispatch:
+
+permissions:
+  contents: write       # the pictures are kept as (unnamed) git blobs
+
+concurrency:
+  group: android-test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: 6.5.3
+  NDK_VERSION: 25.1.8937393
+  BUILD_TOOLS: 34.0.0
+  ABI: x86
+
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Android SDK and NDK
+        run: |
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install \
+            "ndk;$NDK_VERSION" "platforms;android-34" "build-tools;$BUILD_TOOLS" > /dev/null
+          echo "NDK=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          ls "$ANDROID_SDK_ROOT/platforms" | grep -v '^android-34$' | while read -r p; do sudo rm -rf "$ANDROID_SDK_ROOT/platforms/$p"; done
+          sudo apt-get install -y ninja-build > /dev/null
+      - name: Qt for Android
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: android
+          arch: android_x86
+          modules: qtimageformats
+          extra: --autodesktop
+          dir: ${{ runner.temp }}
+          cache: true
+      - name: Libraries cache
+        id: deps-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/deps
+          key: deps-${{ env.ABI }}-${{ hashFiles('android/deps.sh') }}
+      - name: Libraries (mpv, OpenSSL, libtorrent)
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        run: bash android/deps.sh $ABI "$NDK" "$RUNNER_TEMP/deps"
+      - name: Build the APK
+        run: |
+          set -o pipefail
+          QT="$RUNNER_TEMP/Qt/$QT_VERSION"
+          chmod +x "$QT"/*/bin/* "$QT"/*/libexec/* 2>/dev/null || true
+          # Debuggable: the test hands it environment variables and reads its files.
+          sed -i 's/android:allowBackup="false"/android:allowBackup="false" android:debuggable="true"/' android/AndroidManifest.xml
+          "$QT/android_x86/bin/qt-cmake" -S . -B build-android -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DANDROID_PLATFORM=android-24 -DQT_HOST_PATH="$QT/gcc_64" \
+            -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$NDK" \
+            -DPRIVATV_DEPS="$RUNNER_TEMP/deps" -DPRIVATV_BUILD=${{ github.run_number }} \
+            -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH \
+            -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=BOTH
+          cmake --build build-android --target apk
+          APK=$(find build-android -name '*release*.apk' | head -1)
+          [ -n "$APK" ] || APK=$(find build-android -name '*.apk' | head -1)
+          mkdir -p "$RUNNER_TEMP/stl/lib/$ABI"
+          cp "$RUNNER_TEMP/deps/mpv/stl/$ABI/libc++_shared.so" "$RUNNER_TEMP/stl/lib/$ABI/"
+          cp "$APK" "$RUNNER_TEMP/u.apk"
+          (cd "$RUNNER_TEMP/stl" && zip -q -0 "$RUNNER_TEMP/u.apk" "lib/$ABI/libc++_shared.so")
+          BT="$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS"
+          "$BT/zipalign" -p -f 4 "$RUNNER_TEMP/u.apk" "$RUNNER_TEMP/a.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/ks" -alias t -keyalg RSA -keysize 2048 -validity 100 \
+            -storepass testtest -keypass testtest -dname "CN=test" > /dev/null
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/ks" --ks-pass pass:testtest --out jimmy-test.apk "$RUNNER_TEMP/a.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: jimmy-test, path: jimmy-test.apk, retention-days: 2 }
+
+  run:
+    needs: apk
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: tv28, api: 28, target: android-tv, profile: tv_1080p }
+          - { name: tv30, api: 30, target: android-tv, profile: tv_1080p }
+          - { name: tv34, api: 34, target: android-tv, profile: tv_1080p }
+          - { name: phone30, api: 30, target: google_apis, profile: pixel_4 }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: jimmy-test }
+      - name: KVM and tools
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update > /dev/null; sudo apt-get install -y ffmpeg imagemagick python3-pil > /dev/null
+      - name: Test
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ matrix.name }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86
+          profile: ${{ matrix.profile }}
+          cores: 4
+          ram-size: 3072M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash android/test/run.sh

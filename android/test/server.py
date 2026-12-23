@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+# A pretend add-on for the emulator test: one series, whose episodes are the
+# video given, and nothing else. server.py <port> <video>
+import io, json, sys, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qsl, unquote, urlparse
+from PIL import Image, ImageDraw
+
+PORT, FILM = int(sys.argv[1]), open(sys.argv[2], "rb").read()
+HERE = "http://10.0.2.2:%d" % PORT          # this computer, seen from the emulator
+T0 = time.time()
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(s, *a):
+        print("%6.1f" % (time.time() - T0), unquote(s.path)[:160], s.headers.get("Range") or "", flush=True)
+
+    def out(s, b, t="application/json"):
+        s.send_response(200)
+        s.send_header("Content-Type", t)
+        s.send_header("Content-Length", str(len(b)))
+        s.end_headers()
+        s.wfile.write(b)
+
+    def do_GET(s):
+        u = urlparse(s.path)
+        q = dict(parse_qsl(u.query))
+        if u.path.startswith("/film"):
+            time.sleep(6)           # time enough for the game to come up
+            r = s.headers.get("Range") or ""
+            f = int(r[6:].split("-")[0] or 0) if r.startswith("bytes=") else 0
+            s.send_response(206 if r else 200)
+            s.send_header("Content-Type", "video/mp4")
+            s.send_header("Accept-Ranges", "bytes")
+            s.send_header("Content-Length", str(len(FILM) - f))
+            if r:
+                s.send_header("Content-Range", "bytes %d-%d/%d" % (f, len(FILM) - 1, len(FILM)))
+            s.end_headers()
+            try:
+                s.wfile.write(FILM[f:])
+            except OSError:
+                pass
+        elif u.path.startswith("/stream/"):
+            s.out(json.dumps({"streams": [{"name": "720p", "title": "Exemplo 720p WEB 1.2 GB",
+                                           "url": HERE + "/film/" + u.path[-12:-5]}]}).encode())
+        elif u.path.startswith("/meta/"):
+            s.out(json.dumps({"meta": {
+                "id": "tt9000001", "type": "series", "name": "Série de Exemplo",
+                "poster": HERE + "/bg.png?w=600&h=900", "background": HERE + "/bg.png?w=1920&h=1080",
+                "description": "Uma série para experimentar.", "cast": ["Nome Um", "Nome Dois"],
+                "videos": [{"id": "tt9000001:1:%d" % e, "season": 1, "episode": e, "title": "Parte %d" % e,
+                            "thumbnail": HERE + "/bg.png?w=640&h=360&e=%d" % e,
+                            "released": "2020-01-01T00:00:00.000Z"} for e in range(1, 7)]}}).encode())
+        elif u.path == "/bg.png":
+            w, h = int(q.get("w", 400)), int(q.get("h", 560))
+            m = Image.new("RGB", (w, h))
+            d = ImageDraw.Draw(m)
+            for y in range(h):
+                d.line((0, y, w, y), fill=(60, 60 + y * 60 // h, 90 + y * 90 // h))
+            b = io.BytesIO()
+            m.save(b, "PNG")
+            s.out(b.getvalue(), "image/png")
+        else:
+            s.send_error(404)
+
+
+ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()

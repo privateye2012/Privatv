@@ -223,7 +223,7 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
             qWarning("PrivaTV: no font found for the subtitles");
     }
     // mpv's warnings into the app's log (Definições → Sobre → Diagnóstico).
-    mpv_request_log_messages(h, "warn");
+    mpv_request_log_messages(h, debug ? "v" : "warn");
 #endif
 
     if (mpv_initialize(h) < 0)
