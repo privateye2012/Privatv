@@ -133,6 +133,7 @@ private:
     void setAsync(const char *name, const QString &value);
     void start(const QString &url, double startSeconds);
     void watch();
+    void checkPicture();
 
     std::shared_ptr<mpv_handle> m_mpv;
     std::shared_ptr<QList<std::shared_ptr<void>>> m_surfaces;   // kept until mpv has ended
@@ -144,7 +145,9 @@ private:
     QString m_subText;
     QString m_waitingUrl;           // for the layer
     double m_waitingStart = 0;
-    QTimer m_layerWait, m_watch;
+    QTimer m_layerWait, m_watch, m_pictureCheck;
+    bool m_wantsPicture = false;                // mpv was told to show it, and did as told
+    std::shared_ptr<std::atomic<bool>> m_letGo = std::make_shared<std::atomic<bool>>(false);  // the layer is going
     int m_unanswered = 0;           // seconds
     bool m_soundTried = false, m_backFromLayer = false;
     QHash<quint64, QJSValue> m_asked;

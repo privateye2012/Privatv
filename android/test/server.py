@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw
 PORT, FILM = int(sys.argv[1]), open(sys.argv[2], "rb").read()
 HERE = "http://10.0.2.2:%d" % PORT          # this computer, seen from the emulator
 T0 = time.time()
+ASKED = set()
 
 
 class H(BaseHTTPRequestHandler):
@@ -26,8 +27,10 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(s.path)
         q = dict(parse_qsl(u.query))
         if u.path.startswith("/film"):
-            time.sleep(6)           # time enough for the game to come up
             r = s.headers.get("Range") or ""
+            if u.path not in ASKED:
+                ASKED.add(u.path)
+                time.sleep(6)       # time enough for the game to come up
             f = int(r[6:].split("-")[0] or 0) if r.startswith("bytes=") else 0
             s.send_response(206 if r else 200)
             s.send_header("Content-Type", "video/mp4")
@@ -52,6 +55,9 @@ class H(BaseHTTPRequestHandler):
                             "overview": "Harry is sent to calm things down after a deal goes wrong between the two families.",
                             "thumbnail": HERE + "/bg.png?w=640&h=360&e=%d" % e,
                             "released": "2020-01-01T00:00:00.000Z"} for e in range(1, 7)]}}).encode())
+        elif u.path == "/mymemory/get":     # the translator (Translator): nobody outside is asked
+            s.out(json.dumps({"responseStatus": 200, "responseData": {"translatedText":
+                              "Texto em português: duas famílias entram em guerra e o Harry tenta acalmar tudo."}}).encode())
         elif u.path == "/bg.png":
             w, h = int(q.get("w", 400)), int(q.get("h", 560))
             m = Image.new("RGB", (w, h))

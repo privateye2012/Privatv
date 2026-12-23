@@ -48,6 +48,7 @@ enum ObservedProp : uint64_t {
     PropSubText,
     AskAlive = 100,
     AskPicture,
+    ToldPicture,
     AskFirst = 1000,        // and on: MpvObject::ask()
 };
 
@@ -310,7 +311,8 @@ void MpvObject::setOwnLayer(bool on)
     // by the time this returns, but a mpv that does not answer must not
     // hold Android up either.
     std::weak_ptr<mpv_handle> weak = m_mpv;
-    m_layer = new VideoLayer([weak] {
+    m_layer = new VideoLayer([weak, letGo = m_letGo] {
+        *letGo = true;
         struct Done { std::mutex m; std::condition_variable c; bool yes = false; };
         auto done = std::make_shared<Done>();
         std::thread([weak, done] {
@@ -329,6 +331,9 @@ void MpvObject::setOwnLayer(bool on)
     }, this);
     m_surfaces->append(m_layer->stays());
     connect(m_layer, &VideoLayer::changed, this, &MpvObject::layerChanged);
+    m_pictureCheck.setSingleShot(true);
+    m_pictureCheck.setInterval(400);
+    connect(&m_pictureCheck, &QTimer::timeout, this, &MpvObject::checkPicture);
     emit wayChanged();
 }
 
@@ -396,6 +401,8 @@ void MpvObject::applyWay()
 {
     if (m_way != InApp && !m_layer->surface())
         return;             // when it comes
+    m_wantsPicture = false;
+    *m_letGo = false;
     setAsync("vid", QStringLiteral("no"));
     QString hwdec = m_hwdec;
     if (androidVideo() && hwdec != QLatin1String("no"))
@@ -414,7 +421,30 @@ void MpvObject::applyWay()
 #else
     setAsync("vo", m_way == InApp ? QStringLiteral("libmpv") : QStringLiteral("null"));
 #endif
-    setAsync("vid", QStringLiteral("auto"));
+    const char *yes = "auto";
+    mpv_set_property_async(m_mpv.get(), ToldPicture, "vid", MPV_FORMAT_STRING, &yes);
+}
+
+// The TV's decoder does not take this film's kind of video: mpv gives up on
+// the picture and goes on with the sound. Drawn by mpv instead, then (only
+// this film).
+void MpvObject::checkPicture()
+{
+    if (m_way != Direct || !m_wantsPicture || *m_letGo || s_noLayer)
+        return;
+    bool any = false;
+    for (const QVariant &v : std::as_const(m_tracks)) {
+        const QVariantMap t = v.toMap();
+        if (t["type"] != QLatin1String("video") || t["albumart"].toBool() || t["image"].toBool())
+            continue;
+        if (t["selected"].toBool())
+            return;
+        any = true;
+    }
+    if (any) {
+        qWarning("vídeo: a TV não descodifica este; desenhado pelo leitor");
+        useWay(Layer);
+    }
 }
 
 // mpv is asked something every second: one that no longer answers is stuck
@@ -507,6 +537,8 @@ void MpvObject::processEvents()
             case PropTrackList:
                 m_tracks = has ? nodeToVariant(static_cast<mpv_node *>(p->data)).toList() : QVariantList();
                 emit tracksChanged();
+                if (m_way == Direct)
+                    m_pictureCheck.start();
                 // Subtitles that are pictures (Blu-ray, DVD): only mpv can
                 // draw them.
                 if (m_way == Direct && !s_noLayer)
@@ -568,6 +600,12 @@ void MpvObject::processEvents()
                 mpv_get_property_async(m_mpv.get(), AskPicture, "vo-configured", MPV_FORMAT_FLAG);
             break;
         }
+        case MPV_EVENT_SET_PROPERTY_REPLY:
+            if (ev->reply_userdata == ToldPicture && m_way == Direct) {
+                m_wantsPicture = true;
+                m_pictureCheck.start();
+            }
+            break;
         case MPV_EVENT_GET_PROPERTY_REPLY: {
             auto *p = static_cast<mpv_event_property *>(ev->data);
             const bool has = ev->error >= 0 && p && p->format != MPV_FORMAT_NONE && p->data;
