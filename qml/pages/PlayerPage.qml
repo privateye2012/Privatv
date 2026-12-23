@@ -78,8 +78,14 @@ FocusScope {
         })
     }
 
+    // This player is being left for the next episode's (Android).
+    property bool leaving: false
+    // It took the place of the last episode's: a moment for that one to give
+    // the decoder and the sound back.
+    property bool following: false
+    Timer { id: followTimer; interval: 600; onTriggered: page.begin() }
     function start() {
-        loadCast()
+        if (!cast.length) loadCast()
         mpv.applySettings(Settings.values)
         // H.264 up to 720p from YouTube: the easiest format for the box.
         mpv.setProp("ytdl-format", "bv*[height<=720][vcodec^=avc1]+ba/b[height<=720]/b")
@@ -93,6 +99,12 @@ FocusScope {
             mpv.setProp("slang", langs + "," + sl + ",en")
             mpv.setProp("sid", trailerSubs ? "auto" : "no")
         }
+        if (sleepMode > 0) sleepTick()
+        if (volume !== 100) mpv.setProp("volume", volume)
+        if (following) followTimer.start()
+        else begin()
+    }
+    function begin() {
         if (auto && !url) { findSources(); return }
         load(isLive ? channel.url : url, isLive ? channel.headers : headers)
     }
@@ -275,7 +287,8 @@ FocusScope {
     }
 
     function saveProgress() {
-        if (isLive || isTrailer || !meta.id || mpv.duration <= 0 || meta.type === "tv") return      // (a channel has no "where I was")
+        // (Left for the next episode: already saved as seen.)
+        if (leaving || isLive || isTrailer || !meta.id || mpv.duration <= 0 || meta.type === "tv") return      // (a channel has no "where I was")
         Library.saveProgress(meta, videoId, videoTitle, mpv.position, mpv.duration)
     }
 
@@ -793,7 +806,7 @@ FocusScope {
             page.loadIntro()
         }
         onEndOfFile: {
-            if (page.isLive) return
+            if (page.isLive || page.leaving) return
             if (page.nextEpisode && !page.upNextDismissed) { page.autoNextEpisode(); return }
             if (page.sleepMode === -1) page.sleepMode = 0
             // Played to the end: counts as watched (✓ on the poster).
@@ -804,6 +817,7 @@ FocusScope {
             Theme.nav.goBack()
         }
         onPlaybackError: (message) => {
+            if (page.leaving) return
             if (page.tryNext()) return
             // A link that would not open at all (a network hiccup): once more
             // after a moment, from the same place, before giving up.
@@ -1170,16 +1184,23 @@ FocusScope {
             id: episodesStrip
             visible: page.showEpisodes
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: page.cp(50) }
-            height: visible ? page.cp(page.touch ? 175 : 250) : 0
+            // The title, the picture, its number and two lines for the name,
+            // whole, above the screen's edge.
+            readonly property int cardWidth: page.cp(page.touch ? 230 : 300)
+            readonly property int nameSize: page.cp(page.touch ? 16 : 18)
+            height: visible ? epsTitle.height + page.cp(10) + Math.round(cardWidth * 9 / 16) + page.cp(8)
+                              + Math.ceil(epLines.height) + page.cp(page.touch ? 18 : 26) : 0
+            FontMetrics { id: epMetrics; font.pixelSize: episodesStrip.nameSize }
+            Item { id: epLines; visible: false; height: epMetrics.lineSpacing * 3 }
             Text {
                 id: epsTitle
                 text: I18n.s.episodesTitle
                 color: "white"
-                font.pixelSize: page.fNormal; font.bold: true
+                font.pixelSize: page.touch ? page.fSmall : page.fNormal; font.bold: true
             }
             ListView {
                 id: epsList
-                anchors { top: epsTitle.bottom; topMargin: page.cp(14); left: parent.left; right: parent.right; bottom: parent.bottom }
+                anchors { top: epsTitle.bottom; topMargin: page.cp(10); left: parent.left; right: parent.right; bottom: parent.bottom }
                 orientation: ListView.Horizontal
                 spacing: page.cp(22)
                 focus: true
@@ -1188,7 +1209,7 @@ FocusScope {
                 keyNavigationEnabled: true
                 highlightRangeMode: ListView.ApplyRange
                 preferredHighlightBegin: page.cp(320)
-                preferredHighlightEnd: width - page.cp(page.touch ? 270 : 400)
+                preferredHighlightEnd: width - page.cp(page.touch ? 300 : 400)
                 highlightMoveDuration: Theme.normal
                 // Opens on the episode playing now: the earlier ones to the left.
                 onVisibleChanged: if (visible) { currentIndex = page.currentEpisodeIndex; positionViewAtIndex(currentIndex, ListView.Center) }
@@ -1198,7 +1219,7 @@ FocusScope {
                     required property int index
                     readonly property bool lit: ListView.isCurrentItem && epsList.activeFocus
                     readonly property bool playing: modelData.id === page.videoId
-                    width: page.cp(page.touch ? 200 : 300); height: epsList.height
+                    width: episodesStrip.cardWidth; height: epsList.height
                     Rectangle {
                         id: epThumb
                         width: parent.width; height: width * 9 / 16
@@ -1218,11 +1239,18 @@ FocusScope {
                         }
                     }
                     Text {
+                        id: epNumber
                         anchors { top: epThumb.bottom; topMargin: page.cp(8); left: parent.left; right: parent.right }
-                        text: (parent.playing ? "▶ " : "") + page.episodeLabel(modelData)
-                        color: parent.lit ? "white" : parent.playing ? Theme.accent2 : "#c8c8d6"
-                        font.pixelSize: page.fSmall; font.bold: parent.lit
-                        elide: Text.ElideRight
+                        text: (parent.playing ? "▶ " : "") + page.episodeNumber(modelData)
+                        color: parent.playing ? Theme.accent2 : "#9a9ab0"
+                        font.pixelSize: episodesStrip.nameSize; font.bold: true
+                    }
+                    Text {
+                        anchors { top: epNumber.bottom; left: parent.left; right: parent.right }
+                        text: page.episodeName(modelData)
+                        color: parent.lit ? "white" : parent.playing ? Theme.accent2 : "#d8d8e4"
+                        font.pixelSize: episodesStrip.nameSize
+                        wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
                     }
                     MouseArea { anchors.fill: parent; onClicked: page.playEpisode(modelData) }
                 }
@@ -1519,7 +1547,7 @@ FocusScope {
     property int stillFor: 0
     property int stillStep: 0
     property double stillAt: -1
-    onUrlChanged: { stillFor = 0; stillStep = 0 }
+    onUrlChanged: { stillFor = 0; stillStep = 0; stillAt = -1 }
     Timer {
         interval: 1000; repeat: true
         running: page.started && page.errorText === "" && !page.isLive && mpv.androidVideo
@@ -1527,13 +1555,17 @@ FocusScope {
     }
     function checkStill() {
         var ahead = mpv.cachedUntil > mpv.position + 3
-        // Standing still with film to show, or sound and no picture.
-        var blind = !mpv.videoReady && mpv.position > 2 && mpv.tracks.some(function(t) { return t.type === "video" && t.selected })
+        // Standing still with film to show, or sound and no picture. (The
+        // time must be moving: a film resumed halfway says "48:00" while it
+        // is still waiting for the network.)
+        var moved = stillAt >= 0 && mpv.position > stillAt
+        var blind = !mpv.videoReady && moved && mpv.tracks.some(function(t) { return t.type === "video" && t.selected })
         if (mpv.paused || mpv.buffering || !(blind || (ahead && mpv.position === stillAt))) {
             stillAt = mpv.position
             stillFor = 0
             return
         }
+        stillAt = mpv.position
         if (++stillFor < 5) return
         stillFor = 0
         if (stillStep < 2) {
@@ -1643,10 +1675,14 @@ FocusScope {
         repeat: true
         onTriggered: if (--page.upNextLeft <= 0) page.autoNextEpisode()
     }
-    function episodeLabel(v) {
+    function episodeName(v) {
         var n = v.name || v.title || ""
-        if (/^(episode|episódio|episodio|épisode)\s*\d+$/i.test(n)) n = ""
-        return "T" + (v.season || 0) + "E" + (v.episode || v.number || 0) + (n ? " · " + n : "")
+        return /^(episode|episódio|episodio|épisode)\s*\d+$/i.test(n) ? "" : n
+    }
+    function episodeNumber(v) { return "T" + (v.season || 0) + "E" + (v.episode || v.number || 0) }
+    function episodeLabel(v) {
+        var n = episodeName(v)
+        return episodeNumber(v) + (n ? " · " + n : "")
     }
     // ------------------------------------------------ sleep timer
     // Off, in N minutes, or at the end of this episode/film: the film stops
@@ -1694,9 +1730,9 @@ FocusScope {
             if (comingEpisodes[i].id === videoId) return i
         return 0
     }
-    readonly property bool showEpisodes: mpv.paused && started && comingEpisodes.length > 0 && !menuOpen
+    readonly property bool showEpisodes: mpv.paused && started && !leaving && comingEpisodes.length > 0 && !menuOpen
     function playEpisode(n) {
-        if (!n) return
+        if (!n || leaving) return
         // The one already playing: just carry on.
         if (n.id === videoId) { if (mpv.paused) mpv.togglePause(); toVideo(); return }
         upNextTimer.stop()
@@ -1704,6 +1740,17 @@ FocusScope {
             Library.saveProgress(meta, videoId, videoTitle, mpv.duration, mpv.duration)
         flushSubs()
         mpv.stop()
+        // Android: with a player of its own, as when it is opened from the
+        // series' page. (The same one, stopped and started again, closed
+        // the app on a phone.)
+        if (mpv.androidVideo) {
+            leaving = true
+            var name = episodeLabel(n)
+            Theme.nav.replacePlayer({ auto: true, meta: meta, videoId: n.id, videoTitle: name, title: title, subtitle: name,
+                                      cast: cast, preNext: preNext, quality: quality, volume: volume, sleepMode: sleepMode, sleepAt: sleepAt,
+                                      following: true })
+            return
+        }
         upNextDismissed = false
         errorText = ""
         videoId = n.id

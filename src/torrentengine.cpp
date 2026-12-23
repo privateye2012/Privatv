@@ -24,7 +24,9 @@
 #include <QUrlQuery>
 #include <QProcess>
 
+#include <algorithm>
 #include <csignal>
+#include <exception>
 #include <sys/types.h>
 
 #include <libtorrent/add_torrent_params.hpp>
@@ -142,9 +144,13 @@ public:
     ~TorrentStream() override
     {
         // Let the pieces this viewer asked for go back to normal.
-        if (m_t && m_t->handle.is_valid())
-            for (int p : m_scheduled)
-                m_t->handle.reset_piece_deadline(lt::piece_index_t(p));
+        try {
+            if (m_t && m_t->handle.is_valid())
+                for (int p : m_scheduled)
+                    m_t->handle.reset_piece_deadline(lt::piece_index_t(p));
+        } catch (const std::exception &) {
+            // The torrent went in the meantime: nothing to put back.
+        }
         m_engine->release(m_hash);
     }
 
@@ -153,10 +159,19 @@ private:
     {
         if (!m_sock || m_sock->state() != QAbstractSocket::ConnectedState || !m_t)
             return;
-        if (!m_started)
-            start();
-        else
-            pump();
+        // libtorrent throws when a torrent is gone (or is being closed):
+        // uncaught, that would close the whole app. The player gets a
+        // dropped connection instead, and opens it again.
+        try {
+            if (!m_started)
+                start();
+            else
+                pump();
+        } catch (const std::exception &e) {
+            qWarning("torrent: %s", e.what());
+            m_timer.stop();
+            m_sock->abort();
+        }
     }
 
     void start()
@@ -615,7 +630,10 @@ std::shared_ptr<TorrentEngine::Torrent> TorrentEngine::torrent(const QString &in
     auto t = std::make_shared<Torrent>();
     if (ec)
         return t; // invalid handle: the stream answers with an error
-    atp.save_path = m_dir.toStdString();
+    // A folder of its own each time: the same torrent opened again (the next
+    // episode of a season pack) must not land in the one still being deleted.
+    static int serial = 0;
+    atp.save_path = (m_dir + QLatin1Char('/') + QString::number(++serial)).toStdString();
     for (const char *tr : kTrackers)
         atp.trackers.push_back(tr);
     for (const QString &tr : trackers)
@@ -653,10 +671,12 @@ void TorrentEngine::housekeeping()
     std::vector<lt::alert *> alerts;
     m_session->pop_alerts(&alerts); // only drained; the streams poll the state
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const bool streaming = std::any_of(m_torrents.cbegin(), m_torrents.cend(), [](const auto &t) { return t->streams > 0; });
     for (auto it = m_torrents.begin(); it != m_torrents.end();) {
         // During a film, other torrents (sources warmed up or tried before)
-        // go at once: the one playing gets the whole connection.
-        const bool idle = now - (*it)->lastUse > (Playback::isActive() ? 3000 : idleMs());
+        // go at once: the one playing gets the whole connection. (With none
+        // playing, between two episodes, they wait: it may be the same one.)
+        const bool idle = now - (*it)->lastUse > (Playback::isActive() && streaming ? 3000 : idleMs());
         if ((*it)->streams == 0 && idle && now > (*it)->keepUntil) {
             if ((*it)->handle.is_valid())
                 m_session->remove_torrent((*it)->handle, lt::session::delete_files);
@@ -878,36 +898,40 @@ void TorrentEngine::warm(const QString &url)
             timer->deleteLater();
             return;
         }
-        auto info = t->handle.torrent_file();
-        if (!info)
-            return;
-        timer->deleteLater();
-        const lt::file_storage &fs = info->files();
-        int fileIdx = idx >= 0 && idx < fs.num_files() ? idx : -1;
-        qint64 best = -1;
-        for (int i = 0; fileIdx < 0 && i < fs.num_files(); ++i) {
-            const lt::file_index_t fi(i);
-            if (isVideo(QString::fromStdString(fs.file_name(fi).to_string())) && fs.file_size(fi) > best)
-                best = fs.file_size(fi);
+        try {
+            auto info = t->handle.torrent_file();
+            if (!info)
+                return;
+            timer->deleteLater();
+            const lt::file_storage &fs = info->files();
+            int fileIdx = idx >= 0 && idx < fs.num_files() ? idx : -1;
+            qint64 best = -1;
+            for (int i = 0; fileIdx < 0 && i < fs.num_files(); ++i) {
+                const lt::file_index_t fi(i);
+                if (isVideo(QString::fromStdString(fs.file_name(fi).to_string())) && fs.file_size(fi) > best)
+                    best = fs.file_size(fi);
+            }
+            for (int i = 0; fileIdx < 0 && i < fs.num_files(); ++i)
+                if (fs.file_size(lt::file_index_t(i)) == best)
+                    fileIdx = i;
+            if (fileIdx < 0)
+                return;
+            const lt::file_index_t fi(fileIdx);
+            const qint64 size = fs.file_size(fi);
+            t->handle.prioritize_pieces(std::vector<lt::download_priority_t>(info->num_pieces(), lt::dont_download));
+            t->prioritised = true;
+            const int first = int(static_cast<int>(fs.map_file(fi, 0, 1).piece));
+            const int head = int(static_cast<int>(fs.map_file(fi, qMin<qint64>(size - 1, 12 * 1024 * 1024), 1).piece));
+            const int tailStart = int(static_cast<int>(fs.map_file(fi, qMax<qint64>(0, size - 3 * 1024 * 1024), 1).piece));
+            const int last = int(static_cast<int>(fs.map_file(fi, qMax<qint64>(0, size - 1), 1).piece));
+            for (int p = first; p <= head; ++p)
+                t->handle.piece_priority(lt::piece_index_t(p), lt::top_priority);
+            for (int p = tailStart; p <= last; ++p)
+                t->handle.piece_priority(lt::piece_index_t(p), lt::top_priority);
+            t->handle.resume();
+        } catch (const std::exception &) {
+            timer->deleteLater();       // (gone meanwhile)
         }
-        for (int i = 0; fileIdx < 0 && i < fs.num_files(); ++i)
-            if (fs.file_size(lt::file_index_t(i)) == best)
-                fileIdx = i;
-        if (fileIdx < 0)
-            return;
-        const lt::file_index_t fi(fileIdx);
-        const qint64 size = fs.file_size(fi);
-        t->handle.prioritize_pieces(std::vector<lt::download_priority_t>(info->num_pieces(), lt::dont_download));
-        t->prioritised = true;
-        const int first = int(static_cast<int>(fs.map_file(fi, 0, 1).piece));
-        const int head = int(static_cast<int>(fs.map_file(fi, qMin<qint64>(size - 1, 12 * 1024 * 1024), 1).piece));
-        const int tailStart = int(static_cast<int>(fs.map_file(fi, qMax<qint64>(0, size - 3 * 1024 * 1024), 1).piece));
-        const int last = int(static_cast<int>(fs.map_file(fi, qMax<qint64>(0, size - 1), 1).piece));
-        for (int p = first; p <= head; ++p)
-            t->handle.piece_priority(lt::piece_index_t(p), lt::top_priority);
-        for (int p = tailStart; p <= last; ++p)
-            t->handle.piece_priority(lt::piece_index_t(p), lt::top_priority);
-        t->handle.resume();
     });
 }
 
@@ -918,7 +942,12 @@ QVariantMap TorrentEngine::stats(const QString &url) const
     auto it = m_torrents.constFind(hash);
     if (it == m_torrents.constEnd() || !(*it)->handle.is_valid())
         return {};
-    const lt::torrent_status st = (*it)->handle.status();
+    lt::torrent_status st;
+    try {
+        st = (*it)->handle.status();
+    } catch (const std::exception &) {
+        return {};
+    }
     return {
         {"peers", st.num_peers},
         {"seeds", st.num_seeds},

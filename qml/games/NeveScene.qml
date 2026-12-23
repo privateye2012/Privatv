@@ -36,7 +36,7 @@ Item {
         Item {
             id: ob
             required property int index
-            readonly property var o: (scene.f, scene.s && index < scene.s.objs.length ? scene.s.objs[index] : null)
+            readonly property var o: (scene.f, scene.s && scene.s.objs && index < scene.s.objs.length ? scene.s.objs[index] : null)
             readonly property string kind: o ? o.kind : ""
             visible: o !== null && !(o.done && kind === "bone")
             x: o ? scene.px(o.x) : 0

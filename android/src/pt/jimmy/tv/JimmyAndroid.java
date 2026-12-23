@@ -49,6 +49,33 @@ public class JimmyAndroid {
         }
     }
 
+    // Why the app ended the last time, when it was not the person closing it
+    // ("" when all was well, or before Android 11). For the Diagnostics page.
+    public static String lastExit(Context c) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return "";
+        try {
+            android.app.ActivityManager m = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+            java.util.List<android.app.ApplicationExitInfo> l = m.getHistoricalProcessExitReasons(null, 0, 1);
+            if (l.isEmpty()) return "";
+            android.app.ApplicationExitInfo e = l.get(0);
+            String why;
+            switch (e.getReason()) {
+                case android.app.ApplicationExitInfo.REASON_CRASH: why = "erro (Java)"; break;
+                case android.app.ApplicationExitInfo.REASON_CRASH_NATIVE: why = "erro"; break;
+                case android.app.ApplicationExitInfo.REASON_ANR: why = "deixou de responder"; break;
+                case android.app.ApplicationExitInfo.REASON_LOW_MEMORY: why = "sem memória"; break;
+                case android.app.ApplicationExitInfo.REASON_SIGNALED: why = "fechada pelo sistema, sinal " + e.getStatus(); break;
+                case android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE: why = "gastava demasiado"; break;
+                default: return "";
+            }
+            String d = e.getDescription();
+            return new java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date(e.getTimestamp()))
+                    + " " + why + (d == null || d.isEmpty() ? "" : " (" + d + ")") + ", " + e.getPss() / 1024 + " MB";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     // ---------------------------------------------------------- friends
 
     // A friend wrote: the phone's own notification sound (its volume and

@@ -17,8 +17,23 @@
 #include <QTimer>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
+#include <cstring>
+#include <iterator>
 #include <memory>
 #include <thread>
+#include <exception>
+#ifdef Q_OS_UNIX
+#include <csignal>
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <unwind.h>
+#endif
+#ifdef Q_OS_ANDROID
+#include <QJniObject>
+#include <QtCore/qcoreapplication_platform.h>
+#endif
 
 namespace {
 QMutex g_mutex;
@@ -33,7 +48,7 @@ void handler(QtMsgType type, const QMessageLogContext &ctx, const QString &msg)
 {
     static const char *kinds[] = {"D", "W", "C", "F", "I"};
     const QString line = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss ")) +
-                         QLatin1String(kinds[qBound(0, int(type), 4)]) + QLatin1Char(' ') + msg.left(400);
+                         QLatin1String(kinds[qBound(0, int(type), 4)]) + QLatin1Char(' ') + msg.left(1200);
     {
         QMutexLocker lock(&g_mutex);
         g_lines.append(line);
@@ -49,6 +64,125 @@ void Diagnostics::install()
     g_previous = qInstallMessageHandler(handler);
 }
 
+namespace {
+QString notesFile()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/freeze.log");
+}
+
+#ifdef Q_OS_UNIX
+// Inside a crash nothing may be allocated: plain buffers and write().
+char g_notes[512];
+constexpr int kSignals[] = {SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE};
+struct sigaction g_before[std::size(kSignals)];
+std::atomic<bool> g_crashed{false};
+
+struct Note {
+    char text[1600];
+    size_t n = 0;
+    int frames = 0;
+    void add(const char *s) { while (*s && n < sizeof(text) - 2) text[n++] = *s++; }
+    void hex(uintptr_t v)
+    {
+        char b[2 * sizeof(v) + 1];
+        int i = sizeof(b) - 1;
+        b[i] = 0;
+        do { b[--i] = "0123456789abcdef"[v & 15]; v >>= 4; } while (v && i > 0);
+        add(b + i);
+    }
+    void save()
+    {
+        text[n++] = '\n';
+        const int fd = ::open(g_notes, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+        if (fd < 0) return;
+        const ssize_t done = ::write(fd, text, n);
+        (void)done;
+        ::close(fd);
+    }
+};
+
+_Unwind_Reason_Code frame(_Unwind_Context *c, void *arg)
+{
+    auto *note = static_cast<Note *>(arg);
+    const uintptr_t pc = _Unwind_GetIP(c);
+    if (!pc || note->frames >= 16)
+        return _URC_END_OF_STACK;
+    ++note->frames;
+    note->add(" < ");
+    Dl_info d;
+    if (dladdr(reinterpret_cast<void *>(pc), &d) && d.dli_fname) {
+        const char *base = d.dli_fname;
+        for (const char *p = base; *p; ++p)
+            if (*p == '/') base = p + 1;
+        note->add(base);
+        note->add("+");
+        note->hex(pc - reinterpret_cast<uintptr_t>(d.dli_fbase));
+        if (d.dli_sname) { note->add(" "); note->add(d.dli_sname); }
+    } else {
+        note->hex(pc);
+    }
+    return _URC_NO_REASON;
+}
+
+void onCrash(int sig, siginfo_t *info, void *)
+{
+    // Back to what was there: once this returns, the crash goes on as usual.
+    for (size_t i = 0; i < std::size(kSignals); ++i)
+        if (kSignals[i] == sig) sigaction(sig, &g_before[i], nullptr);
+    if (g_crashed.exchange(true))
+        return;
+    static Note note;
+    note.add("a app fechou-se: ");
+    note.add(sig == SIGSEGV ? "SIGSEGV" : sig == SIGABRT ? "SIGABRT" : sig == SIGBUS ? "SIGBUS" : sig == SIGILL ? "SIGILL" : "SIGFPE");
+    if (sig != SIGABRT) { note.add(" em 0x"); note.hex(reinterpret_cast<uintptr_t>(info->si_addr)); }
+    _Unwind_Backtrace(frame, &note);
+    note.save();
+}
+
+std::terminate_handler g_terminate = nullptr;
+void onTerminate()
+{
+    static Note note;
+    note.add("erro sem resposta: ");
+    try {
+        if (const auto e = std::current_exception()) std::rethrow_exception(e);
+    } catch (const std::exception &e) {
+        note.add(e.what());
+    } catch (...) {
+    }
+    note.save();
+    if (g_terminate) g_terminate();
+    std::abort();
+}
+#endif
+} // namespace
+
+void Diagnostics::watchForCrashes()
+{
+#ifdef Q_OS_UNIX
+    const QByteArray file = QFile::encodeName(notesFile());
+    if (file.size() >= int(sizeof(g_notes)))
+        return;
+    memcpy(g_notes, file.constData(), size_t(file.size()) + 1);
+    g_terminate = std::set_terminate(onTerminate);
+    struct sigaction sa = {};
+    sa.sa_sigaction = onCrash;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&sa.sa_mask);
+    for (size_t i = 0; i < std::size(kSignals); ++i)
+        sigaction(kSignals[i], &sa, &g_before[i]);
+#endif
+#ifdef Q_OS_ANDROID
+    // What Android itself says of the last time (Android 11 and later): a
+    // crash, no memory left, not answering.
+    const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    const QString said = QJniObject::callStaticObjectMethod("pt/jimmy/tv/JimmyAndroid", "lastExit",
+                                                            "(Landroid/content/Context;)Ljava/lang/String;", ctx.object()).toString();
+    if (!said.isEmpty())
+        qWarning("(da última vez) Android: %s", qPrintable(said));
+#endif
+}
+
 void Diagnostics::drawingVideo(bool on)
 {
     g_drawing = on && g_clock.isValid() ? g_clock.elapsed() : 0;
@@ -56,7 +190,7 @@ void Diagnostics::drawingVideo(bool on)
 
 void Diagnostics::watchForFreezes()
 {
-    const QString file = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/freeze.log");
+    const QString file = notesFile();
     QDir().mkpath(QFileInfo(file).path());
     QFile old(file);
     if (old.open(QIODevice::ReadOnly)) {

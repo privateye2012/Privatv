@@ -17,6 +17,9 @@ public:
     // that the app stopped answering, and whether it was drawing the video.
     static void watchForFreezes();
     static void drawingVideo(bool on);      // from the render thread
+    // Notes where the app was when it closed by itself (a crash), in the
+    // same file: the next start shows it in the log.
+    static void watchForCrashes();
     QString log() const;
 
     // TLS support, Qt version, platform: one line each.

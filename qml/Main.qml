@@ -129,6 +129,16 @@ ApplicationWindow {
     function play(params) {
         stack.push(playerPage, params)
     }
+    // Android: the next episode, in a new player in the place of this one.
+    // (After the tap or the key that asked for it is over: it came from the
+    // page that goes.)
+    function replacePlayer(params) {
+        Qt.callLater(function() {
+            if (!stack.currentItem || !stack.currentItem.isPlayer) return       // left meanwhile
+            stack.replace(stack.currentItem, playerPage, params, StackView.Immediate)
+            win.focusContent()
+        })
+    }
     // Give the focus back after a dialog; if the item it came from is gone
     // (the page rebuilt itself), to the page itself.
     function restoreFocus(item) {

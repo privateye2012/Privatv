@@ -120,6 +120,7 @@ int main(int argc, char *argv[])
     app.setApplicationDisplayName(QStringLiteral("JIMMY"));
     app.setApplicationVersion(QStringLiteral(PRIVATV_VERSION));
     Diagnostics::watchForFreezes();
+    Diagnostics::watchForCrashes();
 
     // libmpv needs C number formatting (decimal point, not comma).
     std::setlocale(LC_NUMERIC, "C");
