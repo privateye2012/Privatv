@@ -15,6 +15,8 @@ class SystemControl : public QObject
     // A touch screen (a phone or tablet, not a TV box or Android TV): the
     // player draws its buttons bigger, for fingers.
     Q_PROPERTY(bool touchScreen READ touchScreen CONSTANT)
+    // An Android TV: a film is on a layer of its own, under the app's.
+    Q_PROPERTY(bool filmLayer READ filmLayer CONSTANT)
     Q_PROPERTY(bool wifiAvailable READ wifiAvailable CONSTANT)
     Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY wifiChanged)
     Q_PROPERTY(bool wifiBusy READ wifiBusy NOTIFY wifiChanged)
@@ -36,6 +38,7 @@ class SystemControl : public QObject
 
 public:
     static bool touchScreen();
+    static bool filmLayer();
     int temperature() const { return m_temp; }
     bool hot() const { return m_temp >= 80; }
     QString speedState() const { return m_speedState; }

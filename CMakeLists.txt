@@ -49,6 +49,7 @@ qt_add_executable(privatv
     src/settings.h src/settings.cpp
     src/i18n.h src/i18n.cpp
     src/mpvobject.h src/mpvobject.cpp
+    src/videolayer.h src/videolayer.cpp
     src/tmdb.h src/tmdb.cpp
     src/addonmanager.h src/addonmanager.cpp
     src/iptv.h src/iptv.cpp

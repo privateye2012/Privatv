@@ -667,7 +667,7 @@ FocusScope {
         if (Math.abs(subDelay) >= 0.05 || Math.abs(subSpeed - 1) > 0.0001) return
         syncQuiet = true
         syncStart = Date.now(); syncElapsed = 0
-        SubSync.start(String(mpv.getProp("path") || page.url), t["external-filename"], mpv.position)
+        mpv.ask("path", (path) => SubSync.start(String(path || page.url), t["external-filename"], mpv.position))
     }
     function autoSync() {
         syncQuiet = false
@@ -677,7 +677,7 @@ FocusScope {
         syncMsg = ""
         if (!t.external || !t["external-filename"]) { syncMsg = I18n.s.subSyncEmbedded; return }
         syncStart = Date.now(); syncElapsed = 0
-        SubSync.start(String(mpv.getProp("path") || page.url), t["external-filename"], mpv.position)
+        mpv.ask("path", (path) => SubSync.start(String(path || page.url), t["external-filename"], mpv.position))
     }
     Connections {
         target: SubSync
@@ -765,7 +765,10 @@ FocusScope {
         subtitlesLoaded = true
         var saved = savedSubs()
         if (!meta.type) { if (saved) restoreEmbedded(saved); return }
-        Addons.loadSubtitlesFor(meta.type, videoId, String(mpv.getProp("filename") || ""), Number(mpv.getProp("file-size")) || 0, function(subs) {
+        mpv.ask("filename", (name) => mpv.ask("file-size", (size) => findAddonSubtitles(saved, String(name || ""), Number(size) || 0)))
+    }
+    function findAddonSubtitles(saved, fileName, fileSize) {
+        Addons.loadSubtitlesFor(meta.type, videoId, fileName, fileSize, function(subs) {
             function langs(v) { return String(v || "").split(",").map(function(s) { return s.trim() }).filter(function(s) { return s && s !== "none" }) }
             var main = langs(Settings.values.subLang)
             // The secondary language is only for when the main one has none.
@@ -841,16 +844,21 @@ FocusScope {
 
     // ------------------------------------------------------------ video
 
-    Rectangle { anchors.fill: parent; color: "black" }
+    // (On an Android TV the film is on a layer under the app: nothing here
+    // may cover it, nor the window's own colour. See Main.qml.)
+    readonly property bool seeThrough: mpv.layered
+    Rectangle { anchors.fill: parent; color: "black"; visible: !mpv.layered }
 
     MpvObject {
         id: mpv
         anchors.fill: parent
+        ownLayer: true
+        onStuck: page.renew()
         onFileLoaded: {
             if (!page.started) page.sourceStarted()
             page.started = true
             page.retried = false
-            page.volume = Number(getProp("volume")) || 100
+            ask("volume", (v) => page.volume = Number(v) || 100)
             page.loadAddonSubtitles()
             page.loadIntro()
         }
@@ -879,6 +887,37 @@ FocusScope {
             page.errorText = I18n.s.playbackError + (message ? " (" + message + ")" : "")
             page.showControls()
         }
+    }
+
+    // The layer holds only the picture: the subtitles are drawn here, the
+    // size and look mpv gives them.
+    Text {
+        textFormat: Text.PlainText
+        visible: text !== "" && page.ready && !page.gameHold
+        text: mpv.subText
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom
+                  margins: parent.width * 0.03; bottomMargin: page.subMargin / 720 * parent.height }
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        color: Settings.values.subColor || "white"
+        font.pixelSize: Math.max(8, 34 / 720 * page.height * (Settings.values.subScale || 1))
+        font.bold: Settings.values.subBold === true
+        style: Text.Outline; styleColor: "black"
+    }
+
+    // The player itself stopped answering: another one in its place, from
+    // where the film was. (Its next try is a different way to show it.)
+    property int renewed: 0
+    function renew() {
+        if (leaving) return
+        if (renewed >= 3) { errorText = I18n.s.playbackError; showControls(); return }
+        leaving = true
+        var at = started && mpv.position > 5 ? mpv.position : resumeAt
+        Theme.nav.replacePlayer({ auto: auto, meta: meta, videoId: videoId, videoTitle: videoTitle, title: title, subtitle: subtitle,
+                                  cast: cast, quality: quality, volume: volume, sleepMode: sleepMode, sleepAt: sleepAt,
+                                  url: auto ? "" : url, headers: headers, torrent: !auto && torrent, chosen: chosen, isTrailer: isTrailer,
+                                  trailerSubs: trailerSubs, channels: channels, channelIndex: channelIndex,
+                                  resumeAt: at, renewed: renewed + 1, following: true })
     }
 
     Timer {
@@ -1615,35 +1654,31 @@ FocusScope {
     // The film is there (loaded ahead) but no picture comes, or it stands
     // still: another decoder, then another sound output, then another source.
     property int stillFor: 0
-    property int stillStep: 0
+    property bool stillOver: false
     property double stillAt: -1
-    onUrlChanged: { stillFor = 0; stillStep = 0; stillAt = -1 }
+    onUrlChanged: { stillFor = 0; stillOver = false; stillAt = -1 }
     Timer {
         interval: 1000; repeat: true
-        running: page.started && page.errorText === "" && !page.isLive && mpv.androidVideo
+        running: page.started && page.errorText === "" && mpv.androidVideo && !page.stillOver
         onTriggered: page.checkStill()
     }
     function checkStill() {
         var ahead = mpv.cachedUntil > mpv.position + 3
         // Standing still with film to show, or sound and no picture. (The
         // time must be moving: a film resumed halfway says "48:00" while it
-        // is still waiting for the network.)
+        // is still waiting for the network.) A decoder that failed leaves
+        // the video track there, but not chosen.
         var moved = stillAt >= 0 && mpv.position > stillAt
-        var blind = !mpv.videoReady && moved && mpv.tracks.some(function(t) { return t.type === "video" && t.selected })
-        if (mpv.paused || mpv.buffering || !(blind || (ahead && mpv.position === stillAt))) {
-            stillAt = mpv.position
-            stillFor = 0
-            return
-        }
+        var blind = !mpv.videoReady && moved
+                    && mpv.tracks.some(function(t) { return t.type === "video" && !t.albumart && !t.image })
+        var still = ahead && mpv.position === stillAt && !isLive
         stillAt = mpv.position
-        if (++stillFor < 5) return
+        if (mpv.paused || mpv.buffering || !(blind || still)) { stillFor = 0; return }
+        if (++stillFor < (blind ? 3 : 5)) return
         stillFor = 0
-        if (stillStep < 2) {
-            while (stillStep < 2) if (mpv.unstick(++stillStep)) return
-        } else if (stillStep === 2) {
-            stillStep = 3
-            if (!mpv.videoReady) tryNext()
-        }
+        if (mpv.unstick()) return
+        stillOver = true
+        if (!mpv.videoReady) tryNext()
     }
     Timer {
         id: gameHoldTimer

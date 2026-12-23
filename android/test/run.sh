@@ -8,8 +8,9 @@ T0=$(date +%s)
 t() { echo $(( $(date +%s) - T0 )); }
 
 # A film nobody can mistake for a menu: bright moving bars.
-ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=24:d=240" -f lavfi -i "sine=f=300:d=240" \
-    -c:v libx264 -preset veryfast -profile:v high -pix_fmt yuv420p -g 48 -b:v 2500k -c:a aac -ac 2 -movflags +faststart "$OUT/film.mp4"
+printf '1\n00:00:01,000 --> 00:03:50,000\nEsta é uma legenda de exemplo,\nem duas linhas.\n' > "$OUT/a.srt"
+ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=24:d=240" -f lavfi -i "sine=f=300:d=240" -i "$OUT/a.srt" \
+    -map 0 -map 1 -map 2 -c:s mov_text -metadata:s:s:0 language=por -c:v libx264 -preset veryfast -profile:v high -pix_fmt yuv420p -g 48 -b:v 2500k -c:a aac -ac 2 -movflags +faststart "$OUT/film.mp4"
 python3 android/test/server.py 8099 "$OUT/film.mp4" > "$OUT/server.log" 2>&1 &
 SERVER=$!
 
@@ -25,7 +26,6 @@ P
 }
 key() { adb shell input keyevent "$1"; }
 
-adb root; adb wait-for-device; sleep 2
 adb install -r jimmy-test.apk || exit 1
 adb logcat -c; adb logcat -G 8M
 adb logcat -v time > "$OUT/logcat.txt" &
@@ -34,14 +34,15 @@ adb logcat -v time > "$OUT/logcat.txt" &
 adb shell am start -W -n $P/.JimmyActivity
 sleep 20; shot first
 adb shell am force-stop $P
-U=$(adb shell stat -c %U /data/data/$P | tr -d '\r')
-D=/data/data/$P/files
-adb shell "ls -R $D | head -40"
+# (Not every image lets adb be root: as the app itself, which a debug build allows.)
+D=/data/user/0/$P/files
+adb shell run-as $P ls -R files | head -40
 cat > "$OUT/addons.json" <<J
 [{"manifest":{"catalogs":[],"id":"t.x","idPrefixes":["tt"],"name":"Exemplo","resources":["meta","stream"],"types":["movie","series"],"version":"1.0.0"},"transportUrl":"http://10.0.2.2:8099/manifest.json"}]
 J
-adb push "$OUT/addons.json" $D/profiles/local/addons.json
-adb shell "chown -R $U:$U $D; restorecon -R $D"
+adb push "$OUT/addons.json" /data/local/tmp/addons.json
+adb shell chmod 644 /data/local/tmp/addons.json
+adb shell "run-as $P cp /data/local/tmp/addons.json $D/profiles/local/addons.json && run-as $P head -c 60 $D/profiles/local/addons.json" || exit 1
 
 ENVS=$(printf 'PRIVATV_MPV_DEBUG=1' | base64 -w0)
 adb shell am start -W -n $P/.JimmyActivity -a android.intent.action.VIEW -d jimmytv://ver/series/tt9000001 -e extraenvvars "$ENVS"
@@ -64,7 +65,7 @@ loud = sum(1 for r, g, v in a.getdata() if max(r, g, v) - min(r, g, v) > 150) / 
 print("FILM %s: moves %.1f, colours %.2f" % ("OK" if diff > 2 and loud > 0.2 else "NOT ON SCREEN", diff, loud))
 P
 kill $SERVER
-adb shell "cat /data/data/$P/cache/freeze.log" 2>/dev/null
+adb shell run-as $P cat cache/freeze.log 2>/dev/null
 echo "== server"; tail -40 "$OUT/server.log"
 echo "== app"; grep -iE "privatv|libmpv|mpv\[|MediaCodec|AndroidRuntime|DEBUG  |ANR|EGL|qt\." "$OUT/logcat.txt" | grep -v "chatty" | cut -c1-260 | tail -400
 convert "$OUT"/p*.jpg -resize 640x640 miff:- | montage - -tile 3x -geometry +4+4 -quality 80 "$OUT/sheet.jpg"

@@ -1,4 +1,5 @@
 #include "systemcontrol.h"
+#include "mpvobject.h"
 #include <QDir>
 #include <QElapsedTimer>
 #include <QNetworkAccessManager>
@@ -483,6 +484,8 @@ void SystemControl::speedTest()
         finish(reply->error() != QNetworkReply::NoError);
     });
 }
+
+bool SystemControl::filmLayer() { return MpvObject::layerSupported(); }
 
 bool SystemControl::touchScreen()
 {

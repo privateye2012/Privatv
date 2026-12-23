@@ -1,13 +1,24 @@
 #pragma once
+#include <QJSValue>
 #include <QQuickFramebufferObject>
+#include <QTimer>
 #include <QVariant>
+#include <atomic>
 #include <memory>
 
+class VideoLayer;
 struct mpv_handle;
 
 // Video item for QML backed by libmpv (the same engine Stremio uses on
 // desktop). mpv draws straight into the scene with OpenGL, so there is no
 // extra window and no extra copy of each frame.
+//
+// On an Android TV the film has a layer of its own under the app instead
+// (VideoLayer): the TV's decoder draws to it by itself. The menus and the
+// game keep going whatever happens to the film, and 4K costs nothing.
+//
+// Nothing here waits for mpv: when it stands still (a decoder or the sound
+// of a TV that does not answer), the app must not stand still with it.
 class MpvObject : public QQuickFramebufferObject
 {
     Q_OBJECT
@@ -24,9 +35,22 @@ class MpvObject : public QQuickFramebufferObject
     // True once the video output shows frames (until then: loading screen).
     Q_PROPERTY(bool videoReady READ videoReady NOTIFY videoReadyChanged)
     Q_PROPERTY(bool androidVideo READ isAndroidVideo CONSTANT)
+    // The player's page asks for it (a trailer behind a menu stays inside
+    // the app). Once, when it is made.
+    Q_PROPERTY(bool ownLayer READ layered WRITE setOwnLayer NOTIFY wayChanged)
+    // The film is on its own layer, under this item: whatever is behind it
+    // in the page (and the window) must be see-through.
+    Q_PROPERTY(bool layered READ layered NOTIFY wayChanged)
+    // The subtitle to show now, when the layer can only hold the picture
+    // (the page draws it). Empty when mpv draws them.
+    Q_PROPERTY(QString subText READ subText NOTIFY subTextChanged)
 
 public:
+    static bool layerSupported();
     bool isAndroidVideo() const;
+    void setOwnLayer(bool on);
+    bool layered() const { return m_way != InApp; }
+    QString subText() const { return m_way == Direct ? m_subText : QString(); }
     explicit MpvObject(QQuickItem *parent = nullptr);
     ~MpvObject() override;
 
@@ -56,18 +80,25 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void setPaused(bool paused);
-    // Android: the film is there but does not move; another way (1, 2...).
-    // False when there is nothing left to try.
-    Q_INVOKABLE bool unstick(int step);
+    // Android: the film is there but does not move, or shows nothing:
+    // another way to draw it, another decoder, another sound output. False
+    // when there is nothing left to try.
+    Q_INVOKABLE bool unstick();
     Q_INVOKABLE void seekRelative(double seconds);
     Q_INVOKABLE void seekAbsolute(double seconds);
     Q_INVOKABLE void addSubtitle(const QString &url, const QString &title, const QString &lang);
     Q_INVOKABLE void setTrack(const QString &type, const QVariant &id); // type: aid|sid|vid
     Q_INVOKABLE void command(const QStringList &args);
     Q_INVOKABLE void setProp(const QString &name, const QVariant &value);
-    Q_INVOKABLE QVariant getProp(const QString &name) const;
+    // Calls back with the property's value (undefined if there is none).
+    Q_INVOKABLE void ask(const QString &name, const QJSValue &callback);
 
     std::shared_ptr<mpv_handle> handle() const { return m_mpv; }
+    std::shared_ptr<std::atomic<bool>> stuckFlag() const { return m_stuck; }
+
+protected:
+    QSGNode *updatePaintNode(QSGNode *node, UpdatePaintNodeData *data) override;
+    void geometryChange(const QRectF &now, const QRectF &before) override;
 
 signals:
     void positionChanged();
@@ -82,12 +113,44 @@ signals:
     void fileLoaded();
     void endOfFile();
     void playbackError(const QString &message);
+    void wayChanged();
+    void subTextChanged();
+    // mpv itself no longer answers: only a new player helps.
+    void stuck();
 
 private slots:
     void processEvents();
 
 private:
+    // InApp: mpv draws inside the app's own scene. Direct: the TV's decoder
+    // draws to the layer. Layer: mpv draws to the layer (any kind of video
+    // and of subtitle, but more work for the TV).
+    enum Way { InApp, Direct, Layer };
+    void useWay(Way way);
+    void applyWay();
+    void layerChanged();
+    void placeLayer();
+    void setAsync(const char *name, const QString &value);
+    void start(const QString &url, double startSeconds);
+    void watch();
+
     std::shared_ptr<mpv_handle> m_mpv;
+    std::shared_ptr<QList<std::shared_ptr<void>>> m_surfaces;   // kept until mpv has ended
+    std::shared_ptr<std::atomic<bool>> m_stuck = std::make_shared<std::atomic<bool>>(false);
+    VideoLayer *m_layer = nullptr;
+    Way m_way = InApp;
+    QString m_hwdec;                // as in the settings
+    QSize m_picture;                // the film's shape
+    QString m_subText;
+    QString m_waitingUrl;           // for the layer
+    double m_waitingStart = 0;
+    QTimer m_layerWait, m_watch;
+    int m_unanswered = 0;           // seconds
+    bool m_soundTried = false, m_backFromLayer = false;
+    QHash<quint64, QJSValue> m_asked;
+    quint64 m_nextAsk = 0;
+    static bool s_noDirect;         // it gave no picture on this TV
+    static bool s_noLayer;          // nor did mpv's own drawing on it
     double m_position = 0;
     double m_duration = 0;
     bool m_paused = false;

@@ -10,7 +10,10 @@ ApplicationWindow {
     visible: true
     visibility: startWindowed ? Window.Windowed : Window.FullScreen
     title: "JIMMY"
-    color: Theme.bg
+    // Android TV: a film is on a layer under the app's (MpvObject), seen
+    // through the player's page; for that the app's layer goes on top.
+    flags: Qt.Window | (System.filmLayer ? Qt.WindowStaysOnTopHint : 0)
+    color: stack.currentItem && stack.currentItem.seeThrough === true ? "transparent" : Theme.bg
 
     property string section: "home"
     // Always opens on the home page (and "back" ends there).

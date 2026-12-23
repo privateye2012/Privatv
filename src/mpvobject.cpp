@@ -1,7 +1,9 @@
 #include <cmath>
 #include "mpvobject.h"
 #include "diagnostics.h"
+#include "videolayer.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -13,6 +15,9 @@
 #include <QQuickWindow>
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
 // Android (or, to try the same on a PC, PRIVATV_ANDROID_VIDEO=1).
 static bool androidVideo()
@@ -38,6 +43,12 @@ enum ObservedProp : uint64_t {
     PropHwdec,
     PropVoConfigured,
     PropCacheTime,
+    PropWidth,
+    PropHeight,
+    PropSubText,
+    AskAlive = 100,
+    AskPicture,
+    AskFirst = 1000,        // and on: MpvObject::ask()
 };
 
 QVariant nodeToVariant(const mpv_node *n)
@@ -77,14 +88,17 @@ void *getProcAddress(void *, const char *name)
 class MpvRenderer : public QQuickFramebufferObject::Renderer
 {
 public:
-    explicit MpvRenderer(MpvObject *item) : m_item(item), m_mpv(item->handle()) {}
+    explicit MpvRenderer(MpvObject *item) : m_item(item), m_mpv(item->handle()), m_stuck(item->stuckFlag()) {}
 
     ~MpvRenderer() override
     {
         // The render context must go before the mpv core; m_mpv keeps the
         // core alive until this point even if the item is already gone.
-        if (m_ctx)
+        // (That waits for mpv: one that no longer answers is left behind.)
+        if (m_ctx && !*m_stuck)
             mpv_render_context_free(m_ctx);
+        else if (m_ctx)
+            new std::shared_ptr<mpv_handle>(m_mpv);
     }
 
     QOpenGLFramebufferObject *createFramebufferObject(const QSize &size) override
@@ -142,19 +156,32 @@ private:
 
     QPointer<MpvObject> m_item;
     std::shared_ptr<mpv_handle> m_mpv;
+    std::shared_ptr<std::atomic<bool>> m_stuck;
     mpv_render_context *m_ctx = nullptr;
 };
 
 } // namespace
 
 bool MpvObject::s_noHwdec = false;
+bool MpvObject::s_noDirect = false;
+bool MpvObject::s_noLayer = false;
+
+bool MpvObject::layerSupported() { return androidVideo() && VideoLayer::supported(); }
 
 MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
 {
     mpv_handle *h = mpv_create();
     if (!h)
         qFatal("PrivaTV: mpv_create failed");
-    m_mpv.reset(h, [](mpv_handle *p) { mpv_terminate_destroy(p); });
+    // Ending can take a while (closing the sound, the decoder...) and the
+    // last to let go is the app or what draws it: neither waits for it.
+    m_surfaces = std::make_shared<QList<std::shared_ptr<void>>>();
+    m_mpv.reset(h, [surfaces = m_surfaces](mpv_handle *p) {
+        if (QCoreApplication::closingDown() || !QCoreApplication::instance())
+            mpv_terminate_destroy(p);
+        else
+            std::thread([p, surfaces] { mpv_terminate_destroy(p); surfaces->clear(); }).detach();
+    });
 
     mpv_set_option_string(h, "vo", "libmpv");
     // PRIVATV_MPV_DEBUG=1 prints mpv's own log, to diagnose playback.
@@ -245,6 +272,11 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
         QMetaObject::invokeMethod(static_cast<MpvObject *>(ctx), "processEvents", Qt::QueuedConnection);
     }, this);
 
+    if (androidVideo()) {
+        m_watch.setInterval(1000);
+        connect(&m_watch, &QTimer::timeout, this, &MpvObject::watch);
+        m_watch.start();
+    }
 }
 
 MpvObject::~MpvObject()
@@ -253,6 +285,173 @@ MpvObject::~MpvObject()
     // renderer lets go of its reference.
     mpv_set_wakeup_callback(m_mpv.get(), nullptr, nullptr);
     command({"stop"});
+}
+
+// ------------------------------------------------------------ the layer
+
+void MpvObject::setOwnLayer(bool on)
+{
+    if (!on || m_layer || !layerSupported() || (s_noDirect && s_noLayer))
+        return;
+    m_way = s_noDirect ? Layer : Direct;
+    mpv_handle *h = m_mpv.get();
+    setAsync("vo", QStringLiteral("null"));
+    mpv_observe_property(h, PropWidth, "dwidth", MPV_FORMAT_INT64);
+    mpv_observe_property(h, PropHeight, "dheight", MPV_FORMAT_INT64);
+    mpv_observe_property(h, PropSubText, "sub-text", MPV_FORMAT_STRING);
+    m_layerWait.setSingleShot(true);
+    m_layerWait.setInterval(4000);
+    connect(&m_layerWait, &QTimer::timeout, this, [this] {
+        qWarning("vídeo: a TV não deu a camada para o filme; dentro da app");
+        s_noDirect = s_noLayer = true;
+        useWay(InApp);
+    });
+    // The layer goes (the app left the screen): mpv must have let go of it
+    // by the time this returns, but a mpv that does not answer must not
+    // hold Android up either.
+    std::weak_ptr<mpv_handle> weak = m_mpv;
+    m_layer = new VideoLayer([weak] {
+        struct Done { std::mutex m; std::condition_variable c; bool yes = false; };
+        auto done = std::make_shared<Done>();
+        std::thread([weak, done] {
+            if (auto mpv = weak.lock()) {
+                int yes = 1;
+                mpv_set_property(mpv.get(), "pause", MPV_FORMAT_FLAG, &yes);
+                mpv_set_property_string(mpv.get(), "vid", "no");
+                mpv_set_property_string(mpv.get(), "vo", "null");
+            }
+            std::lock_guard<std::mutex> lock(done->m);
+            done->yes = true;
+            done->c.notify_all();
+        }).detach();
+        std::unique_lock<std::mutex> lock(done->m);
+        done->c.wait_for(lock, std::chrono::milliseconds(1000), [done] { return done->yes; });
+    }, this);
+    m_surfaces->append(m_layer->stays());
+    connect(m_layer, &VideoLayer::changed, this, &MpvObject::layerChanged);
+    emit wayChanged();
+}
+
+QSGNode *MpvObject::updatePaintNode(QSGNode *node, UpdatePaintNodeData *data)
+{
+    return m_way == InApp ? QQuickFramebufferObject::updatePaintNode(node, data) : nullptr;
+}
+
+void MpvObject::geometryChange(const QRectF &now, const QRectF &before)
+{
+    QQuickFramebufferObject::geometryChange(now, before);
+    placeLayer();
+}
+
+// Where the picture goes: the TV's decoder fills the layer, so the layer
+// takes the film's shape; mpv draws its own black bars.
+void MpvObject::placeLayer()
+{
+    if (!m_layer || !window() || width() < 1 || height() < 1)
+        return;
+    QRectF r = mapRectToScene(QRectF(0, 0, width(), height()));
+    if (m_way == Direct && !m_picture.isEmpty()) {
+        const QSizeF s = QSizeF(m_picture).scaled(r.size(), Qt::KeepAspectRatio);
+        r = QRectF(r.center() - QPointF(s.width() / 2, s.height() / 2), s);
+    }
+    const qreal d = window()->effectiveDevicePixelRatio();
+    m_layer->place(QRectF(r.topLeft() * d, r.size() * d).toRect());
+}
+
+void MpvObject::layerChanged()
+{
+    if (m_way == InApp)
+        return;
+    if (!m_layer->surface())
+        return;             // (already let go of)
+    if (m_way == Layer)
+        setAsync("android-surface-size", QStringLiteral("%1x%2").arg(m_layer->size().width()).arg(m_layer->size().height()));
+    if (m_surfaces->last() == m_layer->holds())
+        return;             // only its size
+    m_layerWait.stop();
+    m_surfaces->append(m_layer->holds());
+    applyWay();
+    placeLayer();
+    if (!m_waitingUrl.isEmpty())
+        start(std::exchange(m_waitingUrl, QString()), m_waitingStart);
+}
+
+void MpvObject::useWay(Way way)
+{
+    if (way == m_way)
+        return;
+    m_way = way;
+    applyWay();
+    placeLayer();
+    emit wayChanged();
+    emit subTextChanged();
+    update();
+    if (way == InApp && !m_waitingUrl.isEmpty())
+        start(std::exchange(m_waitingUrl, QString()), m_waitingStart);
+}
+
+// Everything of the picture is taken down first and made again with the new
+// way (the film goes on from the same place).
+void MpvObject::applyWay()
+{
+    if (m_way != InApp && !m_layer->surface())
+        return;             // when it comes
+    setAsync("vid", QStringLiteral("no"));
+    QString hwdec = m_hwdec;
+    if (androidVideo() && hwdec != QLatin1String("no"))
+        hwdec = m_way == Direct ? QStringLiteral("mediacodec")
+              : s_noHwdec ? QStringLiteral("no") : QStringLiteral("mediacodec-copy");
+#ifdef Q_OS_ANDROID
+    setAsync("hwdec", hwdec);
+    setAsync("hwdec-codecs", m_way == Direct ? QStringLiteral("all") : QStringLiteral("h264,vc1,hevc,vp8,vp9,av1"));
+    if (m_way != InApp) {
+        int64_t wid = m_layer->surface();
+        mpv_set_property_async(m_mpv.get(), 0, "wid", MPV_FORMAT_INT64, &wid);
+        setAsync("gpu-context", QStringLiteral("android"));
+        setAsync("android-surface-size", QStringLiteral("%1x%2").arg(m_layer->size().width()).arg(m_layer->size().height()));
+    }
+    setAsync("vo", m_way == InApp ? QStringLiteral("libmpv") : m_way == Direct ? QStringLiteral("mediacodec_embed") : QStringLiteral("gpu"));
+#else
+    setAsync("vo", m_way == InApp ? QStringLiteral("libmpv") : QStringLiteral("null"));
+#endif
+    setAsync("vid", QStringLiteral("auto"));
+}
+
+// mpv is asked something every second: one that no longer answers is stuck
+// in the TV's decoder or sound, and nothing asked of it will be done.
+void MpvObject::watch()
+{
+    if (*m_stuck)
+        return;
+    if (m_unanswered == 0) {
+        m_unanswered = 1;
+        mpv_get_property_async(m_mpv.get(), AskAlive, "pid", MPV_FORMAT_INT64);
+    } else if (++m_unanswered > 7) {
+        *m_stuck = true;
+        m_watch.stop();
+        qWarning("vídeo: o leitor deixou de responder (%s, descodificador %s)",
+                 m_way == InApp ? "na app" : m_way == Direct ? "direto" : "camada", qPrintable(m_hwdecCurrent));
+        // The next player does it another way.
+        if (m_way == Direct)
+            s_noDirect = true;
+        else
+            s_noHwdec = true;
+        emit stuck();
+    }
+}
+
+void MpvObject::setAsync(const char *name, const QString &value)
+{
+    const QByteArray v = value.toUtf8();
+    const char *p = v.constData();
+    mpv_set_property_async(m_mpv.get(), 0, name, MPV_FORMAT_STRING, &p);
+}
+
+void MpvObject::ask(const QString &name, const QJSValue &callback)
+{
+    const quint64 id = AskFirst + m_nextAsk++;
+    m_asked.insert(id, callback);
+    mpv_get_property_async(m_mpv.get(), id, name.toUtf8().constData(), MPV_FORMAT_NODE);
 }
 
 QQuickFramebufferObject::Renderer *MpvObject::createRenderer() const
@@ -308,10 +507,44 @@ void MpvObject::processEvents()
             case PropTrackList:
                 m_tracks = has ? nodeToVariant(static_cast<mpv_node *>(p->data)).toList() : QVariantList();
                 emit tracksChanged();
+                // Subtitles that are pictures (Blu-ray, DVD): only mpv can
+                // draw them.
+                if (m_way == Direct && !s_noLayer)
+                    for (const QVariant &v : std::as_const(m_tracks)) {
+                        const QVariantMap t = v.toMap();
+                        static const QStringList pictures{"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"};
+                        if (t["type"] == QLatin1String("sub") && t["selected"].toBool() && pictures.contains(t["codec"].toString())) {
+                            m_backFromLayer = true;
+                            QMetaObject::invokeMethod(this, [this] { if (m_way == Direct) useWay(Layer); }, Qt::QueuedConnection);
+                            break;
+                        }
+                    }
                 break;
+            case PropWidth:
+            case PropHeight:
+                if (has) {
+                    const int v = int(*static_cast<int64_t *>(p->data));
+                    if (ev->reply_userdata == PropWidth) m_picture.setWidth(v); else m_picture.setHeight(v);
+                    placeLayer();
+                }
+                break;
+            case PropSubText: {
+                const QString t = has ? QString::fromUtf8(*static_cast<char **>(p->data)).trimmed() : QString();
+                if (t != m_subText) {
+                    m_subText = t;
+                    emit subTextChanged();
+                }
+                break;
+            }
             case PropHwdec:
                 m_hwdecCurrent = has ? QString::fromUtf8(*static_cast<char **>(p->data)) : QString();
                 emit hwdecCurrentChanged();
+#ifdef Q_OS_ANDROID
+                // A kind of video the TV's decoder does not take: mpv
+                // decodes and draws it (only this film).
+                if (m_way == Direct && m_hwdecCurrent == QLatin1String("no"))
+                    QMetaObject::invokeMethod(this, [this] { if (m_way == Direct) useWay(Layer); }, Qt::QueuedConnection);
+#endif
                 break;
             case PropVoConfigured:
                 m_videoReady = has && *static_cast<int *>(p->data);
@@ -331,10 +564,26 @@ void MpvObject::processEvents()
         case MPV_EVENT_PLAYBACK_RESTART: {
             // The window may already be set up from the previous file (no
             // change to observe): the first frame is the sign it is up.
-            int vo = 0;
-            if (!m_videoReady && mpv_get_property(m_mpv.get(), "vo-configured", MPV_FORMAT_FLAG, &vo) >= 0 && vo) {
-                m_videoReady = true;
-                emit videoReadyChanged();
+            if (!m_videoReady)
+                mpv_get_property_async(m_mpv.get(), AskPicture, "vo-configured", MPV_FORMAT_FLAG);
+            break;
+        }
+        case MPV_EVENT_GET_PROPERTY_REPLY: {
+            auto *p = static_cast<mpv_event_property *>(ev->data);
+            const bool has = ev->error >= 0 && p && p->format != MPV_FORMAT_NONE && p->data;
+            if (ev->reply_userdata == AskAlive) {
+                m_unanswered = 0;
+            } else if (ev->reply_userdata == AskPicture) {
+                if (has && *static_cast<int *>(p->data) && !m_videoReady) {
+                    m_videoReady = true;
+                    emit videoReadyChanged();
+                }
+            } else {
+                QJSValue cb = m_asked.take(ev->reply_userdata);
+                const QVariant v = has ? nodeToVariant(static_cast<mpv_node *>(p->data)) : QVariant();
+                if (cb.isCallable())
+                    cb.call({v.metaType().id() == QMetaType::QString ? QJSValue(v.toString())
+                             : v.canConvert<double>() && v.isValid() ? QJSValue(v.toDouble()) : QJSValue()});
             }
             break;
         }
@@ -354,9 +603,7 @@ void MpvObject::processEvents()
 
 void MpvObject::applySettings(const QVariantMap &s)
 {
-    auto set = [this](const char *name, const QString &v) {
-        mpv_set_property_string(m_mpv.get(), name, v.toUtf8().constData());
-    };
+    auto set = [this](const char *name, const QString &v) { setAsync(name, v); };
     QString hwdec = s.value("hwdec", "auto-safe").toString();
     // deploy/hwdec.sh installed an ffmpeg that talks to the H6's video
     // decoder (v4l2-request): "Automática" then means that decoder, straight
@@ -365,11 +612,15 @@ void MpvObject::applySettings(const QVariantMap &s)
         // The copy mode: the direct one ("drm") hands the frames to the
         // Mali GPU as they are, and on the H6 that shows a red picture.
         hwdec = QStringLiteral("drm-copy,auto-safe");
+    m_hwdec = hwdec;
+    if (hwdec == QLatin1String("no") && m_way == Direct)
+        useWay(Layer);
 #ifdef Q_OS_ANDROID
     // Android's hardware decoder (MediaCodec), copied into the picture mpv
-    // draws inside the app; "no" stays software.
+    // draws; "no" stays software. (Direct: see applyWay().)
     if (hwdec != QLatin1String("no"))
-        hwdec = s_noHwdec ? QStringLiteral("no") : QStringLiteral("mediacodec-copy");
+        hwdec = m_way == Direct ? QStringLiteral("mediacodec")
+              : s_noHwdec ? QStringLiteral("no") : QStringLiteral("mediacodec-copy");
 #endif
     set("hwdec", hwdec);
     set("alang", s.value("audioLang").toString());
@@ -463,8 +714,7 @@ void MpvObject::setVoice(const QString &mode)
         chain = base.arg(QStringLiteral("2"))
                 + QStringLiteral("acompressor=threshold=-24dB:ratio=4:attack=10:release=300:makeup=3,"
                                  "dynaudnorm=f=250:g=11:p=0.9:m=12");
-    mpv_set_property_string(m_mpv.get(), "af",
-                            chain.isEmpty() ? "" : ("lavfi=[" + chain + "]").toUtf8().constData());
+    setAsync("af", chain.isEmpty() ? QString() : "lavfi=[" + chain + "]");
 }
 
 void MpvObject::setHeaders(const QStringList &headers)
@@ -482,7 +732,7 @@ void MpvObject::setHeaders(const QStringList &headers)
     mpv_node node;
     node.format = MPV_FORMAT_NODE_ARRAY;
     node.u.list = &list;
-    mpv_set_property(m_mpv.get(), "http-header-fields", MPV_FORMAT_NODE, &node);
+    mpv_set_property_async(m_mpv.get(), 0, "http-header-fields", MPV_FORMAT_NODE, &node);
 }
 
 // Only what is video from the network: an add-on or a playlist from the
@@ -505,38 +755,50 @@ void MpvObject::play(const QString &url, double startSeconds)
         QMetaObject::invokeMethod(this, [this] { emit playbackError(QString()); }, Qt::QueuedConnection);
         return;
     }
-    mpv_set_property_string(m_mpv.get(), "start",
-                            startSeconds > 1 ? QByteArray::number(startSeconds, 'f', 1).constData() : "none");
-    // Subtitle timing fixes belong to one video only.
-    mpv_set_property_string(m_mpv.get(), "sub-delay", "0");
-    mpv_set_property_string(m_mpv.get(), "sub-speed", "1");
+    // Another film: what did not suit the last one may suit this one.
+    m_soundTried = false;
+    m_backFromLayer = false;
+    if (m_way == Layer && !s_noDirect && m_hwdec != QLatin1String("no"))
+        useWay(Direct);
     // A new file (another quality, the next episode): no picture until
     // it shows its first frame, so the loading screen (and the game) comes up.
     if (m_videoReady) {
         m_videoReady = false;
         emit videoReadyChanged();
     }
+    // (The layer takes a moment to be there, the first time.)
+    if (m_way != InApp && !m_layer->surface()) {
+        m_waitingUrl = url;
+        m_waitingStart = startSeconds;
+        m_layerWait.start();
+        return;
+    }
+    start(url, startSeconds);
+}
+
+void MpvObject::start(const QString &url, double startSeconds)
+{
+    setAsync("start", startSeconds > 1 ? QString::number(startSeconds, 'f', 1) : QStringLiteral("none"));
+    // Subtitle timing fixes belong to one video only.
+    setAsync("sub-delay", QStringLiteral("0"));
+    setAsync("sub-speed", QStringLiteral("1"));
     command({"loadfile", url, "replace"});
-    mpv_set_property_string(m_mpv.get(), "pause", "no");
+    setAsync("pause", QStringLiteral("no"));
 }
 
 void MpvObject::setLive(bool live)
 {
     m_live = live;
-    mpv_handle *h = m_mpv.get();
-    mpv_set_property_string(h, "demuxer-lavf-o", live ? "live_start_index=-1,http_persistent=0" : "");
-    mpv_set_property_string(h, "cache-pause-wait", live ? "1" : "2");
-    if (live) {
-        mpv_set_property_string(h, "cache-secs", "6");
-        mpv_set_property_string(h, "demuxer-readahead-secs", "6");
-    } else {
-        mpv_set_property_string(h, "cache-secs", m_cacheSecs.toUtf8().constData());
-        mpv_set_property_string(h, "demuxer-readahead-secs", m_cacheSecs.toUtf8().constData());
-    }
+    setAsync("demuxer-lavf-o", live ? QStringLiteral("live_start_index=-1,http_persistent=0") : QString());
+    setAsync("cache-pause-wait", live ? QStringLiteral("1") : QStringLiteral("2"));
+    setAsync("cache-secs", live ? QStringLiteral("6") : m_cacheSecs);
+    setAsync("demuxer-readahead-secs", live ? QStringLiteral("6") : m_cacheSecs);
 }
 
 void MpvObject::stop()
 {
+    m_waitingUrl.clear();
+    m_layerWait.stop();
     command({"stop"});
 }
 
@@ -550,29 +812,37 @@ void MpvObject::setPaused(bool paused)
 }
 
 // The decoders of some TVs take the film and never give a picture, and mpv
-// only changes by itself when they say so. First without them (for the rest
-// of this run), then with Android's other sound output.
-bool MpvObject::unstick(int step)
+// only changes by itself when they say so.
+bool MpvObject::unstick()
 {
     if (!androidVideo())
         return false;
-    // (Only what is already known here: asking a stuck player would wait.)
     QString video;
     for (const QVariant &t : std::as_const(m_tracks))
-        if (t.toMap().value("type") == QLatin1String("video") && t.toMap().value("selected").toBool())
+        if (t.toMap().value("type") == QLatin1String("video"))
             video = QStringLiteral("%1 %2x%3").arg(t.toMap().value("codec").toString(), t.toMap().value("demux-w").toString(),
                                                    t.toMap().value("demux-h").toString());
-    qWarning("vídeo parado aos %.1f s (carregado até %.1f): %s, descodificador %s; tentativa %d", m_position,
-             m_cachedUntil, qPrintable(video), qPrintable(m_hwdecCurrent), step);
-    if (step == 1) {
-        if (s_noHwdec)
-            return false;
-        s_noHwdec = true;
-        command({"set", "hwdec", "no"});
+    qWarning("vídeo parado aos %.1f s (carregado até %.1f): %s, %s, descodificador %s", m_position, m_cachedUntil,
+             qPrintable(video), m_way == InApp ? "na app" : m_way == Direct ? "direto" : "camada", qPrintable(m_hwdecCurrent));
+    if (m_way == Direct) {
+        s_noDirect = true;
+        useWay(Layer);
         return true;
     }
-    if (step == 2) {
-        command({"set", "ao", "opensles,audiotrack"});
+    // Drawing on the layer only for the subtitles, and it did not work.
+    if (m_way == Layer && m_backFromLayer) {
+        s_noLayer = true;
+        useWay(Direct);
+        return true;
+    }
+    if (!s_noHwdec && m_hwdec != QLatin1String("no")) {
+        s_noHwdec = true;
+        applyWay();
+        return true;
+    }
+    if (!m_soundTried) {
+        m_soundTried = true;
+        setAsync("ao", QStringLiteral("opensles,audiotrack"));
         command({"ao-reload"});
         return true;
     }
@@ -620,34 +890,25 @@ void MpvObject::command(const QStringList &args)
 void MpvObject::setProp(const QString &name, const QVariant &value)
 {
     const QByteArray n = name.toUtf8();
+    mpv_handle *h = m_mpv.get();
     switch (value.metaType().id()) {
     case QMetaType::Bool: {
         int flag = value.toBool();
-        mpv_set_property(m_mpv.get(), n.constData(), MPV_FORMAT_FLAG, &flag);
+        mpv_set_property_async(h, 0, n.constData(), MPV_FORMAT_FLAG, &flag);
         break;
     }
     case QMetaType::Int:
     case QMetaType::LongLong: {
         int64_t v = value.toLongLong();
-        mpv_set_property(m_mpv.get(), n.constData(), MPV_FORMAT_INT64, &v);
+        mpv_set_property_async(h, 0, n.constData(), MPV_FORMAT_INT64, &v);
         break;
     }
     case QMetaType::Double: {
         double v = value.toDouble();
-        mpv_set_property(m_mpv.get(), n.constData(), MPV_FORMAT_DOUBLE, &v);
+        mpv_set_property_async(h, 0, n.constData(), MPV_FORMAT_DOUBLE, &v);
         break;
     }
     default:
-        mpv_set_property_string(m_mpv.get(), n.constData(), value.toString().toUtf8().constData());
+        setAsync(n.constData(), value.toString());
     }
-}
-
-QVariant MpvObject::getProp(const QString &name) const
-{
-    mpv_node node;
-    if (mpv_get_property(m_mpv.get(), name.toUtf8().constData(), MPV_FORMAT_NODE, &node) < 0)
-        return {};
-    QVariant v = nodeToVariant(&node);
-    mpv_free_node_contents(&node);
-    return v;
 }
