@@ -3,15 +3,31 @@
 #include <QNetworkInterface>
 #include <QString>
 #include <QUrl>
+#include <algorithm>
+#include <utility>
 
 // Helpers for things on the local network (phone, smart TVs).
 namespace Lan {
 
-// The box's address on the home network (first private IPv4 found).
+// The mobile network, a VPN...: often with a "private" address too, but no
+// TV or phone in the house can reach it.
+inline bool outside(const QString &nif)
+{
+    for (const char *n : {"rmnet", "r_rmnet", "rev_rmnet", "ccmni", "pdp", "wwan", "seth_", "clat", "v4-", "tun", "tap",
+                          "ppp", "ipsec", "wg", "docker", "veth", "virbr", "dummy", "p2p"})
+        if (nif.startsWith(QLatin1String(n)))
+            return true;
+    return false;
+}
+
+// The device's address on the home network (first private IPv4 found; a
+// mobile network's only when there is no other).
 inline QString address()
 {
     QString fallback;
-    for (const QNetworkInterface &nif : QNetworkInterface::allInterfaces()) {
+    QList<QNetworkInterface> all = QNetworkInterface::allInterfaces();
+    std::stable_partition(all.begin(), all.end(), [](const QNetworkInterface &n) { return !outside(n.name()); });
+    for (const QNetworkInterface &nif : std::as_const(all)) {
         if (!(nif.flags() & QNetworkInterface::IsUp) || (nif.flags() & QNetworkInterface::IsLoopBack))
             continue;
         for (const QNetworkAddressEntry &e : nif.addressEntries()) {

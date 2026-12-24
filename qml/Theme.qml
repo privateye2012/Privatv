@@ -47,6 +47,12 @@ QtObject {
         var tt = imdbOf(item)
         return tt ? "https://images.metahub.space/logo/medium/" + tt + "/img" : ""
     }
+    // A big picture of `where`: only while it can be seen, when the memory
+    // is wanted for something else (a film is on, or the app is not on the
+    // screen). It comes back from the disk with its page.
+    function seen(where, url) {
+        return Memory.level === 0 || (Memory.level === 1 && where.visible) ? url : ""
+    }
     function backdropOf(item) {
         if (!item) return ""
         if (item.background) return item.background

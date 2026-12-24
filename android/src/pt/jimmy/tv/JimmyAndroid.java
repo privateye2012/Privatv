@@ -72,6 +72,9 @@ public class JimmyAndroid {
         }
     }
 
+    // Android's onTrimMemory, handed to the app (src/memory.cpp).
+    static native void trimmed(int level);
+
     // Why the app ended the last time, when it was not the person closing it
     // ("" when all was well, or before Android 11). For the Diagnostics page.
     public static String lastExit(Context c) {

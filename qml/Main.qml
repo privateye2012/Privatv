@@ -137,6 +137,34 @@ ApplicationWindow {
     function play(params) {
         stack.push(playerPage, params)
     }
+    // ------------------------------------------------ films on a TV without JIMMY
+    readonly property alias tv: tvSend
+    TvSender { id: tvSend }
+    readonly property bool castShown: stack.currentItem !== null && stack.currentItem.objectName === "castPage"
+    // {meta, videoId, videoTitle} and, from the player, {source, position, sub}
+    function sendToTv(what) {
+        if (tvSend.active && tvSend.phase !== "error") sendTo(tvSend.target, tvSend.targetName, what)
+        else tvDialog.open(what)
+    }
+    function sendTo(id, name, what) {
+        var from = playing ? stack.currentItem : null       // the player: the film goes from it to the TV
+        if (from) stack.replace(from, castPage, {}, StackView.Immediate)
+        tvSend.begin(id, name, what)
+        if (!from) showCast()
+    }
+    function showCast() { if (!castShown) stack.push(castPage) }
+    function leaveCast() { if (castShown) { if (stack.depth > 1) stack.pop(); else selectSection(startSection, true) } }
+    // From the TV back to this screen, where it was.
+    function castToHere() {
+        var name = tvSend.episode
+        var p = { auto: true, meta: tvSend.meta, videoId: tvSend.videoId, videoTitle: tvSend.videoTitle || tvSend.meta.name || "",
+                  title: tvSend.meta.name || "", subtitle: name, resumeAt: tvSend.position > 5 ? tvSend.at() : -1 }
+        if (castShown) stack.replace(stack.currentItem, playerPage, p, StackView.Immediate)
+        else play(p)
+        tvSend.finish(true)
+        focusContent()
+    }
+
     // Android: the next episode, in a new player in the place of this one.
     // (After the tap or the key that asked for it is over: it came from the
     // page that goes.)
@@ -198,7 +226,7 @@ ApplicationWindow {
             id: stack
             anchors.fill: parent
             anchors.leftMargin: win.fullScreen || Theme.phone ? 0 : Theme.px(100)
-            anchors.bottomMargin: Theme.phone && !win.fullScreen ? tabs.height : 0
+            anchors.bottomMargin: (Theme.phone && !win.fullScreen ? tabs.height : 0) + (castBar.visible ? castBar.height : 0)
             focus: true
             initialItem: homePage
 
@@ -259,6 +287,15 @@ ApplicationWindow {
             Keys.onRightPressed: win.focusContent()
         }
 
+        CastBar {
+            id: castBar
+            visible: tvSend.active && !win.castShown && !win.fullScreen
+            anchors { left: stack.left; right: parent.right; bottom: parent.bottom; bottomMargin: tabs.visible ? tabs.height : 0 }
+            z: 10
+            tv: tvSend
+            onOpened: win.showCast()
+        }
+
         PhoneTabs {
             id: tabs
             visible: Theme.phone && !win.fullScreen
@@ -285,7 +322,9 @@ ApplicationWindow {
         }
     }
 
-    Toast { id: toastBox; above: tabs.visible ? tabs.height : 0 }
+    TvDialog { id: tvDialog; onChosen: (id, name, what) => win.sendTo(id, name, what) }
+
+    Toast { id: toastBox; above: (tabs.visible ? tabs.height : 0) + (castBar.visible ? castBar.height : 0) }
     AlertCard { id: alertCard; held: win.fullScreen }
     Connections {
         target: Alerts
@@ -451,4 +490,5 @@ ApplicationWindow {
     Component { id: streamsPage; StreamsPage {} }
     Component { id: playerPage; PlayerPage {} }
     Component { id: trailerPage; TrailerPage {} }
+    Component { id: castPage; CastPage {} }
 }

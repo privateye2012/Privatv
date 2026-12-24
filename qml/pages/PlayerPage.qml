@@ -347,6 +347,33 @@ FocusScope {
         Theme.nav.goBack()
     }
 
+    // Android, off the screen (the Home button, another app, the phone's
+    // screen turned off): the film waits. Back on a phone it goes on by
+    // itself; on a TV it stays paused, with its picture, until OK. Where it
+    // was is saved now: Android may close the app.
+    property bool away: false
+    property bool heldAway: false
+    function holdAway() {
+        if (!away || !started || mpv.paused) return
+        heldAway = touch
+        mpv.setPaused(true)
+    }
+    Connections {
+        target: Qt.application
+        enabled: Qt.platform.os === "android"
+        function onStateChanged() {
+            if (Qt.application.state === Qt.ApplicationSuspended) {
+                page.away = true
+                page.saveProgress()
+                page.holdAway()
+            } else if (Qt.application.state === Qt.ApplicationActive && page.away) {
+                page.away = false
+                if (page.heldAway) mpv.setPaused(false)
+                page.heldAway = false
+            }
+        }
+    }
+
     // The phone's "now on TV" card: what is on and where it is (a small map
     // every 2 s, nothing else), and its play/pause, jumps and stop.
     Timer {
@@ -857,6 +884,7 @@ FocusScope {
         onFileLoaded: {
             if (!page.started) page.sourceStarted()
             page.started = true
+            page.holdAway()
             page.retried = false
             ask("volume", (v) => page.volume = Number(v) || 100)
             page.loadAddonSubtitles()
@@ -1259,6 +1287,15 @@ FocusScope {
                 KeyNavigation.left: qualityBtn.visible ? qualityBtn : subsBtn
                 KeyNavigation.right: introBtn.visible ? introBtn : null
             }
+            // This film, on a TV that has no JIMMY, from here on.
+            IconBtn {
+                id: tvBtn
+                visible: page.touch && page.canSendToTv
+                anchors.verticalCenter: playPauseBtn.verticalCenter
+                icon: "tv"
+                text: I18n.s.tvSendShort
+                onClicked: page.sendToTv()
+            }
             TvButton { unit: page.cu;
                 id: introBtn
                 visible: page.canMarkIntro
@@ -1600,7 +1637,11 @@ FocusScope {
     // The games are off (or this is not the first time it opens): the
     // film's picture, its name and the cast.
     readonly property bool castBig: !gameOn && errorText === "" && (Settings.values.gamesOn === false || wasReady || gameLeft)
-    readonly property bool gamePlayed: loadGame === "maze" ? loadingGame.played : arcadeBox.played
+    readonly property bool gamePlayed: loadingScreen.item !== null && loadingScreen.item.played
+    function gameKey(bit, down) {
+        if (!loadingScreen.item) return
+        if (down) loadingScreen.item.press(bit); else loadingScreen.item.release(bit)
+    }
     onGameShownChanged: {
         if (!gameShown) return
         var all = ["maze"].concat(Games.GAMES)
@@ -1752,12 +1793,24 @@ FocusScope {
     // While the card is up, the next episode's sources are already looked
     // up (and the best torrent starts connecting), so it starts at once.
     property var preNext: null          // {videoId, list, done}
+    readonly property bool canSendToTv: !isLive && !isTrailer && !!meta.id && !!url
+    function sendToTv() {
+        var playing = !mpv.paused
+        if (playing) mpv.setPaused(true)
+        saveProgress()
+        flushSubs()
+        var t = currentSub(), su = t ? subUrlOf(t) : ""
+        Theme.nav.sendToTv({
+            meta: meta, videoId: videoId, videoTitle: videoTitle, position: mpv.position,
+            cancelled: function() { if (playing) mpv.setPaused(false) },
+            source: current || Sources.make({ addonName: chosen ? chosen.addonName : "" },
+                { url: url, headers: headers, kind: torrent ? "torrent" : "url", key: chosen ? chosen.key : "" }, meta.type === "series", null),
+            // (One inside the video itself does not go: the add-ons' then.)
+            sub: su.indexOf("http") === 0 ? { url: su, lang: t.lang || "", delay: subDelay, speed: subSpeed } : null
+        })
+    }
     function sourceFrom(group, s, series) {
-        var src = { addonName: group.addonName, name: s.name || "", title: s.title || "",
-                    url: s.url, kind: s.kind, headers: s.headers || [],
-                    key: s.key || "", size: s.size || 0, file: s.file || "", binge: s.binge || "" }
-        src.q = Sources.describe(src, series, SourceStats.rate(src.addonName, src.key))
-        return src
+        return Sources.make(group, s, series, SourceStats.rate(group.addonName, s.key || ""))
     }
     function prefetchNext() {
         var n = nextEpisode
@@ -1864,290 +1917,309 @@ FocusScope {
         findSources()
     }
 
-    Item {
+    // What there is to see while the film opens: the game, or its picture and
+    // the cast. Once the film is on the screen all of it is let go (pictures,
+    // clocks and animations), and made again for another film or source:
+    // while it plays there is only the film.
+    property bool loadingLive: true
+    function leaveLoading() { if (!loadingScreen.visible) loadingLive = false }
+    Loader {
         id: loadingScreen
         anchors.fill: parent
         opacity: page.ready && page.errorText === "" && !page.gameHold ? 0 : 1
         visible: opacity > 0
         // (It goes at once: fading it over the film's first frames is the
-        // heaviest moment for a TV's or a box's processor.)
-
-        // (One picture for the three of them: a game redraws the screen sixty
-        // times a second, and blending all three each time is a lot for a box.)
+        // heaviest moment for a TV's or a box's processor. And only after
+        // everything knows the film is ready: it may be the game's turn.)
+        onVisibleChanged: if (visible) page.loadingLive = true; else Qt.callLater(page.leaveLoading)
+        active: page.loadingLive
+        sourceComponent: loadingParts
+    }
+    Component {
+        id: loadingParts
         Item {
-            anchors.fill: parent
-            layer.enabled: loadingScreen.visible
-            Rectangle { anchors.fill: parent; color: Theme.bg }
-            Image {
-                anchors.fill: parent
-                source: page.isLive ? "" : page.upright && page.meta.poster ? page.meta.poster
-                                    : (Theme.backdropOf(page.meta) || page.meta.poster || "")
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                sourceSize.width: 1920
-                // Behind the game it only sets the mood; without one it is
-                // what there is to see.
-                opacity: status !== Image.Ready ? 0 : page.gameOn ? 0.4 : 0.9
-                Behavior on opacity { NumberAnimation { duration: Theme.slow } }
-            }
-            Rectangle {
-                anchors.fill: parent
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: page.gameOn ? "#600c0d13" : "#200c0d13" }
-                    GradientStop { position: 0.4; color: page.gameOn ? "#980c0d13" : "#500c0d13" }
-                    GradientStop { position: 1.0; color: "#f40c0d13" }
-                }
-            }
-        }
-        // Beside the game (made a little smaller for it).
-        CastFacts {
-            id: castSide
-            side: true
-            photoPart: page.touch ? 0.42 : 0.72      // (the OK button is below)
-            u: page.touch ? page.cu * 0.72 : Theme.u
-            people: page.cast
-            running: visible && loadingScreen.visible
-            visible: opacity > 0
-            opacity: page.gameOn && any && page.castSideWidth > 0 ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
-            width: page.castSideWidth
-            x: gameBox.x + gameBox.width + Theme.px(44)
-            y: page.touch ? Theme.px(36) : gameBox.y + Theme.px(66) + Math.max(0, (gameBox.height - Theme.px(66) - height) / 2)
-            height: implicitHeight
-        }
-        Column {
-            id: gameBox
-            visible: opacity > 0
-            opacity: page.gameOn ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
-            anchors { horizontalCenter: parent.horizontalCenter; horizontalCenterOffset: page.castSideWidth > 0 ? -(page.castSideWidth + Theme.px(44)) / 2 : 0; top: parent.top; topMargin: Theme.px(36) }
-            spacing: Theme.px(14)
-            Item {
-                width: page.loadGame === "maze" ? loadingGame.width : arcadeBox.width; height: Theme.px(52)
-                Text {
-                    textFormat: Text.PlainText
-                    visible: !page.ready
-                    anchors { left: parent.left; right: livesRow.left; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
-                    text: !page.gamePlayed ? I18n.s.gameStart
-                          : page.loadGame === "maze" ? I18n.s.gameTitle : I18n.s.gameTitleArcade.replace("%1", I18n.s["game_" + page.loadGame] || "")
-                    color: "white"; font.pixelSize: Theme.fontNormal; font.bold: true
-                    elide: Text.ElideRight
-                }
-                // The film is ready: above the board (never over it), blinking.
-                Rectangle {
-                    visible: page.ready
-                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                    width: readyText.implicitWidth + Theme.px(40)
-                    height: Theme.px(48)
-                    radius: height / 2
-                    color: "#16a34a"
-                    Text {
-                        textFormat: Text.PlainText
-                        id: readyText
-                        anchors.centerIn: parent
-                        text: "▶  " + I18n.s.gameReadyTitle + "  " + I18n.s.gameReadyOk
-                        color: "white"; font.pixelSize: Theme.fontNormal; font.bold: true
-                    }
-                    SequentialAnimation on opacity {
-                        running: page.ready && page.gameOn
-                        loops: Animation.Infinite
-                        NumberAnimation { to: 0.35; duration: 550 }
-                        NumberAnimation { to: 1; duration: 550 }
-                    }
-                }
-                Row {
-                    id: livesRow
-                    visible: page.loadGame === "maze"
-                    anchors { right: scoreText.left; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
-                    spacing: Theme.px(6)
-                    Repeater {
-                        model: livesRow.visible && page.gameOn ? Math.max(0, loadingGame.lives) : 0
-                        Image { source: "qrc:/PrivaTV/assets/jimmy-logo-small.png"; width: Theme.px(34); height: width; smooth: true; sourceSize.width: 68; sourceSize.height: 68 }
-                    }
-                }
-                Text {
-                    textFormat: Text.PlainText
-                    id: scoreText
-                    visible: page.loadGame === "maze"
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    text: loadingGame.score
-                          + "   ·   " + I18n.s.gameBest.replace("%1", Math.max(loadingGame.best, loadingGame.score))
-                    color: Theme.accent2; font.pixelSize: Theme.fontNormal; font.bold: true
-                }
-            }
-            // One of the arcade's games (its own score, level and lives on it).
-            Item {
-                id: arcadeBox
-                visible: page.loadGame !== "maze"
-                width: Math.min(page.gameWidth, (page.height - Theme.px(36 + 52 + 14 + 120)) * 16 / 9)
-                height: visible ? width * 9 / 16 : 0
-                clip: true
-                property bool played: false
-                readonly property bool on: page.gameOn && page.loadGame !== "maze"
-                onOnChanged: {
-                    if (on) {
-                        played = false
-                        arcadeHost.game = page.loadGame
-                        arcadeHost.best = Arcade.record(page.loadGame)
-                        arcadeHost.start(0)          // a new course each time
-                        arcadeHost.running = false   // until the first key
-                    } else if (arcadeHost.s) {
-                        arcadeHost.running = false
-                        save()
-                    }
-                }
-                function save() { if (arcadeHost.s && arcadeHost.s.score > 0) Arcade.keepRecord(arcadeHost.game, arcadeHost.s.score) }
-                function press(bit) {
-                    if (!arcadeHost.s || arcadeHost.s.over) return
-                    if (!arcadeHost.running) { arcadeHost.running = true; played = true }
-                    arcadeHost.keyDown(bit)
-                }
-                function release(bit) { if (arcadeHost.s) arcadeHost.keyUp(bit) }
-                GameView {
-                    id: arcadeHost
-                    anchors.fill: parent
-                    onEnded: { arcadeBox.save(); againTimer.restart() }
-                }
-                Timer {
-                    id: againTimer
-                    interval: 2200
-                    onTriggered: if (arcadeBox.on) { arcadeHost.best = Arcade.record(arcadeHost.game); arcadeHost.start(0) }
-                }
-            }
-            LoadingGame {
-                id: loadingGame
-                visible: page.loadGame === "maze"
-                active: page.gameOn && page.loadGame === "maze"
-                // Header above, the film's line below: the board takes the rest.
-                width: Math.min(page.gameWidth, (page.height - Theme.px(36 + 52 + 14 + 120)) * cols / rows)
-                height: width * rows / cols
-
-            }
-        }
-        // Phone: the remote's arrows and OK on the screen for the game.
-        TouchPad {
-            anchors.fill: parent
-            z: 5
-            visible: page.touch && page.gameOn
-            bottomGap: Theme.px(110)      // above the film's line
-            onDown: (bit) => {
-                if (bit === Games.OK && page.ready) { page.startFilm(); return }
-                if (page.loadGame !== "maze") { arcadeBox.press(bit); return }
-                if (bit === Games.LEFT) loadingGame.turn(-1, 0)
+            id: parts
+            readonly property bool played: page.loadGame === "maze" ? loadingGame.played : arcadeBox.played
+            // The remote's arrows (and OK) for the game that is on.
+            function press(bit) {
+                if (page.loadGame !== "maze") arcadeBox.press(bit)
+                else if (bit === Games.LEFT) loadingGame.turn(-1, 0)
                 else if (bit === Games.RIGHT) loadingGame.turn(1, 0)
                 else if (bit === Games.UP) loadingGame.turn(0, -1)
                 else if (bit === Games.DOWN) loadingGame.turn(0, 1)
             }
-            onUp: (bit) => { if (page.loadGame !== "maze") arcadeBox.release(bit) }
-        }
-        // While the game is on: the film's line in one slim bar at the bottom.
-        Item {
-            visible: opacity > 0
-            opacity: page.gameOn ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Theme.px(60); rightMargin: Theme.px(60); bottomMargin: Theme.px(26) }
-            height: Theme.px(70)
-            Row {
-                id: barLeft
-                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                spacing: Theme.px(16)
+            function release(bit) { if (page.loadGame !== "maze") arcadeBox.release(bit) }
+
+            // (One picture for the three of them: a game redraws the screen sixty
+            // times a second, and blending all three each time is a lot for a box.)
+            Item {
+                anchors.fill: parent
+                layer.enabled: loadingScreen.visible
+                Rectangle { anchors.fill: parent; color: Theme.bg }
+                Image {
+                    anchors.fill: parent
+                    source: page.isLive ? "" : page.upright && page.meta.poster ? page.meta.poster
+                                        : (Theme.backdropOf(page.meta) || page.meta.poster || "")
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    sourceSize.width: 1920
+                    // Behind the game it only sets the mood; without one it is
+                    // what there is to see.
+                    opacity: status !== Image.Ready ? 0 : page.gameOn ? 0.4 : 0.9
+                    Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+                }
                 Rectangle {
-                    id: barSpinner
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: !page.ready && page.errorText === ""
-                    width: Theme.px(30); height: width; radius: width / 2
-                    color: "transparent"
-                    border.width: Theme.px(4); border.color: "#40ffffff"
-                    Rectangle { width: Theme.px(8); height: width; radius: width / 2; color: Theme.accent; x: parent.width / 2 - width / 2; y: -Theme.px(2) }
-                    RotationAnimation on rotation { running: barSpinner.visible && page.gameOn; from: 0; to: 360; duration: 1000; loops: Animation.Infinite }
-                }
-                Text {
-                    textFormat: Text.PlainText
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: page.title + (page.subtitle ? "  ·  " + page.subtitle : "")
-                    color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
-                    width: Math.min(implicitWidth, Theme.px(520)); elide: Text.ElideRight
-                }
-                Text {
-                    textFormat: Text.PlainText
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: page.ready ? I18n.s.gameReadyMore : page.loadingText()
-                    color: page.ready ? "#4ade80" : Theme.dim
-                    font.pixelSize: Theme.fontSmall
-                    width: Math.min(implicitWidth, Theme.px(460)); elide: Text.ElideRight
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: page.gameOn ? "#600c0d13" : "#200c0d13" }
+                        GradientStop { position: 0.4; color: page.gameOn ? "#980c0d13" : "#500c0d13" }
+                        GradientStop { position: 1.0; color: "#f40c0d13" }
+                    }
                 }
             }
-            Text {
-                textFormat: Text.PlainText
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter; left: barLeft.right; leftMargin: Theme.px(30) }
-                horizontalAlignment: Text.AlignRight
-                text: page.loadGame === "maze" ? I18n.s.gameHintShort : (I18n.s["gameHow_" + page.loadGame] || "")
-                wrapMode: Text.WordWrap; maximumLineCount: 2
-                color: Theme.dim; font.pixelSize: Theme.fs(17)
-                elide: Text.ElideRight
+            // Beside the game (made a little smaller for it).
+            CastFacts {
+                id: castSide
+                side: true
+                photoPart: page.touch ? 0.42 : 0.72      // (the OK button is below)
+                u: page.touch ? page.cu * 0.72 : Theme.u
+                people: page.cast
+                running: visible && loadingScreen.visible
+                visible: opacity > 0
+                opacity: page.gameOn && any && page.castSideWidth > 0 ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+                width: page.castSideWidth
+                x: gameBox.x + gameBox.width + Theme.px(44)
+                y: page.touch ? Theme.px(36) : gameBox.y + Theme.px(66) + Math.max(0, (gameBox.height - Theme.px(66) - height) / 2)
+                height: implicitHeight
             }
-        }
-        CastFacts {
-            id: castCard
-            readonly property bool shown: page.castBig && any
-            u: page.touch ? page.cu * 0.9 : Theme.u
-            people: page.cast
-            running: visible && loadingScreen.visible
-            visible: opacity > 0
-            opacity: shown ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
-            width: page.upright ? page.width - Theme.px(180) : page.width * 0.4
-            height: implicitHeight
-            x: page.upright ? Theme.px(90) : page.width - width - Theme.px(90)
-            y: (page.upright ? titleBox.y - Theme.px(60) : page.height - Theme.px(110)) - height
-        }
-        Column {
-            id: titleBox
-            visible: !page.gameOn
-            anchors { left: parent.left; leftMargin: Theme.px(90); bottom: parent.bottom; bottomMargin: Theme.px(110) }
-            width: castCard.shown && !page.upright ? page.width * 0.6 - Theme.px(240) : page.width - Theme.px(180)
-            spacing: Theme.px(14)
-            Text {
-                textFormat: Text.PlainText
-                width: parent.width
-                text: page.title
-                color: Theme.text
-                font.pixelSize: page.castBig ? Theme.fontTitle * 1.35 : Theme.fontTitle; font.bold: true
-                wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight
-            }
-            Text {
-                textFormat: Text.PlainText
-                visible: text !== ""
-                text: page.subtitle
-                color: Theme.accent2
-                font.pixelSize: Theme.fontNormal
-            }
-            Row {
-                spacing: Theme.px(18)
-                topPadding: Theme.px(16)
-                Rectangle {
-                    id: spinner
-                    visible: page.errorText === ""
-                    width: Theme.px(44); height: width; radius: width / 2
-                    color: "transparent"
-                    border.width: Theme.px(5)
-                    border.color: "#40ffffff"
+            Column {
+                id: gameBox
+                visible: opacity > 0
+                opacity: page.gameOn ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+                anchors { horizontalCenter: parent.horizontalCenter; horizontalCenterOffset: page.castSideWidth > 0 ? -(page.castSideWidth + Theme.px(44)) / 2 : 0; top: parent.top; topMargin: Theme.px(36) }
+                spacing: Theme.px(14)
+                Item {
+                    width: page.loadGame === "maze" ? loadingGame.width : arcadeBox.width; height: Theme.px(52)
+                    Text {
+                        textFormat: Text.PlainText
+                        visible: !page.ready
+                        anchors { left: parent.left; right: livesRow.left; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
+                        text: !page.gamePlayed ? I18n.s.gameStart
+                              : page.loadGame === "maze" ? I18n.s.gameTitle : I18n.s.gameTitleArcade.replace("%1", I18n.s["game_" + page.loadGame] || "")
+                        color: "white"; font.pixelSize: Theme.fontNormal; font.bold: true
+                        elide: Text.ElideRight
+                    }
+                    // The film is ready: above the board (never over it), blinking.
                     Rectangle {
-                        width: Theme.px(11); height: width; radius: width / 2
-                        color: Theme.accent
-                        x: parent.width / 2 - width / 2; y: -Theme.px(3)
+                        visible: page.ready
+                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                        width: readyText.implicitWidth + Theme.px(40)
+                        height: Theme.px(48)
+                        radius: height / 2
+                        color: "#16a34a"
+                        Text {
+                            textFormat: Text.PlainText
+                            id: readyText
+                            anchors.centerIn: parent
+                            text: "▶  " + I18n.s.gameReadyTitle + "  " + I18n.s.gameReadyOk
+                            color: "white"; font.pixelSize: Theme.fontNormal; font.bold: true
+                        }
+                        SequentialAnimation on opacity {
+                            running: page.ready && page.gameOn
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 0.35; duration: 550 }
+                            NumberAnimation { to: 1; duration: 550 }
+                        }
                     }
-                    RotationAnimation on rotation {
-                        running: loadingScreen.visible && spinner.visible
-                        from: 0; to: 360; duration: 1000; loops: Animation.Infinite
+                    Row {
+                        id: livesRow
+                        visible: page.loadGame === "maze"
+                        anchors { right: scoreText.left; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
+                        spacing: Theme.px(6)
+                        Repeater {
+                            model: livesRow.visible && page.gameOn ? Math.max(0, loadingGame.lives) : 0
+                            Image { source: "qrc:/PrivaTV/assets/jimmy-logo-small.png"; width: Theme.px(34); height: width; smooth: true; sourceSize.width: 68; sourceSize.height: 68 }
+                        }
+                    }
+                    Text {
+                        textFormat: Text.PlainText
+                        id: scoreText
+                        visible: page.loadGame === "maze"
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        text: loadingGame.score
+                              + "   ·   " + I18n.s.gameBest.replace("%1", Math.max(loadingGame.best, loadingGame.score))
+                        color: Theme.accent2; font.pixelSize: Theme.fontNormal; font.bold: true
+                    }
+                }
+                // One of the arcade's games (its own score, level and lives on it).
+                Item {
+                    id: arcadeBox
+                    visible: page.loadGame !== "maze"
+                    width: Math.min(page.gameWidth, (page.height - Theme.px(36 + 52 + 14 + 120)) * 16 / 9)
+                    height: visible ? width * 9 / 16 : 0
+                    clip: true
+                    property bool played: false
+                    readonly property bool on: page.gameOn && page.loadGame !== "maze"
+                    onOnChanged: {
+                        if (on) {
+                            played = false
+                            arcadeHost.game = page.loadGame
+                            arcadeHost.best = Arcade.record(page.loadGame)
+                            arcadeHost.start(0)          // a new course each time
+                            arcadeHost.running = false   // until the first key
+                        } else if (arcadeHost.s) {
+                            arcadeHost.running = false
+                            save()
+                        }
+                    }
+                    function save() { if (arcadeHost.s && arcadeHost.s.score > 0) Arcade.keepRecord(arcadeHost.game, arcadeHost.s.score) }
+                    function press(bit) {
+                        if (!arcadeHost.s || arcadeHost.s.over) return
+                        if (!arcadeHost.running) { arcadeHost.running = true; played = true }
+                        arcadeHost.keyDown(bit)
+                    }
+                    function release(bit) { if (arcadeHost.s) arcadeHost.keyUp(bit) }
+                    GameView {
+                        id: arcadeHost
+                        anchors.fill: parent
+                        onEnded: { arcadeBox.save(); againTimer.restart() }
+                    }
+                    Timer {
+                        id: againTimer
+                        interval: 2200
+                        onTriggered: if (arcadeBox.on) { arcadeHost.best = Arcade.record(arcadeHost.game); arcadeHost.start(0) }
+                    }
+                }
+                LoadingGame {
+                    id: loadingGame
+                    visible: page.loadGame === "maze"
+                    active: page.gameOn && page.loadGame === "maze"
+                    // Header above, the film's line below: the board takes the rest.
+                    width: Math.min(page.gameWidth, (page.height - Theme.px(36 + 52 + 14 + 120)) * cols / rows)
+                    height: width * rows / cols
+
+                }
+            }
+            // Phone: the remote's arrows and OK on the screen for the game.
+            TouchPad {
+                anchors.fill: parent
+                z: 5
+                visible: page.touch && page.gameOn
+                bottomGap: Theme.px(110)      // above the film's line
+                onDown: (bit) => { if (bit === Games.OK && page.ready) page.startFilm(); else parts.press(bit) }
+                onUp: (bit) => parts.release(bit)
+            }
+            // While the game is on: the film's line in one slim bar at the bottom.
+            Item {
+                visible: opacity > 0
+                opacity: page.gameOn ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Theme.px(60); rightMargin: Theme.px(60); bottomMargin: Theme.px(26) }
+                height: Theme.px(70)
+                Row {
+                    id: barLeft
+                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                    spacing: Theme.px(16)
+                    Rectangle {
+                        id: barSpinner
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: !page.ready && page.errorText === ""
+                        width: Theme.px(30); height: width; radius: width / 2
+                        color: "transparent"
+                        border.width: Theme.px(4); border.color: "#40ffffff"
+                        Rectangle { width: Theme.px(8); height: width; radius: width / 2; color: Theme.accent; x: parent.width / 2 - width / 2; y: -Theme.px(2) }
+                        RotationAnimation on rotation { running: barSpinner.visible && page.gameOn; from: 0; to: 360; duration: 1000; loops: Animation.Infinite }
+                    }
+                    Text {
+                        textFormat: Text.PlainText
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: page.title + (page.subtitle ? "  ·  " + page.subtitle : "")
+                        color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true
+                        width: Math.min(implicitWidth, Theme.px(520)); elide: Text.ElideRight
+                    }
+                    Text {
+                        textFormat: Text.PlainText
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: page.ready ? I18n.s.gameReadyMore : page.loadingText()
+                        color: page.ready ? "#4ade80" : Theme.dim
+                        font.pixelSize: Theme.fontSmall
+                        width: Math.min(implicitWidth, Theme.px(460)); elide: Text.ElideRight
                     }
                 }
                 Text {
                     textFormat: Text.PlainText
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: page.loadingText()
-                    color: page.errorText !== "" ? Theme.danger : "white"
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter; left: barLeft.right; leftMargin: Theme.px(30) }
+                    horizontalAlignment: Text.AlignRight
+                    text: page.loadGame === "maze" ? I18n.s.gameHintShort : (I18n.s["gameHow_" + page.loadGame] || "")
+                    wrapMode: Text.WordWrap; maximumLineCount: 2
+                    color: Theme.dim; font.pixelSize: Theme.fs(17)
+                    elide: Text.ElideRight
+                }
+            }
+            CastFacts {
+                id: castCard
+                readonly property bool shown: page.castBig && any
+                u: page.touch ? page.cu * 0.9 : Theme.u
+                people: page.cast
+                running: visible && loadingScreen.visible
+                visible: opacity > 0
+                opacity: shown ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+                width: page.upright ? page.width - Theme.px(180) : page.width * 0.4
+                height: implicitHeight
+                x: page.upright ? Theme.px(90) : page.width - width - Theme.px(90)
+                y: (page.upright ? titleBox.y - Theme.px(60) : page.height - Theme.px(110)) - height
+            }
+            Column {
+                id: titleBox
+                visible: !page.gameOn
+                anchors { left: parent.left; leftMargin: Theme.px(90); bottom: parent.bottom; bottomMargin: Theme.px(110) }
+                width: castCard.shown && !page.upright ? page.width * 0.6 - Theme.px(240) : page.width - Theme.px(180)
+                spacing: Theme.px(14)
+                Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    text: page.title
+                    color: Theme.text
+                    font.pixelSize: page.castBig ? Theme.fontTitle * 1.35 : Theme.fontTitle; font.bold: true
+                    wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight
+                }
+                Text {
+                    textFormat: Text.PlainText
+                    visible: text !== ""
+                    text: page.subtitle
+                    color: Theme.accent2
                     font.pixelSize: Theme.fontNormal
+                }
+                Row {
+                    spacing: Theme.px(18)
+                    topPadding: Theme.px(16)
+                    Rectangle {
+                        id: spinner
+                        visible: page.errorText === ""
+                        width: Theme.px(44); height: width; radius: width / 2
+                        color: "transparent"
+                        border.width: Theme.px(5)
+                        border.color: "#40ffffff"
+                        Rectangle {
+                            width: Theme.px(11); height: width; radius: width / 2
+                            color: Theme.accent
+                            x: parent.width / 2 - width / 2; y: -Theme.px(3)
+                        }
+                        RotationAnimation on rotation {
+                            running: loadingScreen.visible && spinner.visible
+                            from: 0; to: 360; duration: 1000; loops: Animation.Infinite
+                        }
+                    }
+                    Text {
+                        textFormat: Text.PlainText
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: page.loadingText()
+                        color: page.errorText !== "" ? Theme.danger : "white"
+                        font.pixelSize: Theme.fontNormal
+                    }
                 }
             }
         }
@@ -2574,7 +2646,7 @@ FocusScope {
     Keys.onReleased: (event) => {
         if (!page.gameOn || page.loadGame === "maze") return
         var bit = gameBit(event.key)
-        if (bit) { if (!event.isAutoRepeat) arcadeBox.release(bit); event.accepted = true }
+        if (bit) { if (!event.isAutoRepeat) page.gameKey(bit, false); event.accepted = true }
     }
     Keys.onPressed: (event) => {
         const k = event.key
@@ -2612,13 +2684,12 @@ FocusScope {
                 if (page.ready || page.gameHold) { page.startFilm(); event.accepted = true; return }
             }
             var bit = page.gameBit(k)
-            if (bit) { if (!event.isAutoRepeat) arcadeBox.press(bit); event.accepted = true; return }
+            if (bit) { if (!event.isAutoRepeat) page.gameKey(bit, true); event.accepted = true; return }
         }
         if (page.gameOn) {
-            if (k === Qt.Key_Left) { loadingGame.turn(-1, 0); event.accepted = true; return }
-            if (k === Qt.Key_Right) { loadingGame.turn(1, 0); event.accepted = true; return }
-            if (k === Qt.Key_Up) { loadingGame.turn(0, -1); event.accepted = true; return }
-            if (k === Qt.Key_Down) { loadingGame.turn(0, 1); event.accepted = true; return }
+            if (k === Qt.Key_Left || k === Qt.Key_Right || k === Qt.Key_Up || k === Qt.Key_Down) {
+                page.gameKey(page.gameBit(k), true); event.accepted = true; return
+            }
             if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space) {
                 if (page.ready || page.gameHold) page.startFilm()
                 event.accepted = true; return

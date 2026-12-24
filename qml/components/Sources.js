@@ -125,6 +125,25 @@ function forQuality(list, quality, binge) {
     return sorted
 }
 
+// One found by an add-on (a group of its streams), ready to be compared.
+function make(group, s, series, rate) {
+    var src = { addonName: group.addonName, name: s.name || "", title: s.title || "",
+                url: s.url, kind: s.kind, headers: s.headers || [],
+                key: s.key || "", size: s.size || 0, file: s.file || "", binge: s.binge || "" }
+    src.q = describe(src, series, rate)
+    return src
+}
+
+// For a TV's browser: they all play H.264; HEVC, HDR and AV1 (and 4K, which
+// is always one of those) only if there is nothing else.
+function forBrowser(list, quality, binge) {
+    var all = forQuality(list, quality, binge)
+    var rank = function(s) { return last(s.q) * 2 + (s.q.heavy ? 1 : 0) }
+    return all.map(function(s, n) { return { s: s, n: n } })
+              .sort(function(a, b) { return rank(a.s) - rank(b.s) || a.n - b.n })
+              .map(function(x) { return x.s })
+}
+
 // Good enough to start with before the slower add-ons have answered.
 function excellent(s, quality, binge) {
     if (!s || last(s.q) || s.q.weak || s.q.heavy) return false

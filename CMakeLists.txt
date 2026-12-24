@@ -24,6 +24,13 @@ if(ANDROID)
     # av_jni_set_java_vm: ffmpeg's hardware decoder (MediaCodec) needs Java.
     add_library(android_avcodec SHARED IMPORTED)
     set_target_properties(android_avcodec PROPERTIES IMPORTED_LOCATION ${_mpvlib}/libavcodec.so)
+    # Sending films to a TV's browser (src/tvstream.cpp): the same ffmpeg.
+    set(_ffmpeglibs android_avcodec)
+    foreach(_l avformat avutil swresample)
+        add_library(android_${_l} SHARED IMPORTED)
+        set_target_properties(android_${_l} PROPERTIES IMPORTED_LOCATION ${_mpvlib}/lib${_l}.so)
+        list(APPEND _ffmpeglibs android_${_l})
+    endforeach()
     set(OPENSSL_ROOT_DIR ${PRIVATV_DEPS}/openssl)
     set(OPENSSL_INCLUDE_DIR ${PRIVATV_DEPS}/openssl/include)
     set(OPENSSL_SSL_LIBRARY ${PRIVATV_DEPS}/openssl/${ANDROID_ABI}/libssl_3.so)
@@ -38,6 +45,12 @@ else()
     pkg_check_modules(TORRENT REQUIRED IMPORTED_TARGET libtorrent-rasterbar)
     # Menu sounds (optional: without it the app is simply silent in the menus).
     pkg_check_modules(ALSA IMPORTED_TARGET alsa)
+    # Films to a TV's browser: the box uses the ffmpeg command. This tries
+    # Android's way (src/tvstream.cpp) on a PC.
+    option(PRIVATV_TVSTREAM "Convert films for TV browsers inside the app, as on Android" OFF)
+    if(PRIVATV_TVSTREAM)
+        pkg_check_modules(AV REQUIRED IMPORTED_TARGET libavformat libavcodec libswresample libavutil)
+    endif()
 endif()
 
 qt_standard_project_setup()
@@ -76,6 +89,8 @@ qt_add_executable(privatv
     src/gameart.h src/gameart.cpp
     src/navsound.h src/navsound.cpp
     src/playback.h
+    src/memory.h src/memory.cpp src/background.h src/background.cpp
+    src/tvstream.h src/tvstream.cpp
     src/platform.h
     third_party/qrcodegen/qrcodegen.hpp third_party/qrcodegen/qrcodegen.cpp
     src/netfactory.h
@@ -97,6 +112,9 @@ qt_add_qml_module(privatv
         qml/components/SideBar.qml
         qml/components/TvButton.qml
         qml/components/TvHomeFeed.qml
+        qml/components/TvSender.qml
+        qml/components/TvDialog.qml
+        qml/components/CastBar.qml
         qml/components/CastFacts.qml
         qml/components/OptionRow.qml
         qml/components/TextRow.qml
@@ -136,6 +154,7 @@ qt_add_qml_module(privatv
         qml/components/FriendMessageCard.qml
         qml/components/ReceiveShareDialog.qml
         qml/pages/CatalogPage.qml
+        qml/pages/CastPage.qml
         qml/pages/StreamsPage.qml
         qml/pages/PlayerPage.qml
         qml/pages/TvPage.qml
@@ -175,7 +194,8 @@ set(PRIVATV_BUILD "0" CACHE STRING "Build number (Android releases)")
 target_compile_definitions(privatv PRIVATE PRIVATV_REPO="${PRIVATV_REPO}" PRIVATV_BUILD=${PRIVATV_BUILD})
 
 if(ANDROID)
-    target_link_libraries(privatv PRIVATE android_mpv android_avcodec LibtorrentRasterbar::torrent-rasterbar)
+    target_link_libraries(privatv PRIVATE android_mpv ${_ffmpeglibs} mediandk LibtorrentRasterbar::torrent-rasterbar)
+    target_compile_definitions(privatv PRIVATE PRIVATV_TVSTREAM)
     target_sources(privatv PRIVATE src/platform_android.cpp)
     file(GLOB _ffmpeg ${_mpvlib}/libav*.so ${_mpvlib}/libsw*.so)
     set_target_properties(privatv PROPERTIES
@@ -187,6 +207,10 @@ if(ANDROID)
         QT_ANDROID_EXTRA_LIBS "${_mpvlib}/libmpv.so;${_ffmpeg};${OPENSSL_SSL_LIBRARY};${OPENSSL_CRYPTO_LIBRARY}")
 else()
     target_link_libraries(privatv PRIVATE PkgConfig::MPV PkgConfig::TORRENT)
+    if(PRIVATV_TVSTREAM)
+        target_link_libraries(privatv PRIVATE PkgConfig::AV)
+        target_compile_definitions(privatv PRIVATE PRIVATV_TVSTREAM)
+    endif()
 endif()
 if(ALSA_FOUND)
     target_link_libraries(privatv PRIVATE PkgConfig::ALSA)

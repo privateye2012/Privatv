@@ -11,6 +11,10 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- A film sent to a TV goes on with the phone's screen off (JimmyCast). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- "Continue watching" and JIMMY's rows on the TV's home screen. -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA"/>
@@ -63,7 +67,15 @@
             <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --"/>
             <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --"/>
             <meta-data android:name="android.app.extract_android_style" android:value="minimal"/>
+            <!-- Hidden, the app rests by itself (src/background.cpp), except
+                 while it sends a film to a TV. -->
+            <meta-data android:name="android.app.background_running" android:value="true"/>
         </activity>
+
+        <service
+            android:name="pt.jimmy.tv.JimmyCast"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice"/>
 
         <!-- Hands a downloaded update to Android's installer. -->
         <provider

@@ -1,4 +1,5 @@
 #include "torrentengine.h"
+#include "tvstream.h"
 #include "netguard.h"
 #include "playback.h"
 #include "lan.h"
@@ -741,10 +742,11 @@ void TorrentEngine::onConnection(QTcpSocket *s)
         const QString sub = r.query.queryItemValue("sub", QUrl::FullyDecoded);
         if (!sub.isEmpty() && !sub.contains(QLatin1Char('\r')) && !sub.contains(QLatin1Char('\n')))
             r.extraHeaders = "CaptionInfo.sec: " + sub.toUtf8() + "\r\n";
-        if (r.path == "/sub" || r.path == "/probe" || r.path == "/remux" || r.path == "/proxy") {
+        const bool film = r.path == "/probe" || r.path == "/remux" || r.path == "/seek";
+        if (r.path == "/sub" || film || r.path == "/proxy") {
             // Only addresses this app itself handed out: a device in the
             // house cannot use the box to reach any other.
-            const QString wanted = r.query.queryItemValue(r.path == "/probe" || r.path == "/remux" ? "src" : "u",
+            const QString wanted = r.query.queryItemValue(film ? "src" : "u",
                                                           QUrl::FullyDecoded);
             if (!NetGuard::same(r.query.queryItemValue("t").toUtf8(), m_token) || !m_given.contains(wanted)) {
                 simpleReply(s, 403, "Forbidden");
@@ -772,17 +774,30 @@ void TorrentEngine::onConnection(QTcpSocket *s)
             });
             return;
         }
-        if (r.path == "/probe" || r.path == "/remux") {
+        if (film) {
             const QString src = r.query.queryItemValue("src", QUrl::FullyDecoded);
             const QUrl su(src);
             if (su.scheme() != QLatin1String("http") && su.scheme() != QLatin1String("https")) {
                 simpleReply(s, 400, "Bad Request");
                 return;
             }
+            const double ss = r.query.queryItemValue("ss").toDouble();
+            const int audio = r.query.queryItemValue("audio").toInt();
+            const QStringList hdrs = r.query.allQueryItemValues("h", QUrl::FullyDecoded);
+            const auto startsAt = [](double t) { return "{\"start\":" + QByteArray::number(t, 'f', 3) + "}"; };
+            if (TvStream::available()) {
+                QPointer<QTcpSocket> sock(s);
+                if (r.path == "/probe")
+                    TvStream::probe(s, src, hdrs, [sock](QByteArray json) { simpleReply(sock, 200, "OK", json); });
+                else if (r.path == "/seek")
+                    TvStream::seek(s, src, hdrs, ss, [sock, startsAt](double t) { simpleReply(sock, 200, "OK", startsAt(t)); });
+                else
+                    TvStream::serve(s, src, hdrs, ss, audio);
+                return;
+            }
             // Nothing but the network: a playlist must not read the box's files.
             QStringList input{QStringLiteral("-protocol_whitelist"),
                               QStringLiteral("http,https,tcp,tls,httpproxy,crypto,hls,data")};
-            const QStringList hdrs = r.query.allQueryItemValues("h", QUrl::FullyDecoded);
             if (!hdrs.isEmpty())
                 input << QStringLiteral("-headers") << hdrs.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n");
             if (r.path == "/probe") {
@@ -798,8 +813,24 @@ void TorrentEngine::onConnection(QTcpSocket *s)
                                 + input + QStringList{src});
                 return;
             }
-            const double ss = r.query.queryItemValue("ss").toDouble();
-            const int audio = r.query.queryItemValue("audio").toInt();
+            if (r.path == "/seek") {
+                // Copied pictures start at the last whole one before `ss`:
+                // the page needs to know where, for its subtitles.
+                auto *proc = new QProcess(s);
+                QPointer<QTcpSocket> sock(s);
+                connect(proc, &QProcess::finished, s, [proc, sock, ss, startsAt] {
+                    bool ok = false;
+                    const double t = proc->readAllStandardOutput().split('\n').value(0).split(',').value(0).trimmed().toDouble(&ok);
+                    if (sock)
+                        simpleReply(sock, 200, "OK", startsAt(ok && t <= ss + 1 ? qMax(0.0, t) : ss));
+                });
+                QTimer::singleShot(12000, proc, [proc] { proc->kill(); });
+                proc->start(QStringLiteral("ffprobe"),
+                            QStringList{"-v", "quiet", "-select_streams", "v:0", "-read_intervals",
+                                        QString::number(ss, 'f', 1) + QStringLiteral("%+#1"), "-show_entries",
+                                        "packet=pts_time", "-of", "csv=p=0"} + input + QStringList{src});
+                return;
+            }
             const bool copyAudio = r.query.queryItemValue("acopy") == QLatin1String("1");
             QStringList args{"-hide_banner", "-loglevel", "error", "-nostdin"};
             if (ss > 0)

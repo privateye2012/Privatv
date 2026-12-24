@@ -19,9 +19,6 @@
 #endif
 #include <functional>
 #include <memory>
-#if defined(__GLIBC__)
-#include <malloc.h>
-#endif
 
 #include "swipeback.h"
 #include "accounts.h"
@@ -44,6 +41,8 @@
 #include "subsync.h"
 #include "navsound.h"
 #include "playback.h"
+#include "memory.h"
+#include "background.h"
 #include "platform.h"
 #include "addonshare.h"
 #include "gameart.h"
@@ -124,6 +123,7 @@ int main(int argc, char *argv[])
     // Each step is handed to Main.qml's devStep(), then the window is saved
     // as NN.png, with what looks wrong in it as NN.txt; the app quits after the last one. Drawn in software.
     const QString shots = qEnvironmentVariable("PRIVATV_SHOTS");
+    Memory::setup();
 #ifdef Q_OS_UNIX
     ::umask(077);       // what the app writes (sessions, keys) is only its own to read
 #endif
@@ -250,6 +250,10 @@ int main(int argc, char *argv[])
     qmlRegisterType<MpvObject>("PrivaTV.Core", 1, 0, "MpvObject");
 
     QQmlApplicationEngine engine;
+    auto *memory = new Memory(&engine, &app);
+    QObject::connect(memory, &Memory::shrink, addons, &AddonManager::shrink);
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Memory", memory);
+    Background::setup();
     engine.setNetworkAccessManagerFactory(new CachedNamFactory);
     i18n->setEngine(&engine);
     settings->setEngine(&engine);
@@ -279,34 +283,13 @@ int main(int argc, char *argv[])
     addons->refreshManifests();
     iptv->reload();
 
-    // A film starts: once it is under way, hand back the memory the menus
-    // used (freed JavaScript objects, the window's spare graphics caches,
-    // and the heap's empty pages), so the box has the most room for video.
     const auto turn = [] { Platform::playing(Playback::isActive() || Playback::isSideways()); };
     QObject::connect(Playback::instance(), &Playback::sidewaysChanged, &app, turn);
     turn();     // a phone's menus are upright from the start
     if (QScreen *s = app.primaryScreen())
         QObject::connect(s, &QScreen::geometryChanged, &app, turn);     // a folding phone opened or closed
-    QObject::connect(Playback::instance(), &Playback::activeChanged, &app, [&engine] {
+    QObject::connect(Playback::instance(), &Playback::activeChanged, &app, [] {
         Platform::playing(Playback::isActive() || Playback::isSideways());
-#ifdef Q_OS_ANDROID
-        // (Android has the memory, and a TV stood still often enough at the
-        // start of a film without the app also tidying up right then.)
-        return;
-#endif
-        if (!Playback::isActive())
-            return;
-        QTimer::singleShot(8000, &engine, [&engine] {
-            if (!Playback::isActive())
-                return;
-            engine.collectGarbage();
-            for (QObject *o : engine.rootObjects())
-                if (auto *w = qobject_cast<QQuickWindow *>(o))
-                    w->releaseResources();
-#if defined(__GLIBC__)
-            malloc_trim(0);
-#endif
-        });
     });
 
     return app.exec();

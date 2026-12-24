@@ -14,6 +14,7 @@ OUT=$(mkdir -p "$3" && cd "$3" && pwd)
 WORK=$(mktemp -d)
 MPV_AAR=1.1.0          # dev.jdtech.mpv:libmpv (mpv 0.42)
 MPV_TAG=v0.42.0        # headers of the same mpv
+FFMPEG_TAG=n9.0.2      # and of the ffmpeg inside it (checked below)
 BOOST=1.84.0
 LIBTORRENT=2.0.10      # the same as on the Linux box
 API=24
@@ -34,6 +35,19 @@ done
 for h in client.h render.h render_gl.h stream_cb.h; do
     curl -fsSL -o "$OUT/mpv/include/mpv/$h" "https://raw.githubusercontent.com/mpv-player/mpv/$MPV_TAG/include/mpv/$h"
 done
+
+echo "== ffmpeg headers"
+# (Its structures change between versions: they must be of the very same one.)
+grep -aq "FFmpeg version $FFMPEG_TAG" "$OUT/mpv/lib/$ABI/libavutil.so" \
+    || { echo "libmpv brings another ffmpeg than $FFMPEG_TAG: change FFMPEG_TAG"; exit 1; }
+if [ ! -f "$OUT/mpv/include/libavformat/avformat.h" ]; then
+    curl -fsSL -o "$WORK/ffmpeg.tar.gz" "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/$FFMPEG_TAG.tar.gz"
+    mkdir -p "$WORK/ffmpeg"
+    tar xzf "$WORK/ffmpeg.tar.gz" -C "$WORK/ffmpeg" --strip-components=1 --wildcards \
+        '*/libavformat/*.h' '*/libavcodec/*.h' '*/libavutil/*.h' '*/libswresample/*.h'
+    printf '#define AV_HAVE_BIGENDIAN 0\n#define AV_HAVE_FAST_UNALIGNED 1\n' > "$WORK/ffmpeg/libavutil/avconfig.h"
+    cp -r "$WORK"/ffmpeg/lib* "$OUT/mpv/include/"
+fi
 
 echo "== OpenSSL ($ABI)"
 git clone -q --depth 1 https://github.com/KDAB/android_openssl "$WORK/openssl"

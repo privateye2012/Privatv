@@ -103,10 +103,14 @@ FocusScope {
         if (!t || (/^(epis[óo]dio|episode|episodio|épisode)\s*\d+$/i.test(t) && mine && !/^(episode|epis[óo]dio)\s*\d+$/i.test(mine))) t = mine
         return (v.episode || v.number || "") + ". " + t
     }
-    function playEpisode(v) {
+    function start(videoId, videoTitle, onTv) {
+        if (onTv) Theme.nav.sendToTv({ meta: meta, videoId: videoId, videoTitle: videoTitle })
+        else Theme.nav.autoPlay(meta, videoId, videoTitle)
+    }
+    function playEpisode(v, onTv) {
         var name = epTitle(v, epInfo(v)).replace(/^\d+\. /, "")
         if (/^(episode|episódio|episodio|épisode)\s*\d+$/i.test(name)) name = ""
-        Theme.nav.autoPlay(meta, v.id, "T" + (v.season || 0) + "E" + (v.episode || v.number || 0) + (name ? " · " + name : ""))
+        start(v.id, "T" + (v.season || 0) + "E" + (v.episode || v.number || 0) + (name ? " · " + name : ""), onTv)
     }
     function toggleEpisodeSeen(v) {
         var seen = Library.isWatched(page.preview.id, v.id)
@@ -162,14 +166,14 @@ FocusScope {
             if (!Library.isWatched(page.preview.id, all[i].id)) return all[i]
         return all.length ? all[0] : null
     }
-    function playMain() {
+    function playMain(onTv) {
         if (resumeEntry && isSeries) {
-            Theme.nav.autoPlay(meta, resumeEntry.videoId, resumeEntry.videoTitle)
+            start(resumeEntry.videoId, resumeEntry.videoTitle, onTv)
         } else if (isSeries) {
             var n = nextUp()
-            if (n) playEpisode(n)
+            if (n) playEpisode(n, onTv)
         } else {
-            Theme.nav.autoPlay(meta, meta.id, meta.name)
+            start(meta.id, meta.name, onTv)
         }
     }
     // What the main button says: "Continuar · T2E5 · Title · faltam 23 min".
@@ -229,7 +233,7 @@ FocusScope {
         visible: !Theme.phone
 
         anchors.leftMargin: -Theme.px(100)
-        source: meta.background || preview.background || ""
+        source: Theme.seen(page, meta.background || preview.background || "")
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         sourceSize.width: 1280
@@ -468,7 +472,7 @@ FocusScope {
         opacity: page.loaded ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.slow } }
 
-        readonly property var items: [trailerAct, favAct, laterAct, shareAct, alertAct, seenAct, dropAct].filter(function(i) { return i.visible })
+        readonly property var items: [trailerAct, favAct, laterAct, tvAct, shareAct, alertAct, seenAct, dropAct].filter(function(i) { return i.visible })
         function enter() { if (items.length) items[0].forceActiveFocus() }
         function move(from, step) {
             var i = items.indexOf(from) + step
@@ -518,6 +522,15 @@ FocusScope {
                 caption: I18n.s.laterShort
                 hint: later ? I18n.s.laterRemove : I18n.s.laterAdd
                 onActivated: if (Library.toggleLater(page.meta)) Theme.nav.toast(I18n.s.laterDone)
+            }
+            // On a TV that has no JIMMY (its browser, or its own player).
+            CornerAction {
+                id: tvAct
+                visible: System.touchScreen && !Theme.phone
+                symbol: "tv"
+                caption: I18n.s.tvSendShort
+                hint: I18n.s.tvSend
+                onActivated: page.playMain(true)
             }
             // Send it to a friend's chat or list.
             CornerAction {
@@ -762,7 +775,7 @@ FocusScope {
                     clip: true
                     Image {
                         anchors.fill: parent; anchors.margins: parent.border.width
-                        source: modelData.thumbnail || ep.info.still || ""
+                        source: Theme.seen(page, modelData.thumbnail || ep.info.still || "")
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         sourceSize.width: 400
@@ -881,7 +894,7 @@ FocusScope {
                     height: width * 0.62
                     Image {
                         anchors.fill: parent
-                        source: page.meta.background || page.preview.background || page.meta.poster || ""
+                        source: Theme.seen(page, page.meta.background || page.preview.background || page.meta.poster || "")
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         sourceSize.width: 1000
@@ -961,6 +974,27 @@ FocusScope {
                     detail: page.mainDetail()
                     progress: page.mainProgress()
                     onClicked: page.playMain()
+                }
+                // The same, on a TV that has no JIMMY.
+                Item {
+                    visible: System.touchScreen
+                    x: Theme.px(30)
+                    width: parent.width - Theme.px(60); height: Theme.px(76)
+                    opacity: onTvTap.pressed ? 0.6 : 1
+                    Row {
+                        id: onTv
+                        x: Theme.px(16)         // (its symbol under the ▶)
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Theme.px(36)
+                        LineIcon { width: Theme.px(40); height: width; name: "tv"; color: Theme.accent2; anchors.verticalCenter: parent.verticalCenter }
+                        Text {
+                            textFormat: Text.PlainText
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: I18n.s.tvSend
+                            color: Theme.text; font.pixelSize: Theme.fontNormal
+                        }
+                    }
+                    MouseArea { id: onTvTap; anchors.fill: parent; onClicked: page.playMain(true) }
                 }
 
                 Text {
@@ -1063,7 +1097,7 @@ FocusScope {
                             clip: true
                             Image {
                                 anchors.fill: parent
-                                source: pep.modelData.thumbnail || pep.info.still || ""
+                                source: Theme.seen(page, pep.modelData.thumbnail || pep.info.still || "")
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
                                 sourceSize.width: 400

@@ -114,6 +114,10 @@ Canvas {
             c.moveTo(w * 0.1, h * 0.22); c.lineTo(w * 0.9, h * 0.22); c.lineTo(w * 0.9, h * 0.72)
             c.lineTo(w * 0.1, h * 0.72); c.closePath()
             c.moveTo(w * 0.34, h * 0.86); c.lineTo(w * 0.66, h * 0.86)
+        } else if (name === "phone") {
+            c.moveTo(w * 0.3, h * 0.1); c.lineTo(w * 0.7, h * 0.1); c.lineTo(w * 0.7, h * 0.9)
+            c.lineTo(w * 0.3, h * 0.9); c.closePath()
+            c.moveTo(w * 0.45, h * 0.77); c.lineTo(w * 0.55, h * 0.77)
         } else if (name === "game") {
             c.moveTo(w * 0.3, h * 0.3); c.lineTo(w * 0.7, h * 0.3)
             c.bezierCurveTo(w * 0.95, h * 0.3, w * 0.98, h * 0.78, w * 0.82, h * 0.78)

@@ -13,6 +13,8 @@
 #include "settings.h"
 #include "sourcestats.h"
 #include "torrentengine.h"
+#include "background.h"
+#include "systemcontrol.h"
 
 #include <QDateTime>
 #include <QFileInfo>
@@ -20,6 +22,7 @@
 
 #include <QFile>
 #include <QGuiApplication>
+#include <QJSValue>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -41,6 +44,24 @@ RemoteServer::RemoteServer(Settings *settings, AddonManager *addons, Iptv *iptv,
         if (key == QLatin1String("remoteEnabled") || key == QLatin1String("remotePort"))
             restart();
     });
+    connect(dlna, &Dlna::devicesChanged, this, &RemoteServer::updateTvs);
+    m_tvTimer = new QTimer(this);
+    m_tvTimer->setInterval(2000);
+    connect(m_tvTimer, &QTimer::timeout, this, [this] {
+        const QString target = m_tv;
+        if (target.startsWith(QLatin1String("web:"))) {
+            // (The page says how it is every few seconds, and at once when
+            // something changes. Silent for long: it was closed.)
+            const auto it = m_receivers.constFind(target.mid(4));
+            if (it == m_receivers.constEnd() || QDateTime::currentMSecsSinceEpoch() - it->lastSeen > 45000)
+                setTvState({{"state", "GONE"}});
+            return;
+        }
+        m_dlna->position(target.mid(5), [this, target](double pos, double dur, QString state) {
+            if (m_tv == target && !state.isEmpty())
+                setTvState({{"state", state}, {"position", pos}, {"duration", dur}});
+        });
+    });
     restart();
 }
 
@@ -54,7 +75,11 @@ void RemoteServer::restart()
     if (m_settings->value("remoteEnabled").toBool()) {
         m_server = new QTcpServer(this);
         const quint16 port = quint16(m_settings->value("remotePort").toInt());
-        if (!m_server->listen(QHostAddress::AnyIPv4, port)) {
+        // (Taken by another app: one of the next.)
+        bool open = false;
+        for (quint16 p = port; !open && p < port + 5; ++p)
+            open = m_server->listen(QHostAddress::AnyIPv4, p);
+        if (!open) {
             qWarning("PrivaTV: phone remote could not listen on port %u: %s", port,
                      qPrintable(m_server->errorString()));
         }
@@ -161,10 +186,30 @@ static QString hidden(const QString &key)
     return key.isEmpty() ? key : kHidden + (key.size() > 12 ? key.right(4) : QString());
 }
 
+// A TV's own browser (or a console's), by what it says it is.
+static bool isTvBrowser(const QByteArray &agent)
+{
+    const QByteArray a = agent.toLower();
+    for (const char *k : {"vidaa", "smart-tv", "smarttv", "smart tv", "hbbtv", "web0s", "netcast", "bravia", "nettv",
+                          "philipstv", "viera", "roku", "googletv", "android tv", "androidtv", "crkey"})
+        if (a.contains(k))
+            return true;
+    if (a.contains("mobile"))
+        return false;               // (some of these make phones too)
+    for (const char *k : {"hisense", "tizen", "aquos", "toshiba", "sharp", "aftb", "aftm", "aftt", "afts", "playstation", "xbox"})
+        if (a.contains(k))
+            return true;
+    return false;
+}
+
 void RemoteServer::handle(QTcpSocket *s, const Request &r)
 {
-    if (r.method == "GET" && (r.path == "/" || r.path == "/index.html" || r.path == "/tv")) {
-        QFile f(r.path == "/tv" ? QStringLiteral(":/PrivaTV/web/tv.html") : QStringLiteral(":/PrivaTV/web/remote.html"));
+    const bool front = r.path == "/" || r.path == "/index.html";
+    if (r.method == "GET" && (front || r.path == "/tv" || r.path == "/remote")) {
+        // Typing the address is enough on a TV: it gets the TV's page, and a
+        // phone gets the remote. (Of a phone, nobody wants a remote.)
+        const bool tv = r.path == "/tv" || (front && (SystemControl::touchScreen() || isTvBrowser(r.headers.value("user-agent"))));
+        QFile f(tv ? QStringLiteral(":/PrivaTV/web/tv.html") : QStringLiteral(":/PrivaTV/web/remote.html"));
         f.open(QIODevice::ReadOnly);
         reply(s, 200, f.readAll(), "text/html; charset=utf-8");
         return;
@@ -376,9 +421,12 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
                 return true;
             }
         }
+        const bool isNew = !m_receivers.contains(id);
         Receiver &rc = m_receivers[id];
         rc.name = QString::fromUtf8(r.query.value("name")).left(60);
         rc.lastSeen = QDateTime::currentMSecsSinceEpoch();
+        if (isNew || m_tvs.isEmpty())
+            updateTvs();
         if (!rc.queue.isEmpty()) {
             replyJson(s, rc.queue.takeFirst());
             return true;
@@ -386,6 +434,16 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
         if (rc.waiting)
             replyJson(rc.waiting, QJsonObject());
         rc.waiting = s;
+        // The page was closed (or the TV turned off): off the list in a
+        // moment, unless it asks again.
+        connect(s, &QTcpSocket::disconnected, this, [this, s, id] {
+            const auto it = m_receivers.find(id);
+            if (it == m_receivers.end() || it->waiting != s)
+                return;
+            it->waiting = nullptr;
+            it->lastSeen = QDateTime::currentMSecsSinceEpoch() - 36000;
+            QTimer::singleShot(4500, this, &RemoteServer::updateTvs);
+        });
         QTimer::singleShot(25000, this, [this, sock, id] {
             auto it = m_receivers.find(id);
             if (sock && it != m_receivers.end() && it->waiting == sock) {
@@ -402,6 +460,10 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
         if (it != m_receivers.end()) {
             it->status = b;
             it->lastSeen = QDateTime::currentMSecsSinceEpoch();
+            if (m_tv == QLatin1String("web:") + it.key())
+                setTvState(QVariantMap{{"state", b["state"].toString()}, {"position", b["position"].toDouble()},
+                                       {"duration", b["duration"].toDouble()}, {"reason", b["reason"].toString()},
+                                       {"go", b["go"].toDouble()}});
         }
         reply(s, 200, R"({"ok":true})");
         return true;
@@ -678,7 +740,6 @@ bool RemoteServer::handleCast(QTcpSocket *s, const Request &r, const QJsonObject
             done(false, QStringLiteral("sem link"));
             return true;
         }
-        const QString title = body["title"].toString(meta["name"].toString());
         if (target == QLatin1String("box")) {
             emit playRequested(QVariantMap{{"url", url}, {"headers", headers}, {"title", meta["name"].toString()},
                                            {"subtitle", body["videoTitle"].toString()},
@@ -687,39 +748,7 @@ bool RemoteServer::handleCast(QTcpSocket *s, const Request &r, const QJsonObject
             done(true, QString());
             return true;
         }
-        if (target.startsWith(QLatin1String("web:"))) {
-            QJsonObject cmd = body;
-            cmd["action"] = "play";
-            QJsonObject st2 = st;
-            st2["lanUrl"] = m_engine->lanUrl(url, headers);
-            m_engine->allow(body["subtitle"].toObject()["url"].toString());
-            cmd["stream"] = st2;
-            pushToReceiver(target.mid(4), cmd);
-            done(m_receivers.contains(target.mid(4)), QString());
-            return true;
-        }
-        if (target.startsWith(QLatin1String("dlna:"))) {
-            QString lan = m_engine->lanUrl(url, headers);
-            QString subUrl;
-            const QString sub = body["subtitle"].toObject()["url"].toString();
-            if (!sub.isEmpty()) {
-                m_engine->allow(sub);
-                QUrlQuery q;
-                q.addQueryItem("u", QString::fromUtf8(QUrl::toPercentEncoding(sub)));
-                q.addQueryItem("fmt", "srt");
-                q.addQueryItem("t", QString::fromLatin1(m_engine->token()));
-                subUrl = QStringLiteral("http://%1:%2/sub?%3").arg(Lan::address()).arg(m_engine->port())
-                             .arg(q.toString(QUrl::FullyEncoded));
-                // Samsung reads the subtitle from a header on the video.
-                if (QUrl(lan).port() == m_engine->port())
-                    lan += (lan.contains(QLatin1Char('?')) ? QStringLiteral("&sub=") : QStringLiteral("?sub="))
-                           + QString::fromUtf8(QUrl::toPercentEncoding(subUrl));
-            }
-            m_dlna->cast(target.mid(5), lan, title, mimeGuess(st["title"].toString() + QLatin1Char(' ') + url), subUrl,
-                         done);
-            return true;
-        }
-        done(false, QStringLiteral("destino desconhecido"));
+        playOn(target, body, done);
         return true;
     }
     if (r.path == "/api/cast/control") {
@@ -745,6 +774,130 @@ bool RemoteServer::handleCast(QTcpSocket *s, const Request &r, const QJsonObject
         return true;
     }
     return false;
+}
+
+// To a TV: the page in its browser ("web:<id>") or its own player ("dlna:<id>").
+void RemoteServer::playOn(const QString &target, const QJsonObject &body, std::function<void(bool, QString)> done)
+{
+    QJsonObject st = body["stream"].toObject();
+    const QString url = st["url"].toString();
+    QStringList headers;
+    for (const QJsonValue &v : st["headers"].toArray())
+        headers << v.toString();
+    const QString sub = body["subtitle"].toObject()["url"].toString();
+    m_engine->allow(sub);
+    if (target.startsWith(QLatin1String("web:"))) {
+        QJsonObject cmd = body;
+        cmd["action"] = "play";
+        st["lanUrl"] = m_engine->lanUrl(url, headers);
+        cmd["stream"] = st;
+        pushToReceiver(target.mid(4), cmd);
+        done(m_receivers.contains(target.mid(4)), QString());
+        return;
+    }
+    if (target.startsWith(QLatin1String("dlna:"))) {
+        QString lan = m_engine->lanUrl(url, headers);
+        QString subUrl;
+        if (!sub.isEmpty()) {
+            QUrlQuery q;
+            q.addQueryItem("u", QString::fromUtf8(QUrl::toPercentEncoding(sub)));
+            q.addQueryItem("fmt", "srt");
+            const double shift = -body["subtitle"].toObject()["delay"].toDouble();
+            if (shift != 0)
+                q.addQueryItem("shift", QString::number(shift, 'f', 2));
+            q.addQueryItem("t", QString::fromLatin1(m_engine->token()));
+            subUrl = QStringLiteral("http://%1:%2/sub?%3").arg(Lan::address()).arg(m_engine->port())
+                         .arg(q.toString(QUrl::FullyEncoded));
+            // Samsung reads the subtitle from a header on the video.
+            if (QUrl(lan).port() == m_engine->port())
+                lan += (lan.contains(QLatin1Char('?')) ? QStringLiteral("&sub=") : QStringLiteral("?sub="))
+                       + QString::fromUtf8(QUrl::toPercentEncoding(subUrl));
+        }
+        const QString title = body["title"].toString(body["meta"].toObject()["name"].toString());
+        m_dlna->cast(target.mid(5), lan, title, mimeGuess(st["title"].toString() + QLatin1Char(' ') + url), subUrl, done);
+        return;
+    }
+    done(false, QStringLiteral("destino desconhecido"));
+}
+
+// ---------------------------------------------------------------- this device sends to a TV
+
+QString RemoteServer::tvAddress() const
+{
+    return running() ? QStringLiteral("%1:%2").arg(Lan::address()).arg(m_server->serverPort()) : QString();
+}
+
+void RemoteServer::updateTvs()
+{
+    QVariantList out;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (auto it = m_receivers.cbegin(); it != m_receivers.cend(); ++it)
+        if (now - it->lastSeen < 40000)
+            out.append(QVariantMap{{"id", QString(QStringLiteral("web:") + it.key())},
+                                   {"name", it->name.isEmpty() ? QStringLiteral("TV") : it->name}, {"kind", "web"}});
+    for (const QVariant &v : m_dlna->devices()) {
+        const QVariantMap d = v.toMap();
+        out.append(QVariantMap{{"id", QString(QStringLiteral("dlna:") + d["id"].toString())}, {"name", d["name"]}, {"kind", "dlna"}});
+    }
+    if (out == m_tvs)
+        return;
+    m_tvs = out;
+    emit tvsChanged();
+}
+
+void RemoteServer::findTvs()
+{
+    m_dlna->discover();
+    updateTvs();
+    emit tvsChanged();      // (the address, too: the Wi-Fi may have changed)
+}
+
+void RemoteServer::setTvState(const QVariantMap &state)
+{
+    m_tvState = state;
+    emit tvStateChanged();
+}
+
+void RemoteServer::sendToTv(const QString &target, const QVariantMap &what)
+{
+    m_tv = target;
+    m_tvState = {{"state", "LOADING"}};
+    m_tvTimer->start();
+    QJsonObject body = QJsonObject::fromVariantMap(what);
+    body["app"] = true;
+    // (Only what the page shows: a series' whole list of episodes is not.)
+    body["meta"] = slimItem(what.value("meta").toMap());
+    body["stream"] = QJsonObject{{"url", body["url"]}, {"headers", body["headers"]}, {"title", body["sourceTitle"]}};
+    body.remove("url");
+    body.remove("headers");
+    Background::keep(true, what.value("title").toString());
+    playOn(target, body, [this, target](bool ok, const QString &message) {
+        if (m_tv == target)
+            emit tvAnswered(ok, message);
+    });
+}
+
+void RemoteServer::tvControl(const QString &action, const QVariant &given)
+{
+    // (A list or an object from QML arrives as a JS value.)
+    const QVariant value = given.metaType() == QMetaType::fromType<QJSValue>() ? given.value<QJSValue>().toVariant() : given;
+    if (m_tv.startsWith(QLatin1String("web:"))) {
+        if (action == QLatin1String("subs"))
+            for (const QVariant &v : value.toMap().value("list").toList())
+                m_engine->allow(v.toMap().value("url").toString());
+        pushToReceiver(m_tv.mid(4), QJsonObject{{"action", action}, {"value", QJsonValue::fromVariant(value)}});
+    } else if (m_tv.startsWith(QLatin1String("dlna:"))) {
+        m_dlna->control(m_tv.mid(5), action, value.toDouble(), [](bool, QString) {});
+    }
+}
+
+void RemoteServer::leaveTv(bool stop)
+{
+    if (stop && !m_tv.isEmpty())
+        tvControl(QStringLiteral("stop"));
+    m_tv.clear();
+    m_tvTimer->stop();
+    Background::keep(false, QString());
 }
 
 void RemoteServer::sendKey(const QByteArray &name)

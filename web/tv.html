@@ -7,7 +7,7 @@
 <link rel="icon" href="/logo.png">
 <!--
   JIMMY for any TV with a web browser (Hisense VIDAA, Samsung, LG, Philips,
-  Android TV...): open http://<box-ip>:8080/tv. Works with the TV's own
+  Android TV...): open http://<box-or-phone-ip>:8080. Works with the TV's own
   remote (arrows, OK, back) and as a "receiver" the phone can send videos to.
   Plain ES5 on purpose: TV browsers are often old.
 -->
@@ -68,8 +68,10 @@
   /* player */
   #player { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #000; z-index: 30; }
   #video { width: 100%; height: 100%; background: #000; }
+  #backdrop { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #0d0e14 center/cover no-repeat; opacity: .45; }
   #subs { position: absolute; left: 10%; right: 10%; bottom: 8%; text-align: center; font-size: 2.1rem; line-height: 1.3;
     color: #fff; text-shadow: 0 0 .25rem #000, 0 0 .25rem #000, .1rem .1rem .2rem #000; pointer-events: none; z-index: 2; }
+  #subs.up { bottom: 23%; }     /* above the bar while it shows */
   #subs span { background: rgba(0,0,0,.35); padding: 0 .4rem; border-radius: .3rem; }
   #osd { position: absolute; left: 0; right: 0; bottom: 0; padding: 2rem 3rem; z-index: 3;
     background: linear-gradient(0deg, rgba(0,0,0,.85), rgba(0,0,0,0)); transition: opacity .3s; }
@@ -113,6 +115,7 @@
 
 <div id="player" class="hidden">
   <video id="video" preload="auto" playsinline></video>
+  <div id="backdrop" class="hidden"></div>
   <div id="subs"></div>
   <div id="spinner" class="hidden"></div>
   <div id="status"></div>
@@ -151,6 +154,9 @@ function post(url, body) {
   var x = new XMLHttpRequest(); x.open("POST", url, true);
   x.setRequestHeader("Content-Type", "application/json"); x.send(JSON.stringify(body));
 }
+// (Some TV browsers have no storage, or refuse it.)
+function kept(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function keep(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function toast(msg) { var t = $("toast"); t.textContent = msg; t.className = "on"; clearTimeout(t._h); t._h = setTimeout(function () { t.className = ""; }, 2200); }
 function fmtTime(s) {
   s = Math.max(0, Math.floor(s || 0));
@@ -392,88 +398,162 @@ function openStreams(videoId, title) {
 // ------------------------------------------------------------ player
 var P = null; // current playback
 function play(req) {
-  var s = req.stream;
+  var s = req.stream, meta = req.meta || {};
   P = { req: req, src: s.url, headers: s.headers || [], lan: s.lanUrl || s.url, offset: 0, duration: 0, remux: false,
-        audio: 0, audioTracks: [], acopy: false, subs: [], cues: [], subIndex: -1, seekTo: null };
-  zone = "player"; $("player").className = ""; $("pTitle").textContent = req.title || (req.meta && req.meta.name) || "";
-  $("video").removeAttribute("src"); $("subs").innerHTML = "";
-  setStatus("A preparar o vídeo…", true); showOsd();
-  probe(function () { start(0); });
-  loadSubtitles();
+        audio: 0, audioTracks: [], acopy: false, subs: [], cues: [], subIndex: -1, seekTo: null, gen: 0, begun: false,
+        again: [], delay: +req.subDelay || 0, speed: +req.subSpeed || 1, state: "LOADING" };
+  zone = "player"; $("player").className = "";
+  $("pTitle").textContent = (req.title || meta.name || "") + (req.videoTitle && req.videoTitle !== (req.title || meta.name) ? " · " + req.videoTitle : "");
+  $("subs").innerHTML = ""; lastCue = "";
+  $("subs").style.fontSize = (2.1 * (+req.subScale || 1)).toFixed(2) + "rem";
+  var art = cssUrl(meta.background);
+  $("backdrop").style.backgroundImage = art ? "url('" + art + "')" : "none"; $("backdrop").className = "";
+  clearVideo(); updateBar(+req.position || 0);
+  setStatus("A preparar o vídeo…", true); showOsd(); sendStatus();
+  var mine = P;
+  probe(function () { if (P === mine) start(+req.position || 0); });
+  if (!req.app) loadSubtitles();   // (the app sends its own)
+}
+function clearVideo() { var v = $("video"); try { v.pause(); } catch (e) {} v.removeAttribute("src"); try { v.load(); } catch (e2) {} }
+// This source does not play here: the app, if it sent it, tries another.
+function fail(reason) {
+  if (!P) return;
+  P.state = "ERROR"; P.reason = reason; clearTimeout(P.stuck); clearVideo();
+  setStatus(P.req.app ? "Esta fonte não dá nesta TV. A tentar outra…" : "Não foi possível reproduzir esta fonte. Experimenta outra.", !!P.req.app);
+  sendStatus();
 }
 function hdrQuery() { var q = ""; each(P.headers, function (h) { q += "&h=" + enc(h); }); return q; }
 function probe(done) {
-  if (!media) { get("/api/media", function (d) { media = d; probe(done); }); return; }
+  var mine = P;
+  if (!media) {
+    get("/api/media", function (d) {
+      if (P !== mine) return;
+      if (!d || !d.base) { fail("network"); return; }
+      media = d; probe(done);
+    });
+    return;
+  }
   get(media.base + "/probe?t=" + media.token + "&src=" + enc(P.src) + hdrQuery(), function (d) {
+    if (P !== mine) return;
     var v = null, a = [];
     each((d && d.streams) || [], function (st) { if (st.codec_type === "video" && !v) v = st; if (st.codec_type === "audio") a.push(st); });
     var fmt = (d && d.format && d.format.format_name) || "";
     P.duration = (d && d.format && parseFloat(d.format.duration)) || 0;
     P.audioTracks = a;
     // Prefer Portuguese audio, else the first track.
-    each(a, function (t, i) { var l = (t.tags && t.tags.language) || ""; if ((l === "por" || l === "pt") && !P._audioPicked) { P.audio = i; P._audioPicked = true; } });
+    var want = (P.req.audioLang || "por,pt").split(","), best = 99;
+    each(a, function (t, i) { var r = want.indexOf((t.tags && t.tags.language) || "?"); if (r >= 0 && r < best) { best = r; P.audio = i; } });
     var vOk = v && (v.codec_name === "h264" || v.codec_name === "hevc" && canHevc());
     var aCodec = a[P.audio] ? a[P.audio].codec_name : "";
     var aOk = !a.length || aCodec === "aac" || aCodec === "mp3";
     P.acopy = aCodec === "aac";
     // MP4 that the TV can play as is: hand it over directly (native seeking).
     P.remux = !(fmt.indexOf("mp4") >= 0 && vOk && aOk && P.audio === 0 && !P.headers.length && P.lan.indexOf("https:") !== 0);
-    if (!v && d === null) P.remux = true;
+    if (!v && P.req.app) { fail("open"); return; }           // dead link, or nothing to see in it
+    if (!v) P.remux = true;
+    if (v && v.codec_name !== "h264" && !(v.codec_name === "hevc" && canHevc()) && !(v.codec_name === "av1" && canAv1())) { fail("codec"); return; }
     done();
   }, 60000);
 }
+function canAv1() { var t = document.createElement("video"); return !!(t.canPlayType && t.canPlayType('video/mp4; codecs="av01.0.08M.08"')); }
 function canHevc() {
   var t = document.createElement("video");
   return !!(t.canPlayType && (t.canPlayType('video/mp4; codecs="hvc1"') || t.canPlayType('video/mp4; codecs="hev1"')));
 }
-function start(at) {
-  var v = $("video");
-  P.offset = P.remux ? at : 0;
-  var url = P.remux
-    ? media.base + "/remux?t=" + media.token + "&src=" + enc(P.src) + hdrQuery() + "&ss=" + at.toFixed(1) + "&audio=" + P.audio + (P.acopy ? "&acopy=1" : "")
-    : P.lan;
-  setStatus("A carregar…", true);
-  v.src = url;
-  if (!P.remux && at) { v.addEventListener("loadedmetadata", function once() { v.removeEventListener("loadedmetadata", once); v.currentTime = at; }); }
-  var pr = v.play(); if (pr && pr.catch) pr.catch(function () { setStatus("Prime OK para começar", false); });
+// `past`: going forward from there. Where a film's starting points are far
+// apart, the one before `at` may be where it already was (or earlier): then
+// the next one is looked for, or +10 would never move.
+function start(at, past) {
+  var v = $("video"), mine = P, gen = ++P.gen;
+  P.state = "LOADING"; setStatus("A carregar…", true);
+  var go = function (from) {
+    if (P !== mine || P.gen !== gen) return;
+    P.wanted = null;
+    P.offset = P.remux ? from : 0;
+    v.src = P.remux
+      ? media.base + "/remux?t=" + media.token + "&src=" + enc(P.src) + hdrQuery() + "&ss=" + at.toFixed(1) + "&audio=" + P.audio + (P.acopy ? "&acopy=1" : "")
+      : P.lan;
+    if (!P.remux && at) { v.addEventListener("loadedmetadata", function once() { v.removeEventListener("loadedmetadata", once); v.currentTime = at; }); }
+    var pr = v.play();
+    if (pr && pr.catch) pr.catch(function (e) { if (P === mine && P.gen === gen && e && e.name === "NotAllowedError") { P.state = "PAUSED_PLAYBACK"; P.reason = "ok"; setStatus("Prime OK no comando para começar", false); sendStatus(); } });
+    watch();
+  };
+  updateBar(at);
+  if (!P.remux || at < 1) { go(0); return; }
+  // The picture can only start at certain points: ask at which one, so that
+  // the subtitles agree with it. (The film is let go first: one reader at a time.)
+  P.wanted = at; clearVideo();
+  var tries = 0, ask = function () {
+    get(media.base + "/seek?t=" + media.token + "&src=" + enc(P.src) + hdrQuery() + "&ss=" + at.toFixed(1), function (d) {
+      if (P !== mine || P.gen !== gen) return;
+      var from = d && typeof d.start === "number" ? d.start : at;
+      if (past != null && from < past + 1 && at > past && ++tries < 4 && at + 10 * tries < duration() - 5) {
+        at += 10 * tries; ask();
+      } else go(from);
+    }, 20000);
+  };
+  ask();
 }
-function now() { return P ? P.offset + ($("video").currentTime || 0) : 0; }
+// Stopped loading for long: opened again where it was.
+function watch() {
+  var mine = P; clearTimeout(P.stuck);
+  if (!P.req.app && !P.begun) return;
+  P.stuck = setTimeout(function () { if (P === mine) retry("stuck"); }, P.begun ? 25000 : 90000);
+}
+// Once more from the same place, but not for ever.
+function retry(reason) {
+  var t = Date.now(), at = P.wanted != null ? P.wanted : Math.max(now(), P.begun ? 0 : +P.req.position || 0);
+  P.again = P.again.filter(function (x) { return t - x < 90000; });
+  if (P.again.length >= (P.begun ? 3 : 1)) { fail(reason); return; }
+  P.again.push(t); start(at);
+}
+function now() { return !P ? 0 : P.wanted != null ? P.wanted : P.offset + ($("video").currentTime || 0); }
 function duration() { var d = $("video").duration; return P && P.duration ? P.duration : (isFinite(d) ? d : 0); }
 function setStatus(t, spin) { $("status").textContent = t || ""; $("spinner").className = spin ? "" : "hidden"; }
 var osdTimer = null;
-function showOsd() { $("osd").style.opacity = 1; clearTimeout(osdTimer); osdTimer = setTimeout(function () { if (P && !$("video").paused) $("osd").style.opacity = 0; }, 4000); }
+function showOsd() {
+  $("osd").style.opacity = 1; $("subs").className = "up"; clearTimeout(osdTimer);
+  osdTimer = setTimeout(function () { if (P && !$("video").paused) { $("osd").style.opacity = 0; $("subs").className = ""; } }, 4000);
+}
 function seekBy(d) {
   if (!P) return;
   P.seekTo = Math.max(0, Math.min((P.seekTo != null ? P.seekTo : now()) + d, Math.max(0, duration() - 5)));
   updateBar(P.seekTo); showOsd();
   clearTimeout(P.seekTimer);
   P.seekTimer = setTimeout(function () {   // wait for the key to be let go
-    var t = P.seekTo; P.seekTo = null;
-    if (P.remux) start(t); else $("video").currentTime = t;
+    var t = P.seekTo; P.seekTo = null; seekTo(t);
   }, 700);
 }
+function seekTo(t) { var was = now(); if (P.remux) start(t, t > was ? was : null); else $("video").currentTime = t; sendStatus(); }
 function updateBar(t) {
   var d = duration(); t = t != null ? t : now();
   $("barFill").style.width = (d ? Math.min(100, t / d * 100) : 0) + "%";
   $("tNow").textContent = fmtTime(t); $("tDur").textContent = fmtTime(d);
 }
-function stopPlayer() {
-  var v = $("video"); v.pause(); v.removeAttribute("src"); try { v.load(); } catch (e) {}
+function stopPlayer(ended) {
+  if (P) clearTimeout(P.stuck);
+  var at = now(), was = P; clearVideo();
   P = null; $("player").className = "hidden"; setStatus("", false);
-  zone = detail ? "detail" : "rows"; sendStatus("stopped");
+  zone = detail ? "detail" : "rows"; sendStatus(ended === true ? "ENDED" : "STOPPED", was, at);
 }
 (function () {
   var v = $("video");
-  v.addEventListener("waiting", function () { setStatus("", true); });
-  v.addEventListener("playing", function () { setStatus("", false); showOsd(); });
-  v.addEventListener("pause", function () { showOsd(); });
-  v.addEventListener("timeupdate", function () { if (P && P.seekTo == null) updateBar(); renderSub(); });
-  v.addEventListener("ended", function () { if (P && (!duration() || now() > duration() - 30)) stopPlayer(); });
-  v.addEventListener("error", function () {
+  v.addEventListener("waiting", function () { if (P && P.state !== "ERROR") { setStatus("", true); if (P.begun) P.state = "LOADING"; watch(); } });
+  v.addEventListener("playing", function () {
     if (!P) return;
-    if (!P.remux) { P.remux = true; start(now()); return; } // direct play failed: repackage it
-    setStatus("Não foi possível reproduzir esta fonte. Experimenta outra.", false);
+    P.begun = true; P.state = "PLAYING"; P.reason = ""; clearTimeout(P.stuck);
+    setStatus("", false); $("backdrop").className = "hidden"; showOsd(); sendStatus();
   });
+  v.addEventListener("pause", function () { if (P && P.begun && P.state !== "ERROR" && P.wanted == null && !v.ended && v.getAttribute("src")) { P.state = "PAUSED_PLAYBACK"; showOsd(); sendStatus(); } });
+  v.addEventListener("timeupdate", function () { if (P && P.seekTo == null) updateBar(); if (P && P.state === "PLAYING") clearTimeout(P.stuck); renderSub(); });
+  v.addEventListener("ended", function () { if (!P) return; if (!duration() || now() > duration() - 30) stopPlayer(true); else retry("cut"); });
+  v.addEventListener("error", function () {
+    if (!P || P.state === "ERROR" || !v.getAttribute("src")) return;
+    if (!P.remux) { P.remux = true; start(Math.max(now(), +P.req.position || 0)); return; } // direct play failed: repackage it
+    retry("play");
+  });
+  // (timeupdate comes four times a second: too few for a subtitle to be exact)
+  setInterval(function () { if (P && P.cues.length && P.state === "PLAYING") renderSub(); }, 80);
 })();
 function playerKey(k) {
   var v = $("video");
@@ -487,6 +567,10 @@ function playerMenu() {
   var items = [{ label: "Legendas: desligadas", act: function () { P.subIndex = -1; P.cues = []; renderSub(); closePanel(); } }];
   var names = { por: "Português (PT)", pt: "Português (PT)", pob: "Português (BR)", pb: "Português (BR)", eng: "English", spa: "Español", fre: "Français" };
   each(P.subs, function (s, i) { items.push({ label: "Legendas: " + (names[s.lang] || s.lang) + " " + (i + 1) + (i === P.subIndex ? "  ✓" : ""), act: function () { pickSub(i); closePanel(); } }); });
+  if (P.subIndex >= 0) {
+    items.push({ label: "Legendas mais cedo (−0,5 s)", sub: "agora: " + P.delay.toFixed(1).replace(".", ",") + " s", act: function () { nudge(-0.5); } });
+    items.push({ label: "Legendas mais tarde (+0,5 s)", act: function () { nudge(0.5); } });
+  }
   each(P.audioTracks, function (a, i) {
     var l = (a.tags && (a.tags.title || a.tags.language)) || ("Faixa " + (i + 1));
     items.push({ label: "Áudio: " + l + " (" + a.codec_name + ")" + (i === P.audio ? "  ✓" : ""), act: function () {
@@ -494,6 +578,7 @@ function playerMenu() {
   });
   openPanel("Legendas e áudio", items, P.subIndex + 1);
 }
+function nudge(by) { P.delay = Math.round((P.delay + by) * 10) / 10; renderSub(); toast("Legendas " + (P.delay > 0 ? "+" : "") + P.delay.toFixed(1).replace(".", ",") + " s"); sendStatus(); }
 
 // ------------------------------------------------------------ subtitles
 function loadSubtitles() {
@@ -509,11 +594,12 @@ function loadSubtitles() {
 }
 function pickSub(i) {
   var s = P.subs[i], mine = P;
-  P.subIndex = i; P.cues = [];
+  P.subIndex = i; P.cues = []; P.cueAt = 0;
+  if (!s) { renderSub(); return; }
   var go = function () {
     getText(media.base + "/sub?fmt=srt&t=" + media.token + "&u=" + enc(s.url), function (txt) {
-      if (P !== mine) return;
-      P.cues = parseSrt(txt); renderSub();
+      if (P !== mine || P.subIndex !== i) return;
+      P.cues = parseSrt(txt); P.cueAt = 0; renderSub();
       if (P.cues.length) toast("Legendas: " + (s.lang || ""));
     });
   };
@@ -529,48 +615,67 @@ function parseSrt(txt) {
     text = lines.slice(idx + 1).join("\n");
     out.push({ a: a, z: z, t: text });
   });
+  out.sort(function (x, y) { return x.a - y.a; });
   return out;
 }
 var lastCue = null;
 function renderSub() {
-  if (!P || !P.cues.length) { if (lastCue !== "") { $("subs").innerHTML = ""; lastCue = ""; } return; }
-  var t = now(), cue = null;
-  for (var i = 0; i < P.cues.length; i++) { if (P.cues[i].a <= t && t <= P.cues[i].z) { cue = P.cues[i]; break; } if (P.cues[i].a > t) break; }
-  var html = cue ? "<span>" + esc(cue.t).replace(/&lt;(\/?)(i|b|u)&gt;/g, "<$1$2>").replace(/\n/g, "<br>") + "</span>" : "";
+  if (!P || !P.begun || !P.cues.length) { if (lastCue !== "") { $("subs").innerHTML = ""; lastCue = ""; } return; }
+  // (from the one shown last on: the whole list each time is work for a TV)
+  var t = (now() - P.delay) / P.speed, on = [], c = P.cues, i = P.cueAt || 0;
+  if (i && c[i] && c[i].a > t) i = 0;
+  while (i < c.length && c[i].z < t && (!c[i + 1] || c[i + 1].a <= t)) i++;
+  P.cueAt = i;
+  for (var j = i; j < c.length && c[j].a <= t; j++) if (t <= c[j].z) on.push(c[j].t);
+  var html = on.length ? "<span>" + esc(on.join("\n")).replace(/&lt;(\/?)(i|b|u)&gt;/g, "<$1$2>").replace(/&lt;\/?font[^&]*&gt;|\{\\[^}]*\}/g, "").replace(/\n/g, "<br>") + "</span>" : "";
   if (html !== lastCue) { $("subs").innerHTML = html; lastCue = html; }
 }
 
 // ------------------------------------------------------------ receiver (phone -> TV)
-var rxId = localStorage.getItem("privatv-rx") || ("tv" + Math.random().toString(36).slice(2, 8));
-localStorage.setItem("privatv-rx", rxId);
-var rxName = localStorage.getItem("privatv-rx-name") || ("TV " + rxId.slice(2, 6).toUpperCase());
+var rxId = kept("privatv-rx") || ("tv" + Math.random().toString(36).slice(2, 8));
+keep("privatv-rx", rxId);
+function brand() {
+  var a = navigator.userAgent, m = [[/vidaa|hisense/i, "TV Hisense"], [/tizen|samsung/i, "TV Samsung"], [/web0s|webos|netcast|lg browser/i, "TV LG"],
+    [/bravia|sony/i, "TV Sony"], [/philips|nettv/i, "TV Philips"], [/panasonic|viera/i, "TV Panasonic"], [/tcl/i, "TV TCL"], [/xiaomi|mitv/i, "TV Xiaomi"],
+    [/sharp|aquos/i, "TV Sharp"], [/toshiba/i, "TV Toshiba"], [/playstation/i, "PlayStation"], [/xbox/i, "Xbox"], [/AFT[A-Z]/, "Fire TV"]];
+  for (var i = 0; i < m.length; i++) if (m[i][0].test(a)) return m[i][1];
+  return /windows|macintosh|cros|x11/i.test(a) && !/tv/i.test(a) ? "Computador" : "TV";
+}
+var rxName = kept("privatv-rx-name") || (brand() + " · " + rxId.slice(2, 6).toUpperCase());
 $("rx").textContent = "📺 " + rxName + " · pronta a receber do telemóvel";
 $("gateRx").textContent = "Esta TV aparece no telemóvel como “" + rxName + "”.";
 function waitLoop() {
   get("/api/receiver/wait?id=" + enc(rxId) + "&name=" + enc(rxName), function (cmd, x) {
-    if (cmd && cmd.action) handleCommand(cmd);
+    if (cmd && cmd.action) { try { handleCommand(cmd); } catch (e) {} }
     setTimeout(waitLoop, x && x.status ? 50 : 3000); // back off if the box is away
   }, 35000);
 }
 function handleCommand(c) {
   if (c.action === "play") {
-    if (P) stopPlayer();
-    $("gate").className = "hidden"; closePanel(); detail = detail || c.meta || null;
-    play({ stream: c.stream, meta: c.meta || {}, videoId: c.videoId, title: c.title || (c.meta && c.meta.name), subtitle: c.subtitle });
+    if (P) { clearTimeout(P.stuck); clearVideo(); P = null; }
+    $("gate").className = "hidden"; closePanel();
+    c.meta = c.meta || {}; c.title = c.title || c.meta.name; media = null;   // (another address, if the app was opened again)
+    play(c);
     return;
   }
-  if (!P) return;
+  if (!P) { sendStatus("STOPPED"); return; }
   var v = $("video");
   if (c.action === "pause") v.pause();
-  else if (c.action === "play") v.play();
+  else if (c.action === "resume") v.play();
+  else if (c.action === "subs") { P.subs = (c.value && c.value.list) || []; if (c.value && c.value.index >= 0) pickSub(c.value.index); return; }
+  else if (c.action === "sub") { pickSub(+c.value); return; }
+  else if (c.action === "subtiming") { P.delay = +c.value.delay || 0; P.speed = +c.value.speed || 1; renderSub(); return; }
   else if (c.action === "toggle") { if (v.paused) v.play(); else v.pause(); }
   else if (c.action === "stop") stopPlayer();
-  else if (c.action === "seek") { P.seekTo = null; if (P.remux) start(+c.value); else v.currentTime = +c.value; }
+  else if (c.action === "giveup") { clearTimeout(P.stuck); clearVideo(); setStatus("Nenhuma das fontes deu nesta TV. Escolhe outro filme no telemóvel.", false); return; }
+  else if (c.action === "seek") { clearTimeout(P.seekTimer); P.seekTo = null; seekTo(+c.value); }
   else if (c.action === "volume") v.volume = Math.max(0, Math.min(1, (+c.value) / 100));
   showOsd();
 }
-function sendStatus(state) {
-  post("/api/receiver/status", { id: rxId, position: now(), duration: duration(), state: state || (P ? ($("video").paused ? "PAUSED_PLAYBACK" : "PLAYING") : "STOPPED"),
+function sendStatus(state, was, at) {
+  var p = P || was;
+  post("/api/receiver/status", { id: rxId, position: at != null ? at : now(), duration: P ? duration() : (was && was.duration) || 0,
+    state: state || (P ? P.state : "STOPPED"), reason: (p && p.reason) || "", go: (p && p.req.go) || 0,
     title: P ? $("pTitle").textContent : "" });
 }
 setInterval(function () { if (P) sendStatus(); }, 3000);
@@ -581,7 +686,7 @@ document.addEventListener("keydown", function (e) {
   if (!k) return;
   if (zone === "search" && typing() && (k === "left" || k === "right")) return; // moving inside the text
   e.preventDefault();
-  if (zone === "gate") { if (k === "ok") { $("gate").className = "hidden"; zone = "rows"; focusItem(); } return; }
+  if (zone === "gate") { if (k === "ok") openGate(); return; }
   if (zone === "player") return playerKey(k);
   if (zone === "panel") return panelKey(k);
   if (zone === "detail") return detailKey(k);
@@ -591,12 +696,22 @@ document.addEventListener("keydown", function (e) {
 // Mouse / pointer (LG magic remote, PC browsers).
 document.addEventListener("click", function (e) {
   var t = e.target;
-  if (zone === "gate") { $("gate").className = "hidden"; zone = "rows"; focusItem(); return; }
+  if (zone === "gate") { openGate(); return; }
+  if (zone === "player") { playerKey("ok"); return; }
   if (t.className && String(t.className).indexOf("tab") === 0) { each(document.querySelectorAll(".tab"), function (x, i) { if (x === t) { setTab(i); zone = "tabs"; focusItem(); } }); return; }
   var m = t.id && t.id.match(/^it(\d+)_(\d+)$/);
   if (m) { ri = +m[1]; ci[ri] = +m[2]; zone = "rows"; focusItem(); openDetail(rows[ri].items[ci[ri]]); }
 });
 
+// The whole screen, without the browser's bars (only a key may ask for it).
+function openGate() {
+  $("gate").className = "hidden"; zone = "rows"; focusItem();
+  // (Browsers only let a page play sound after a key: this is that key,
+  // for the films the phone sends later.)
+  try { var u = $("video").play(); if (u && u.catch) u.catch(function () {}); } catch (e1) {}
+  var d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen || d.webkitRequestFullScreen || d.mozRequestFullScreen;
+  if (f) try { var p = f.call(d); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+}
 zone = "gate";
 setTab(0);
 waitLoop();

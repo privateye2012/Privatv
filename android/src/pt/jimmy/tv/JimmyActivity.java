@@ -11,4 +11,16 @@ public class JimmyActivity extends QtActivity {
         setIntent(intent);
         super.onNewIntent(intent);
     }
+
+    // Android is short of memory, or the app is hidden and may be closed to
+    // make room: the app lets go of what it can load again.
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        try {
+            JimmyAndroid.trimmed(level);
+        } catch (UnsatisfiedLinkError e) {
+            // (still starting)
+        }
+    }
 }

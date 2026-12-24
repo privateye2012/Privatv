@@ -827,6 +827,21 @@ void AddonManager::loadMeta(const QString &type, const QString &id, const QJSVal
     loadMeta(type, id, std::function<void(QVariant)>([this, cb](QVariant m) { call(cb, {m}); }));
 }
 
+void AddonManager::shrink()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    m_streams.removeIf([now](auto it) { return it.value()->done && now > it.value()->until; });
+    m_where.removeIf([now](auto it) { return now - it.value().at > 10 * 60 * 1000; });
+    // Titles' details: the last ones opened. (A series' can be a thousand
+    // episodes long.)
+    QList<qint64> when;
+    for (const MetaEntry &e : std::as_const(m_metaCache))
+        when << e.at;
+    std::sort(when.begin(), when.end(), std::greater<>());
+    const qint64 since = qMax(now - 30 * 60 * 1000, when.value(9, 0));
+    m_metaCache.removeIf([since](auto it) { return it.value().at < since; });
+}
+
 void AddonManager::prefetchMeta(const QString &type, const QString &id)
 {
     if (!id.isEmpty())

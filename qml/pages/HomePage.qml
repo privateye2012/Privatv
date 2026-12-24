@@ -211,6 +211,8 @@ FocusScope {
     // title under focus. Staying on one for a moment plays its trailer.
 
     property string pendingBackdrop: ""
+    property string srcA: ""
+    property string srcB: ""
     property int front: 0
     property var focused: null
     property var featured: []          // the slide show
@@ -270,7 +272,7 @@ FocusScope {
             if (src === page.pendingBackdrop && page.front >= 0) return
             page.pendingBackdrop = src
             var back = page.front === 0 ? backB : backA
-            back.source = src
+            if (back === backA) page.srcA = src; else page.srcB = src
             // Already loaded there (back to a title seen before): no change
             // of status will come, so show it now.
             if (back.status === Image.Ready && String(back.source) === src) page.front = back === backA ? 0 : 1
@@ -319,6 +321,7 @@ FocusScope {
 
         Image {
             id: backA
+            source: Theme.seen(page, page.srcA)
             // The band is wide and short: rather than the middle of the
             // picture, show a little higher up (where faces usually are).
             width: parent.width
@@ -337,6 +340,7 @@ FocusScope {
         }
         Image {
             id: backB
+            source: Theme.seen(page, page.srcB)
             width: parent.width
             height: implicitWidth > 0 ? Math.max(parent.height, width * implicitHeight / implicitWidth) : parent.height
             y: -(height - parent.height) * 0.3
@@ -770,7 +774,7 @@ FocusScope {
                     }
                     Image {
                         anchors.fill: parent
-                        source: Theme.backdropOf(slideItem.modelData)
+                        source: Theme.seen(page, Theme.backdropOf(slideItem.modelData))
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         sourceSize.width: Math.round(width * Math.min(2, Screen.devicePixelRatio))

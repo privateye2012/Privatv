@@ -11,7 +11,10 @@ t() { echo $(( $(date +%s) - T0 )); }
 printf '1\n00:00:01,000 --> 00:03:50,000\nEsta é uma legenda de exemplo,\nem duas linhas.\n' > "$OUT/a.srt"
 ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=24:d=240" -f lavfi -i "sine=f=300:d=240" -i "$OUT/a.srt" \
     -map 0 -map 1 -map 2 -c:s mov_text -metadata:s:s:0 language=por -c:v libx264 -preset veryfast -profile:v high -pix_fmt yuv420p -g 48 -b:v 2500k -c:a aac -ac 2 -movflags +faststart "$OUT/film.mp4"
-python3 android/test/server.py 8099 "$OUT/film.mp4" > "$OUT/server.log" 2>&1 &
+# And one for a TV's browser, that has to be converted for it: a beep each second, in AC-3.
+ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=24000/1001:d=60" -f lavfi -i "aevalsrc='if(lt(mod(t,1),0.04),0.8*sin(2*PI*1000*t),0)':s=48000:d=60" \
+    -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 240 -bf 3 -b:v 2500k -c:a ac3 -ac 6 -b:a 448k "$OUT/cast.mkv"
+python3 android/test/server.py 8099 "$OUT/film.mp4" "$OUT/cast.mkv" > "$OUT/server.log" 2>&1 &
 SERVER=$!
 
 shot() {
@@ -25,6 +28,8 @@ print(json.dumps({"encoding": "base64", "content": base64.b64encode(open(sys.arg
 P
 }
 key() { adb shell input keyevent "$1"; }
+mem() { echo "MEMORY $1: $(adb shell dumpsys meminfo $P | tr -d '\r' | grep -E "TOTAL( PSS)?:" | head -1 | grep -oE "[0-9]+" | head -1) kB"; }
+ticks() { adb shell cat /proc/"$(adb shell pidof $P | tr -d '\r')"/stat | awk '{print $14+$15}'; }     # processor time, in hundredths
 
 adb install -r jimmy-test.apk || exit 1
 adb logcat -c; adb logcat -G 8M
@@ -48,19 +53,42 @@ adb shell chmod 644 /data/local/tmp/addons.json
 adb shell "run-as $P cp /data/local/tmp/addons.json $D/profiles/local/addons.json && run-as $P head -c 60 $D/profiles/local/addons.json" || exit 1
 
 adb shell am start -W -n $P/.JimmyActivity -a android.intent.action.VIEW -d jimmytv://ver/series/tt9000001 -e extraenvvars "$ENVS"
-sleep 18; shot detail
+sleep 18; shot detail; mem "the series"
 echo "$(t) s: OK (play)"; key KEYCODE_DPAD_CENTER
 for i in 01 02 03 04 05 06 07 08 09 10 11 12; do sleep 2; shot "p$i"; done
-sleep 8; shot film1; sleep 3; shot film2
+sleep 8; shot film1; sleep 3; shot film2; mem "in the film"
 # Out to the home screen in the middle of the film, and back.
 key KEYCODE_HOME; sleep 4; adb shell am start -n $P/.JimmyActivity > /dev/null; sleep 3
 shot return             # (paused, on a TV: the picture is there all the same)
 case "$NAME" in tv*) key KEYCODE_MEDIA_PLAY_PAUSE;; esac
 sleep 4; shot again1; sleep 3; shot again2
 echo "$(t) s: pausa"; key KEYCODE_MEDIA_PLAY_PAUSE; sleep 3; shot pause
-key KEYCODE_BACK; sleep 1; key KEYCODE_BACK; sleep 4; shot back
+key KEYCODE_BACK; sleep 1; key KEYCODE_BACK; sleep 4; shot back; mem "out of the film"
+key KEYCODE_HOME; sleep 9; mem "hidden"; A=$(ticks); sleep 6; echo "HIDDEN: $(( $(ticks) - A )) hundredths of a second of processor in 6 s"
+adb shell am start -n $P/.JimmyActivity > /dev/null; sleep 3; shot woken
 adb shell dumpsys SurfaceFlinger --list | grep -i "$P" || true
 adb shell dumpsys SurfaceFlinger | grep -iE "^GLES|vendor|renderer" | head -3
+
+# From the phone to a TV without the app: a pretend TV (cast.py) opens the
+# address in "its browser", the phone sends it an episode, and what arrives is
+# compared with the original; then again with the app closed to the home
+# screen, the screen off and Android saving battery.
+case "$NAME" in phone*)
+    adb shell am force-stop $P; curl -s http://127.0.0.1:8099/cast > /dev/null
+    adb shell am start -W -n $P/.JimmyActivity -a android.intent.action.VIEW -d jimmytv://ver/series/tt9000001 -e extraenvvars "$ENVS" > /dev/null
+    adb forward tcp:18080 tcp:8080
+    python3 android/test/cast.py "$OUT/cast.mkv" "$OUT" > "$OUT/cast.log" 2>&1 &
+    CAST=$!
+    sleep 16; adb shell input tap 240 1218; sleep 3; shot tv1       # "Enviar para a TV"
+    key KEYCODE_DPAD_CENTER; sleep 9; shot tv2                      # the only TV there is
+    adb shell dumpsys activity services $P | grep -E "ServiceRecord|isForeground" | head -4
+    key KEYCODE_HOME; sleep 2; key KEYCODE_SLEEP; sleep 1; adb shell dumpsys battery unplug > /dev/null
+    adb shell dumpsys deviceidle force-idle; sleep 7; touch "$OUT/away"
+    wait $CAST
+    adb shell dumpsys deviceidle unforce > /dev/null; adb shell dumpsys battery reset
+    key KEYCODE_WAKEUP; key KEYCODE_MENU; sleep 1; adb shell am start -n $P/.JimmyActivity > /dev/null; sleep 3; shot tv3
+    cat "$OUT/cast.log"; for f in tv1 tv2 tv3; do keep "$OUT/$f.jpg"; done;;
+esac
 
 python3 - "$OUT" <<'P'
 import sys
@@ -79,5 +107,5 @@ adb shell run-as $P cat cache/freeze.log 2>/dev/null
 echo "== server"; tail -40 "$OUT/server.log"
 echo "== app"; grep -iE "privatv|libmpv|mpv\[|MediaCodec|AndroidRuntime|DEBUG  |ANR|EGL|qt\." "$OUT/logcat.txt" | grep -v "chatty" | cut -c1-260 | tail -400
 convert "$OUT"/p*.jpg -resize 640x640 miff:- | montage - -tile 3x -geometry +4+4 -quality 80 "$OUT/sheet.jpg"
-for f in first detail film1 film2 return again1 again2 pause back sheet; do keep "$OUT/$f.jpg"; done
+for f in first detail film1 film2 return again1 again2 pause back woken sheet; do keep "$OUT/$f.jpg"; done
 gzip -9 "$OUT/logcat.txt"; keep "$OUT/logcat.txt.gz"

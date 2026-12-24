@@ -6,7 +6,9 @@
 #include <QPointer>
 #include <QTcpSocket>
 #include <QStringList>
+#include <QVariantList>
 #include <QVariantMap>
+#include <functional>
 
 class QTcpServer;
 class QTcpSocket;
@@ -26,6 +28,10 @@ class RemoteServer : public QObject
     Q_OBJECT
     Q_PROPERTY(QStringList addresses READ addresses NOTIFY stateChanged)
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
+    // Films sent from this device to a TV that has no JIMMY (TvSender.qml).
+    Q_PROPERTY(QVariantList tvs READ tvs NOTIFY tvsChanged)             // [{id, name, kind: web|dlna}]
+    Q_PROPERTY(QString tvAddress READ tvAddress NOTIFY tvsChanged)      // what to type in the TV's browser
+    Q_PROPERTY(QVariantMap tvState READ tvState NOTIFY tvStateChanged)  // {state, position, duration, reason...}
 
 public:
     RemoteServer(Settings *settings, AddonManager *addons, Iptv *iptv, TorrentEngine *engine, Dlna *dlna,
@@ -41,9 +47,21 @@ public:
 
     Q_INVOKABLE void restart();
 
+    QVariantList tvs() const { return m_tvs; }
+    QString tvAddress() const;
+    QVariantMap tvState() const { return m_tvState; }
+    Q_INVOKABLE void findTvs();                 // looks again (the list changes by itself)
+    // {url, headers, sourceTitle, title, meta, videoId, position, subs...}
+    Q_INVOKABLE void sendToTv(const QString &target, const QVariantMap &what);
+    Q_INVOKABLE void tvControl(const QString &action, const QVariant &value = {});
+    Q_INVOKABLE void leaveTv(bool stop);        // no more to send there
+
 signals:
     void stateChanged();
     void connected();
+    void tvsChanged();
+    void tvStateChanged();
+    void tvAnswered(bool ok, const QString &message);   // to sendToTv
     // The phone asked to play something on this box.
     void playRequested(const QVariantMap &params);
 
@@ -62,6 +80,9 @@ private:
     bool handleCast(QTcpSocket *s, const Request &r, const QJsonObject &body);
     void replyJson(QTcpSocket *s, const QJsonValue &v);
     void pushToReceiver(const QString &id, const QJsonObject &cmd);
+    void playOn(const QString &target, const QJsonObject &body, std::function<void(bool, QString)> done);
+    void updateTvs();
+    void setTvState(const QVariantMap &state);
 
     // TV browsers that opened /tv and wait for something to play (like a
     // Chromecast): they long-poll for commands sent from the phone.
@@ -73,6 +94,10 @@ private:
         QJsonObject status;
     };
     QHash<QString, Receiver> m_receivers;
+    QVariantList m_tvs;
+    QString m_tv;                     // where this device is sending a film
+    QVariantMap m_tvState;
+    class QTimer *m_tvTimer = nullptr;
 
     Settings *m_settings;
     AddonManager *m_addons;

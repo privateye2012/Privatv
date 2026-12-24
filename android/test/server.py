@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 # A pretend add-on for the emulator test: one series, whose episodes are the
-# video given, and nothing else. server.py <port> <video>
+# video given, and nothing else. server.py <port> <video> [<video for a TV>]
+# (GET /cast: from then on, the second one.)
 import io, json, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlparse
 from PIL import Image, ImageDraw
 
-PORT, FILM = int(sys.argv[1]), open(sys.argv[2], "rb").read()
+PORT, FILMS = int(sys.argv[1]), [open(f, "rb").read() for f in sys.argv[2:4]]
+NOW = [0]
 HERE = "http://10.0.2.2:%d" % PORT          # this computer, seen from the emulator
 T0 = time.time()
 ASKED = set()
@@ -26,14 +28,18 @@ class H(BaseHTTPRequestHandler):
     def do_GET(s):
         u = urlparse(s.path)
         q = dict(parse_qsl(u.query))
-        if u.path.startswith("/film"):
+        if u.path == "/cast":
+            NOW[0] = 1
+            s.out(b"{}")
+        elif u.path.startswith("/film") or u.path.startswith("/other"):
+            FILM = FILMS[1 if u.path.startswith("/other") else 0]
             r = s.headers.get("Range") or ""
-            if u.path not in ASKED:
+            if u.path not in ASKED and u.path.startswith("/film"):
                 ASKED.add(u.path)
                 time.sleep(6)       # time enough for the game to come up
             f = int(r[6:].split("-")[0] or 0) if r.startswith("bytes=") else 0
             s.send_response(206 if r else 200)
-            s.send_header("Content-Type", "video/mp4")
+            s.send_header("Content-Type", "video/x-matroska" if u.path.startswith("/other") else "video/mp4")
             s.send_header("Accept-Ranges", "bytes")
             s.send_header("Content-Length", str(len(FILM) - f))
             if r:
@@ -45,7 +51,7 @@ class H(BaseHTTPRequestHandler):
                 pass
         elif u.path.startswith("/stream/"):
             s.out(json.dumps({"streams": [{"name": "720p", "title": "Exemplo 720p WEB 1.2 GB",
-                                           "url": HERE + "/film/" + u.path[-12:-5]}]}).encode())
+                                           "url": HERE + ("/other/%s.mkv" if NOW[0] else "/film/%s") % u.path[-12:-5]}]}).encode())
         elif u.path.startswith("/meta/"):
             s.out(json.dumps({"meta": {
                 "id": "tt9000001", "type": "series", "name": "Série de Exemplo",

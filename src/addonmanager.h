@@ -32,6 +32,8 @@ public:
     void importList(const QJsonArray &list);
     void reload();
     void setEngine(QJSEngine *engine) { m_engine = engine; }
+    // Keeps only what was used lately (sources and titles' details).
+    void shrink();
 
     QVariantList addons() const;
 

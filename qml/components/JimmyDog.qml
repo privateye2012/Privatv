@@ -16,8 +16,10 @@ Item {
     readonly property real u: size / 100
     // One running cycle: 0..1 (the legs, ears and tail all follow it).
     property real phase: 0
+    // (Not while nobody sees him: hidden behind a film he had the whole
+    // screen drawn again and again.)
     NumberAnimation on phase {
-        running: dog.running
+        running: dog.running && dog.visible
         from: 0; to: 1; duration: 300
         loops: Animation.Infinite
     }

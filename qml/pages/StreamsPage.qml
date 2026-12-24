@@ -14,7 +14,7 @@ FocusScope {
     Image {
         anchors.fill: parent
         anchors.leftMargin: -Theme.px(100)
-        source: meta.background || ""
+        source: Theme.seen(page, meta.background || "")
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         sourceSize.width: 1280

@@ -91,7 +91,7 @@ Item {
             anchors.fill: parent
             anchors.margins: card.logoTile ? Theme.px(18) : 0
             anchors.bottomMargin: card.logoTile ? Theme.px(card.landscape ? 52 : 18) : 0
-            source: card.light(card.landscape ? (Theme.backdropOf(card.item) || card.item.poster || "") : (card.item.poster || ""))
+            source: Theme.seen(card, card.light(card.landscape ? (Theme.backdropOf(card.item) || card.item.poster || "") : (card.item.poster || "")))
             fillMode: card.logoTile ? Image.PreserveAspectFit : Image.PreserveAspectCrop
             asynchronous: true
             cache: true
