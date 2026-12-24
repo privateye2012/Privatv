@@ -1,4 +1,5 @@
 #include "torrentengine.h"
+#include "tvfile.h"
 #include "tvstream.h"
 #include "netguard.h"
 #include "playback.h"
@@ -348,70 +349,145 @@ private:
 // ---------------------------------------------------------------- http proxy
 
 // Relays an http(s) link with byte ranges, for devices that cannot open it
-// themselves (HTTPS on old TVs, links that need special headers).
+// themselves (HTTPS on old TVs, links that need special headers). When the
+// link is cut halfway (most servers do it to a film left paused), it goes on
+// from the same byte: the TV must not think that the film is over.
 class ProxyStream : public QObject
 {
 public:
     ProxyStream(TorrentEngine *engine, QTcpSocket *sock, const QUrl &url, const QStringList &headers,
                 const Request &req)
-        : QObject(sock), m_sock(sock), m_extra(req.extraHeaders)
+        : QObject(sock), m_nam(engine->nam()), m_sock(sock), m_request(url), m_extra(req.extraHeaders), m_head(req.method == "HEAD")
     {
-        QNetworkRequest nr(url);
-        nr.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        m_request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
         for (const QString &h : headers) {
             const qsizetype c = h.indexOf(QLatin1Char(':'));
             if (c > 0)
-                nr.setRawHeader(h.left(c).trimmed().toUtf8(), h.mid(c + 1).trimmed().toUtf8());
+                m_request.setRawHeader(h.left(c).trimmed().toUtf8(), h.mid(c + 1).trimmed().toUtf8());
         }
         const QByteArray range = req.headers.value("range");
         if (!range.isEmpty())
-            nr.setRawHeader("Range", range);
-        m_reply = req.method == "HEAD" ? engine->nam()->head(nr) : engine->nam()->get(nr);
-        m_reply->setParent(this);
+            m_request.setRawHeader("Range", range);
+        m_request.setRawHeader("Accept-Encoding", "identity");  // (or its length is lost, and jumping with it)
+        connect(sock, &QTcpSocket::bytesWritten, this, &ProxyStream::pump);
+        connect(sock, &QTcpSocket::disconnected, this, &ProxyStream::drop);
+        ask();
+    }
+    ~ProxyStream() override { drop(); }
+
+private:
+    void drop()
+    {
+        if (!m_reply)
+            return;
+        disconnect(m_reply, nullptr, this, nullptr);
+        m_reply->abort();
+        m_reply->deleteLater();
+        m_reply = nullptr;
+    }
+    void ask()
+    {
+        m_reply = m_head ? m_nam->head(m_request) : m_nam->get(m_request);
         m_reply->setReadBufferSize(kSendBuffer);
         connect(m_reply, &QNetworkReply::metaDataChanged, this, &ProxyStream::sendHead);
         connect(m_reply, &QNetworkReply::readyRead, this, &ProxyStream::pump);
-        connect(sock, &QTcpSocket::bytesWritten, this, &ProxyStream::pump);
-        connect(m_reply, &QNetworkReply::finished, this, [this] {
-            if (!m_sentHead) {
-                if (m_sock)
-                    simpleReply(m_sock, 502, "Bad Gateway");
-                return;
-            }
-            pump();
-            if (m_sock && !m_reply->bytesAvailable())
-                m_sock->disconnectFromHost();
-        });
-        connect(sock, &QTcpSocket::disconnected, m_reply, &QNetworkReply::abort);
+        connect(m_reply, &QNetworkReply::finished, this, &ProxyStream::finished);
     }
-
-private:
+    // "bytes 100-199/5000"
+    bool contentRange(qint64 *first, qint64 *last) const
+    {
+        const QByteArray r = m_reply->rawHeader("Content-Range").trimmed();
+        const qsizetype dash = r.indexOf('-'), slash = r.indexOf('/');
+        bool a = false, b = false;
+        if (!r.startsWith("bytes ") || dash < 0 || slash < dash)
+            return false;
+        *first = r.mid(6, dash - 6).trimmed().toLongLong(&a);
+        *last = r.mid(dash + 1, slash - dash - 1).trimmed().toLongLong(&b);
+        return a && b;
+    }
     void sendHead()
     {
         const int status = m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (m_sentHead || !m_sock || status == 0 || (status >= 300 && status < 400))
+        if (status == 0 || (status >= 300 && status < 400))
             return;
-        m_sentHead = true;
+        if (m_sentHead) {
+            // Asked again halfway: only the very next byte will do.
+            qint64 first = 0, last = 0;
+            m_good = status == 206 && contentRange(&first, &last) && first == m_next;
+            return;
+        }
+        m_sentHead = m_good = true;
+        if (status == 206) {
+            if (!contentRange(&m_next, &m_last))
+                m_last = -1;
+        } else if (status == 200) {
+            m_last = m_reply->header(QNetworkRequest::ContentLengthHeader).toLongLong() - 1;
+        }
         QByteArray head = "HTTP/1.1 " + QByteArray::number(status) + ' '
                           + m_reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toByteArray() + "\r\n";
         for (const char *h : {"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"})
             if (m_reply->hasRawHeader(h))
                 head += QByteArray(h) + ": " + m_reply->rawHeader(h) + "\r\n";
+        if (status == 206 && !m_reply->hasRawHeader("Accept-Ranges"))
+            head += "Accept-Ranges: bytes\r\n";
         head += kDlnaHeaders + m_extra + "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
         m_sock->write(head);
     }
     void pump()
     {
-        if (!m_sock || !m_sentHead)
+        if (!m_reply || !m_sentHead || !m_good)
             return;
-        while (m_reply->bytesAvailable() && m_sock->bytesToWrite() < kSendBuffer)
-            m_sock->write(m_reply->read(256 * 1024));
+        while (m_reply->bytesAvailable() && m_sock->bytesToWrite() < kSendBuffer) {
+            const QByteArray b = m_reply->read(256 * 1024);
+            if (b.isEmpty())
+                break;
+            m_next += b.size();
+            m_tries = 0;
+            m_sock->write(b);
+        }
+        if (m_reply->isFinished() && !m_reply->bytesAvailable())
+            over();
+    }
+    void finished()
+    {
+        if (!m_sentHead) {
+            drop();
+            simpleReply(m_sock, 502, "Bad Gateway");
+            return;
+        }
+        if (m_good)
+            pump();
+        else
+            over();
+    }
+    void over()
+    {
+        drop();
+        if (m_head || m_next > m_last) {
+            m_sock->disconnectFromHost();
+            return;
+        }
+        if (++m_tries > 6) {
+            m_sock->abort();                    // (not as if it had ended there)
+            return;
+        }
+        QTimer::singleShot(300 << qMin(m_tries, 4), this, [this] {
+            if (m_reply || m_sock->state() != QAbstractSocket::ConnectedState)
+                return;
+            m_good = false;
+            m_request.setRawHeader("Range", "bytes=" + QByteArray::number(m_next) + '-' + QByteArray::number(m_last));
+            ask();
+        });
     }
 
-    QPointer<QTcpSocket> m_sock;
+    QNetworkAccessManager *m_nam;
+    QTcpSocket *m_sock;
+    QNetworkRequest m_request;
     QByteArray m_extra;
-    QNetworkReply *m_reply;
-    bool m_sentHead = false;
+    QNetworkReply *m_reply = nullptr;
+    qint64 m_next = 0, m_last = -1;             // the bytes of the file still to give
+    int m_tries = 0;
+    bool m_head, m_sentHead = false, m_good = false;
 };
 
 // ---------------------------------------------------------------- subtitles
@@ -462,6 +538,15 @@ QByteArray convertSubtitle(const QByteArray &raw, bool vtt, double shiftSecs)
         out += fmt(a) + QStringLiteral(" --> ") + fmt(b) + QLatin1Char('\n') + body + QStringLiteral("\n\n");
     }
     return out.toUtf8();
+}
+
+// Nothing but the network: a playlist must not read the box's files.
+QStringList ffmpegInput(const QStringList &headers)
+{
+    QStringList input{QStringLiteral("-protocol_whitelist"), QStringLiteral("http,https,tcp,tls,httpproxy,crypto,hls,data")};
+    if (!headers.isEmpty())
+        input << QStringLiteral("-headers") << headers.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n");
+    return input;
 }
 
 // ---------------------------------------------------------------- remux
@@ -670,6 +755,8 @@ void TorrentEngine::release(const QString &infoHash)
 
 void TorrentEngine::housekeeping()
 {
+    if (!m_tvFiles.isEmpty() && QDateTime::currentMSecsSinceEpoch() - m_tvFileUse > 8 * 3600 * 1000)
+        m_tvFiles.clear();
     if (!m_session)
         return;
     std::vector<lt::alert *> alerts;
@@ -785,34 +872,20 @@ void TorrentEngine::onConnection(QTcpSocket *s)
             const int audio = r.query.queryItemValue("audio").toInt();
             const QStringList hdrs = r.query.allQueryItemValues("h", QUrl::FullyDecoded);
             const auto startsAt = [](double t) { return "{\"start\":" + QByteArray::number(t, 'f', 3) + "}"; };
+            if (r.path == "/probe") {
+                QPointer<QTcpSocket> sock(s);
+                probe(s, src, hdrs, [sock](const QByteArray &json) { if (sock) simpleReply(sock, 200, "OK", json); });
+                return;
+            }
             if (TvStream::available()) {
                 QPointer<QTcpSocket> sock(s);
-                if (r.path == "/probe")
-                    TvStream::probe(s, src, hdrs, [sock](QByteArray json) { simpleReply(sock, 200, "OK", json); });
-                else if (r.path == "/seek")
+                if (r.path == "/seek")
                     TvStream::seek(s, src, hdrs, ss, [sock, startsAt](double t) { simpleReply(sock, 200, "OK", startsAt(t)); });
                 else
                     TvStream::serve(s, src, hdrs, ss, audio);
                 return;
             }
-            // Nothing but the network: a playlist must not read the box's files.
-            QStringList input{QStringLiteral("-protocol_whitelist"),
-                              QStringLiteral("http,https,tcp,tls,httpproxy,crypto,hls,data")};
-            if (!hdrs.isEmpty())
-                input << QStringLiteral("-headers") << hdrs.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n");
-            if (r.path == "/probe") {
-                auto *proc = new QProcess(s);
-                QPointer<QTcpSocket> sock(s);
-                connect(proc, &QProcess::finished, s, [proc, sock] {
-                    if (sock)
-                        simpleReply(sock, 200, "OK", proc->readAllStandardOutput());
-                });
-                QTimer::singleShot(45000, proc, [proc] { proc->kill(); });
-                proc->start(QStringLiteral("ffprobe"),
-                            QStringList{"-v", "quiet", "-print_format", "json", "-show_format", "-show_streams"}
-                                + input + QStringList{src});
-                return;
-            }
+            const QStringList input = ffmpegInput(hdrs);
             if (r.path == "/seek") {
                 // Copied pictures start at the last whole one before `ss`:
                 // the page needs to know where, for its subtitles.
@@ -855,6 +928,36 @@ void TorrentEngine::onConnection(QTcpSocket *s)
             new ProxyStream(this, s, url, r.query.allQueryItemValues("h", QUrl::FullyDecoded), r);
             return;
         }
+        // /film/<token>/<number>/<name>.mkv: made for a TV's own player
+        if (r.path.startsWith("/film/")) {
+            const QList<QByteArray> parts = r.path.mid(6).split('/');
+            const auto file = m_tvFiles.value(parts.value(1).toInt());
+            if (!NetGuard::same(parts.value(0), m_token) || !file) {
+                simpleReply(s, 404, "Not Found");
+                return;
+            }
+            m_tvFileUse = QDateTime::currentMSecsSinceEpoch();
+            const qint64 size = file->size();
+            const QByteArray range = r.headers.value("range");
+            qint64 first = 0, last = size - 1;
+            const bool partial = parseRange(range, size, first, last);
+            if (!range.isEmpty() && !partial) {
+                s->write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */" + QByteArray::number(size)
+                         + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                s->disconnectFromHost();
+                return;
+            }
+            QByteArray head = partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n";
+            head += "Content-Type: video/x-matroska\r\nAccept-Ranges: bytes\r\nContent-Length: " + QByteArray::number(last - first + 1) + "\r\n";
+            if (partial)
+                head += "Content-Range: bytes " + QByteArray::number(first) + '-' + QByteArray::number(last) + '/' + QByteArray::number(size) + "\r\n";
+            s->write(head + kDlnaHeaders + "Connection: close\r\n\r\n");
+            if (r.method == "HEAD")
+                s->disconnectFromHost();
+            else
+                TvFile::serve(m_nam, s, file, first, last);
+            return;
+        }
         // /<infoHash>/<fileIdx>[/anything]  or  /<infoHash>/stats.json
         const QList<QByteArray> parts = r.path.mid(1).split('/');
         const QString hash = QString::fromLatin1(parts.value(0)).toLower();
@@ -888,7 +991,7 @@ void TorrentEngine::allow(const QString &url)
     m_given.insert(url);
 }
 
-QString TorrentEngine::lanUrl(const QString &url, const QStringList &headers)
+QString TorrentEngine::lanUrl(const QString &url, const QStringList &headers, bool always)
 {
     allow(url);
     const QUrl u(url);
@@ -899,7 +1002,7 @@ QString TorrentEngine::lanUrl(const QString &url, const QStringList &headers)
     if (!running() || u.scheme() == QLatin1String("rtmp") || u.scheme() == QLatin1String("rtsp"))
         return url;
     // Plain http without headers works as is; https or headers go through us.
-    if (u.scheme() == QLatin1String("http") && headers.isEmpty())
+    if (u.scheme() == QLatin1String("http") && headers.isEmpty() && !always)
         return url;
     QUrlQuery q;
     q.addQueryItem(QStringLiteral("u"), QString::fromUtf8(QUrl::toPercentEncoding(url)));
@@ -910,6 +1013,73 @@ QString TorrentEngine::lanUrl(const QString &url, const QStringList &headers)
     if (name.isEmpty())
         name = QStringLiteral("video");
     return QStringLiteral("http://%1:%2/proxy?%3").arg(Lan::address()).arg(port()).arg(q.toString(QUrl::FullyEncoded));
+}
+
+void TorrentEngine::probe(QObject *context, const QString &url, const QStringList &headers, std::function<void(QByteArray)> done)
+{
+    if (TvStream::available()) {
+        TvStream::probe(context, url, headers, std::move(done));
+        return;
+    }
+    auto *proc = new QProcess(context);
+    connect(proc, &QProcess::finished, context, [proc, done] {
+        proc->deleteLater();
+        done(proc->readAllStandardOutput());
+    });
+    connect(proc, &QProcess::errorOccurred, context, [proc, done](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart)
+            return;
+        proc->deleteLater();
+        done({});
+    }, Qt::QueuedConnection);
+    QTimer::singleShot(45000, proc, [proc] { proc->kill(); });
+    proc->start(QStringLiteral("ffprobe"),
+                QStringList{"-v", "quiet", "-print_format", "json", "-show_format", "-show_streams"} + ffmpegInput(headers) + QStringList{url});
+}
+
+void TorrentEngine::makeTvFile(const QString &url, const QStringList &headers, const QStringList &audioLangs, std::function<void(QString)> done)
+{
+    const QUrl src(url);
+    if (!running() || (src.scheme() != QLatin1String("http") && src.scheme() != QLatin1String("https"))) {
+        done(QString());
+        return;
+    }
+    TvFile::open(m_nam, src, headers, audioLangs, [this, done](std::shared_ptr<TvFile> f) {
+        if (!f) {
+            done(QString());
+            return;
+        }
+        m_tvFiles.insert(++m_tvFileLast, f);
+        m_tvFileUse = QDateTime::currentMSecsSinceEpoch();
+        // (The TV may still be reading the one before.)
+        while (m_tvFiles.size() > 2)
+            m_tvFiles.erase(m_tvFiles.begin());
+        done(QStringLiteral("http://%1:%2/film/%3/%4/jimmy.mkv").arg(Lan::address()).arg(port()).arg(QString::fromLatin1(m_token)).arg(m_tvFileLast));
+    });
+}
+
+void TorrentEngine::setTvSubtitles(const QString &url, double delay, double speed, std::function<void()> done)
+{
+    const auto file = m_tvFiles.isEmpty() ? nullptr : m_tvFiles.last();
+    const int turn = ++m_tvSubsTurn;
+    if (!file || url.isEmpty()) {
+        if (file)
+            file->setSubtitles({}, 0, 1);
+        done();
+        return;
+    }
+    QNetworkRequest nr{QUrl(url)};
+    nr.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    // (The same one again, only at another time: no need to fetch it.)
+    nr.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferCache);
+    nr.setTransferTimeout(15000);
+    QNetworkReply *reply = m_nam->get(nr);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, file, turn, delay, speed, done] {
+        reply->deleteLater();
+        if (turn == m_tvSubsTurn && reply->error() == QNetworkReply::NoError)
+            file->setSubtitles(convertSubtitle(reply->readAll(), false, 0), delay, speed > 0 ? speed : 1);
+        done();
+    });
 }
 
 void TorrentEngine::warmNext(const QString &url)

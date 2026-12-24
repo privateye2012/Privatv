@@ -91,6 +91,7 @@ qt_add_executable(privatv
     src/playback.h
     src/memory.h src/memory.cpp src/background.h src/background.cpp
     src/tvstream.h src/tvstream.cpp
+    src/tvfile.h src/tvfile.cpp
     src/platform.h
     third_party/qrcodegen/qrcodegen.hpp third_party/qrcodegen/qrcodegen.cpp
     src/netfactory.h

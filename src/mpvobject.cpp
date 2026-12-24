@@ -137,6 +137,8 @@ public:
             } else {
                 mpv_render_context_set_update_callback(m_ctx, &MpvRenderer::onUpdate, this);
             }
+            if (m_item)
+                QMetaObject::invokeMethod(m_item, &MpvObject::placeReady, Qt::QueuedConnection);
         }
         return QQuickFramebufferObject::Renderer::createFramebufferObject(size);
     }
@@ -327,6 +329,9 @@ void MpvObject::setOwnLayer(bool on)
     mpv_observe_property(h, PropWidth, "dwidth", MPV_FORMAT_INT64);
     mpv_observe_property(h, PropHeight, "dheight", MPV_FORMAT_INT64);
     mpv_observe_property(h, PropSubText, "sub-text", MPV_FORMAT_STRING);
+    m_placeWait.setSingleShot(true);
+    m_placeWait.setInterval(1500);
+    connect(&m_placeWait, &QTimer::timeout, this, &MpvObject::placeReady);
     m_layerWait.setSingleShot(true);
     m_layerWait.setInterval(4000);
     connect(&m_layerWait, &QTimer::timeout, this, [this] {
@@ -567,6 +572,8 @@ void MpvObject::processEvents()
             switch (ev->reply_userdata) {
             case PropTimePos:
                 m_position = has ? *static_cast<double *>(p->data) : 0;
+                if (has)
+                    m_lastPosition = m_position;
                 if (std::abs(m_position - m_saidPosition) > 1)
                     sayPosition();
                 else if (!m_positionLate.isActive())
@@ -574,6 +581,8 @@ void MpvObject::processEvents()
                 break;
             case PropDuration:
                 m_duration = has ? *static_cast<double *>(p->data) : 0;
+                if (has)
+                    m_lastDuration = m_duration;
                 emit durationChanged();
                 break;
             case PropPause:
@@ -699,7 +708,9 @@ void MpvObject::processEvents()
         case MPV_EVENT_END_FILE: {
             auto *e = static_cast<mpv_event_end_file *>(ev->data);
             if (e->reason == MPV_END_FILE_REASON_EOF)
-                emit endOfFile();
+                qInfo("fim do vídeo aos %.0f s de %.0f", m_lastPosition, m_lastDuration);
+            if (e->reason == MPV_END_FILE_REASON_EOF)
+                emit endOfFile(m_lastPosition, m_lastDuration);
             else if (e->reason == MPV_END_FILE_REASON_ERROR)
                 emit playbackError(QString::fromUtf8(mpv_error_string(e->error)));
             break;
@@ -887,9 +898,26 @@ void MpvObject::play(const QString &url, double startSeconds)
     start(url, startSeconds);
 }
 
+void MpvObject::placeReady()
+{
+    m_placeReady = true;
+    m_placeWait.stop();
+    if (m_way == InApp && !m_waitingUrl.isEmpty())
+        start(std::exchange(m_waitingUrl, QString()), m_waitingStart);
+}
+
 void MpvObject::start(const QString &url, double startSeconds)
 {
+    // Drawn inside the app: mpv gives up on a film (all of it) when it opens
+    // before the first frame of this page is drawn.
+    if (m_way == InApp && !m_placeReady) {
+        m_waitingUrl = url;
+        m_waitingStart = startSeconds;
+        m_placeWait.start();
+        return;
+    }
     m_loaded = false;
+    m_lastPosition = m_lastDuration = 0;
     setAsync("start", startSeconds > 1 ? QString::number(startSeconds, 'f', 1) : QStringLiteral("none"));
     // Subtitle timing fixes belong to one video only.
     setAsync("sub-delay", QStringLiteral("0"));
@@ -911,6 +939,7 @@ void MpvObject::stop()
 {
     m_waitingUrl.clear();
     m_layerWait.stop();
+    m_placeWait.stop();
     command({"stop"});
 }
 

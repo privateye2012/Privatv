@@ -23,10 +23,18 @@ public:
     QVariantList devices() const; // [{id, name, model}]
     Q_INVOKABLE void discover();
 
+    struct Film {
+        QString url, title, mime, subtitles;
+        double length = 0;          // seconds, if known: many TVs never find out
+        bool restart = false;       // closing the TV's player first
+    };
+    // One film after another goes into the player the TV has open: closing it
+    // each time makes some (Hisense) ask for permission again.
+    void cast(const QString &id, const Film &film, std::function<void(bool, QString)> done);
     // action: play, pause, stop, seek (value = seconds)
-    void cast(const QString &id, const QString &url, const QString &title, const QString &mime,
-              const QString &subtitleUrl, std::function<void(bool, QString)> done);
     void control(const QString &id, const QString &action, double value, std::function<void(bool, QString)> done);
+    // state: as UPnP says it; "ERROR" when the TV could not play it; "OLD"
+    // while it still shows the film before; "" when there is nothing to say.
     void position(const QString &id, std::function<void(double pos, double dur, QString state)> done);
 
 signals:
@@ -36,13 +44,28 @@ private:
     struct Device {
         QString id, name, model, location, avTransport, renderingControl;
     };
+    struct Now {
+        double pos = 0, dur = 0;
+        QString state, status, uri;
+    };
+    struct Sent {                   // to each TV
+        Film film;
+        QString before;             // the address of the one it had
+        double beforeAt = -1;       // where that one was, and when
+        qint64 when = 0;
+        int turn = 0;
+        bool opening = false;       // it has not taken the new one yet
+    };
     void onDatagrams();
+    void ask(const QString &controlUrl, std::function<void(Now)> done);
+    void load(const QString &id, int turn, bool swap, std::function<void(bool, QString)> done);
     void describe(const QString &location, const QString &usn);
     void soap(const QString &controlUrl, const QString &service, const QString &action, const QString &args,
-              std::function<void(bool, QString)> done);
+              std::function<void(bool, QString)> done, int timeoutMs = 8000);
 
     QNetworkAccessManager *m_nam;
     QUdpSocket *m_udp;
     QHash<QString, Device> m_devices;
+    QHash<QString, Sent> m_sent;
     QHash<QString, qint64> m_seen; // location -> last description fetch
 };

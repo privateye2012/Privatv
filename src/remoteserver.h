@@ -55,6 +55,9 @@ public:
     Q_INVOKABLE void sendToTv(const QString &target, const QVariantMap &what);
     Q_INVOKABLE void tvControl(const QString &action, const QVariant &value = {});
     Q_INVOKABLE void leaveTv(bool stop);        // no more to send there
+    // Does this source open, and what is in it? Found out here, so that the
+    // TV is only ever given films that work. filmChecked() answers.
+    Q_INVOKABLE int checkFilm(const QString &target, const QString &url, const QStringList &headers);
 
 signals:
     void stateChanged();
@@ -62,6 +65,7 @@ signals:
     void tvsChanged();
     void tvStateChanged();
     void tvAnswered(bool ok, const QString &message);   // to sendToTv
+    void filmChecked(int id, const QVariantMap &film);  // {ok, duration}
     // The phone asked to play something on this box.
     void playRequested(const QVariantMap &params);
 
@@ -81,6 +85,8 @@ private:
     void replyJson(QTcpSocket *s, const QJsonValue &v);
     void pushToReceiver(const QString &id, const QJsonObject &cmd);
     void playOn(const QString &target, const QJsonObject &body, std::function<void(bool, QString)> done);
+    void playOnDlna(const QString &device, const QString &url, const QStringList &headers, const QJsonObject &body,
+                    std::function<void(bool, QString)> done);
     void updateTvs();
     void setTvState(const QVariantMap &state);
 
@@ -97,6 +103,9 @@ private:
     QVariantList m_tvs;
     QString m_tv;                     // where this device is sending a film
     QVariantMap m_tvState;
+    int m_tvTurn = 0, m_checks = 0;
+    QHash<QString, int> m_sends;      // to each TV's player
+    bool m_tvInside = false;          // the last one has its subtitles inside
     class QTimer *m_tvTimer = nullptr;
 
     Settings *m_settings;

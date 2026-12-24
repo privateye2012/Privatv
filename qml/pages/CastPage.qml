@@ -9,7 +9,7 @@ FocusScope {
     id: page
     objectName: "castPage"
     readonly property var tv: Theme.nav.tv
-    property bool subsOpen: false
+    property string sheet: ""            // "subs" or "sources", over the page
     property real dragged: -1            // the finger on the bar: 0…1
 
     // It ended (or was stopped on the TV): nothing more to do here.
@@ -114,12 +114,13 @@ FocusScope {
             text: page.tv.phase === "sources" ? I18n.s.tvFinding
                 : page.tv.needsOk ? I18n.s.tvPressOk
                 : page.tv.phase === "loading" ? I18n.s.tvOpening + (page.tv.current && page.tv.current.q.res ? "  ·  " + page.tv.current.q.res : "")
-                : page.tv.phase === "error" ? page.tv.error : I18n.s.tvKeep
-            color: page.tv.phase === "error" ? Theme.danger : page.tv.busy ? Theme.text : Theme.dim
+                                                + (page.tv.web || !page.tv.sentAt ? "" : "\n" + I18n.s.tvAllow)
+                : page.tv.phase === "error" ? page.tv.error : page.tv.wanted ? I18n.s.tvSwapping : page.tv.notice || I18n.s.tvKeep
+            color: page.tv.phase === "error" ? Theme.danger : page.tv.busy || page.tv.wanted || page.tv.notice ? Theme.text : Theme.dim
             font.pixelSize: Theme.fontSmall
             wrapMode: Text.WordWrap
             SequentialAnimation on opacity {
-                running: page.visible && page.tv.busy && Theme.animate
+                running: page.visible && (page.tv.busy || !!page.tv.wanted) && Theme.animate
                 loops: Animation.Infinite
                 alwaysRunToEnd: true
                 NumberAnimation { to: 0.35; duration: 700 }
@@ -127,16 +128,17 @@ FocusScope {
             }
         }
 
-        // Where the film is.
+        // Where the film is. (Its ends are kept away from the screen's edge,
+        // where a slide is Android's own "back".)
         Item {
             width: parent.width
-            height: Theme.px(84)
+            height: Theme.px(100)
             opacity: page.tv.started ? 1 : 0.35
             readonly property real frac: page.dragged >= 0 ? page.dragged : page.tv.duration > 0 ? Math.min(1, page.shown / page.tv.duration) : 0
             Rectangle {
                 id: bar
-                y: Theme.px(18)
-                width: parent.width; height: Theme.px(8); radius: height / 2
+                x: Theme.phone ? Theme.px(56) : 0; y: Theme.px(34)
+                width: parent.width - 2 * x; height: Theme.px(8); radius: height / 2
                 color: "#40ffffff"
                 Rectangle { width: bar.width * bar.parent.frac; height: parent.height; radius: height / 2; color: Theme.accent }
                 Rectangle {
@@ -148,21 +150,21 @@ FocusScope {
             }
             Text {
                 textFormat: Text.PlainText
-                anchors { left: parent.left; bottom: parent.bottom }
+                anchors { left: bar.left; bottom: parent.bottom }
                 text: page.fmt(page.dragged >= 0 ? page.dragged * page.tv.duration : page.shown)
                 color: Theme.text; font.pixelSize: Theme.fontSmall
             }
             Text {
                 textFormat: Text.PlainText
-                anchors { right: parent.right; bottom: parent.bottom }
+                anchors { right: bar.right; bottom: parent.bottom }
                 text: page.tv.duration > 0 ? page.fmt(page.tv.duration) : ""
                 color: Theme.dim; font.pixelSize: Theme.fontSmall
             }
             MouseArea {
-                anchors { fill: parent; topMargin: -Theme.px(16) }
+                anchors.fill: parent
                 preventStealing: true
                 enabled: page.tv.started && page.tv.duration > 0
-                function to(x) { page.dragged = Math.max(0, Math.min(1, x / width)) }
+                function to(x) { page.dragged = Math.max(0, Math.min(1, (x - bar.x) / bar.width)) }
                 onPressed: (m) => to(m.x)
                 onPositionChanged: (m) => to(m.x)
                 onReleased: { page.tv.seek(page.dragged * page.tv.duration); page.shown = page.tv.at(); page.dragged = -1 }
@@ -206,21 +208,25 @@ FocusScope {
             anchors.horizontalCenter: parent.horizontalCenter
             topPadding: Theme.px(10)
             readonly property int cell: controls.width / Math.max(4, visibleChildren.length)
-            Act { symbol: "subs"; caption: I18n.s.subtitles; enabled: page.tv.active; onClicked: page.subsOpen = true }
+            Act { symbol: "subs"; caption: I18n.s.subtitles; enabled: page.tv.active; onClicked: page.sheet = "subs" }
             Act { visible: !!page.tv.nextEpisode; symbol: "chevron"; caption: I18n.s.tvNext; onClicked: page.tv.goNext() }
-            Act { visible: page.tv.candidates.length > 1; symbol: "grid"; caption: I18n.s.tvOther; onClicked: page.tv.otherSource() }
+            Act { visible: page.tv.candidates.length > 1; symbol: "grid"; caption: I18n.s.streams; onClicked: page.sheet = "sources" }
             Act { symbol: "phone"; caption: I18n.s.tvHere; onClicked: Theme.nav.castToHere() }
             Act { symbol: "close"; caption: I18n.s.tvStop; onClicked: page.tv.finish(true) }
         }
     }
     function jump(by) { tv.seek(tv.at() + by); shown = tv.at() }
 
-    // The subtitles, over the page.
+    // The subtitles or the sources, over the page.
+    function sourceName(s) {
+        return [s.q.res || "?", s.q.cam ? "CAM" : s.q.rip, s.q.size, s.q.seeds ? "👤 " + s.q.seeds : ""].filter(function(x) { return x }).join("  ·  ")
+    }
+    function sourceMore(s) { return (s.addonName ? s.addonName + "  ·  " : "") + (s.title || s.name || "").split("\n")[0] }
     Item {
         anchors.fill: parent
-        visible: page.subsOpen
+        visible: page.sheet !== ""
         Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.7 }
-        MouseArea { anchors.fill: parent; onClicked: page.subsOpen = false }
+        MouseArea { anchors.fill: parent; onClicked: page.sheet = "" }
         Rectangle {
             anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
             width: Math.min(parent.width, Theme.px(1000))
@@ -233,9 +239,17 @@ FocusScope {
                 x: Theme.px(30); y: Theme.px(26)
                 width: parent.width - Theme.px(60)
                 spacing: Theme.px(14)
-                Text { textFormat: Text.PlainText; text: I18n.s.subtitles; color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true }
+                Text { textFormat: Text.PlainText; text: page.sheet === "sources" ? I18n.s.streams : I18n.s.subtitles; color: Theme.text; font.pixelSize: Theme.fontLarge; font.bold: true }
+                Text {
+                    textFormat: Text.PlainText
+                    visible: page.sheet === "sources"
+                    width: parent.width
+                    text: I18n.s.tvSourcesHint
+                    color: Theme.dim; font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.WordWrap
+                }
                 Row {
-                    visible: page.tv.subIndex >= 0
+                    visible: page.sheet === "subs" && page.tv.subIndex >= 0
                     spacing: Theme.px(20)
                     TvButton { text: "−0,5 s"; onClicked: page.tv.nudgeSub(-0.5) }
                     Text {
@@ -248,9 +262,46 @@ FocusScope {
                     TvButton { text: "+0,5 s"; onClicked: page.tv.nudgeSub(0.5) }
                 }
                 ListView {
-                    id: subList
+                    id: sourceList
+                    visible: page.sheet === "sources"
                     width: parent.width
-                    height: Math.min(contentHeight, page.height * 0.5)
+                    height: visible ? Math.min(contentHeight, page.height * 0.5) : 0
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: visible ? page.tv.candidates : []
+                    delegate: Item {
+                        id: src
+                        required property var modelData
+                        readonly property bool on: !!page.tv.current && page.tv.current.url === modelData.url
+                        width: sourceList.width; height: Theme.px(118)
+                        LineIcon { visible: src.on; anchors.verticalCenter: parent.verticalCenter; width: Theme.px(32); height: width; name: "check"; color: Theme.accent2 }
+                        Column {
+                            anchors { left: parent.left; leftMargin: Theme.px(50); right: parent.right; verticalCenter: parent.verticalCenter }
+                            spacing: Theme.px(4)
+                            Text {
+                                textFormat: Text.PlainText
+                                width: parent.width
+                                text: page.sourceName(src.modelData)
+                                color: src.modelData.q.cam ? Theme.danger : src.on ? Theme.text : Theme.dim
+                                font.pixelSize: Theme.fontNormal; font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                textFormat: Text.PlainText
+                                width: parent.width
+                                text: page.sourceMore(src.modelData)
+                                color: Theme.dim; font.pixelSize: Theme.fontSmall
+                                elide: Text.ElideRight
+                            }
+                        }
+                        MouseArea { anchors.fill: parent; onClicked: { page.tv.change(src.modelData); page.sheet = "" } }
+                    }
+                }
+                ListView {
+                    id: subList
+                    visible: page.sheet === "subs"
+                    width: parent.width
+                    height: visible ? Math.min(contentHeight, page.height * 0.5) : 0
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     model: [I18n.s.off].concat(page.tv.subs.map(page.subName))
@@ -269,14 +320,14 @@ FocusScope {
                             font.pixelSize: Theme.fontNormal; font.bold: opt.on
                             elide: Text.ElideRight
                         }
-                        MouseArea { anchors.fill: parent; onClicked: { page.tv.pickSub(opt.index - 1); page.subsOpen = false } }
+                        MouseArea { anchors.fill: parent; onClicked: { page.tv.pickSub(opt.index - 1); page.sheet = "" } }
                     }
                 }
             }
         }
     }
-    Keys.onEscapePressed: (e) => { if (subsOpen) subsOpen = false; else e.accepted = false }
-    Keys.onBackPressed: (e) => { if (subsOpen) subsOpen = false; else e.accepted = false }
+    Keys.onEscapePressed: (e) => { if (sheet) sheet = ""; else e.accepted = false }
+    Keys.onBackPressed: (e) => { if (sheet) sheet = ""; else e.accepted = false }
 
     component Jump: Item {
         id: jmp

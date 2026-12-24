@@ -888,7 +888,7 @@
  "tvSendShort": "En la TV",
  "tvPick": "¿En qué TV?",
  "tvByBrowser": "En el navegador de la TV · con subtítulos",
- "tvByDlna": "Reproductor de la propia TV · los subtítulos pueden no aparecer",
+ "tvByDlna": "Reproductor de la propia TV · con los subtítulos dentro de la película",
  "tvHow": "En la TV, abre el navegador de Internet y escribe esta dirección:",
  "tvHowOther": "Para otra TV, abre su navegador en esta dirección:",
  "tvHowThen": "Cuando se abra la página de JIMMY, pulsa OK en el mando de la TV: aparecerá en esta lista. El móvil y la TV deben estar en la misma Wi-Fi.",
@@ -899,8 +899,12 @@
  "tvNoneWorked": "Ninguna fuente funcionó en esta TV.",
  "tvGone": "%1 dejó de responder. Mira si el navegador de la TV sigue abierto en la página de JIMMY.",
  "tvNext": "Siguiente",
- "tvOther": "Otra fuente",
  "tvHere": "Ver aquí",
  "tvStop": "Parar",
- "tvPressOk": "Pulsa OK en el mando de la TV para empezar."
+ "tvPressOk": "Pulsa OK en el mando de la TV para empezar.",
+ "tvAllow": "Si la TV pide permiso, acéptalo con su mando.",
+ "tvSwapping": "Preparando la otra fuente. La película sigue hasta que esté lista.",
+ "tvOtherBad": "Esa fuente no se abrió. Sigue la que ya estaba.",
+ "tvNoJump": "Esta TV no dejó saltar en esta película.",
+ "tvSourcesHint": "La película sigue hasta que la nueva esté lista y continúa en el mismo punto."
 }

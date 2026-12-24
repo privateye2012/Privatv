@@ -1,5 +1,7 @@
 #pragma once
 #include <QHash>
+#include <QMap>
+#include <functional>
 #include <QObject>
 #include <QSet>
 #include <QStringList>
@@ -39,9 +41,19 @@ public:
 
     // A URL other devices on the network can play: torrent URLs get the
     // box's address; other links go through the proxy (with their headers).
-    QString lanUrl(const QString &url, const QStringList &headers = {});
+    // (always: plain http ones too)
+    QString lanUrl(const QString &url, const QStringList &headers = {}, bool always = false);
     // An address the TVs and phones may ask this box to fetch for them.
     void allow(const QString &url);
+    // What is in a film, as "ffprobe -print_format json" says it; "" when it
+    // does not open.
+    void probe(QObject *context, const QString &url, const QStringList &headers, std::function<void(QByteArray)> done);
+    // For a TV's own player: the film with room for subtitles inside
+    // (tvfile.h), and its address. "" when that cannot be made of it.
+    void makeTvFile(const QString &url, const QStringList &headers, const QStringList &audioLangs, std::function<void(QString)> done);
+    // What to write in it from now on ("": nothing).
+    void setTvSubtitles(const QString &url, double delay, double speed, std::function<void()> done);
+    void dropTvFiles() { m_tvFiles.clear(); }
 
     // Peers, speed and progress for the player's loading screen.
     Q_INVOKABLE QVariantMap stats(const QString &url) const;
@@ -94,4 +106,8 @@ private:
     QByteArray m_token;
     QString m_spare;
     QSet<QString> m_given;      // see allow()
+    QMap<int, std::shared_ptr<class TvFile>> m_tvFiles;     // the one on the TV and the one before
+    int m_tvFileLast = 0;
+    qint64 m_tvFileUse = 0;
+    int m_tvSubsTurn = 0;
 };

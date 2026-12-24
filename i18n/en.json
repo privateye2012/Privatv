@@ -888,7 +888,7 @@
  "tvSendShort": "On TV",
  "tvPick": "Which TV?",
  "tvByBrowser": "In the TV's browser · with subtitles",
- "tvByDlna": "The TV's own player · subtitles may not show",
+ "tvByDlna": "The TV's own player · with the subtitles inside the film",
  "tvHow": "On the TV, open the Internet browser and type this address:",
  "tvHowOther": "For another TV, open its browser at this address:",
  "tvHowThen": "When JIMMY's page opens, press OK on the TV's remote: it shows up in this list. The phone and the TV must be on the same Wi-Fi.",
@@ -899,8 +899,12 @@
  "tvNoneWorked": "None of the sources played on this TV.",
  "tvGone": "%1 stopped answering. Check that the TV's browser is still open at JIMMY's page.",
  "tvNext": "Next",
- "tvOther": "Other source",
  "tvHere": "Watch here",
  "tvStop": "Stop",
- "tvPressOk": "Press OK on the TV's remote to start."
+ "tvPressOk": "Press OK on the TV's remote to start.",
+ "tvAllow": "If the TV asks for permission, accept it with its remote.",
+ "tvSwapping": "Getting the other source ready. The film goes on until then.",
+ "tvOtherBad": "That source did not open. The one before goes on.",
+ "tvNoJump": "This TV did not let us jump in this film.",
+ "tvSourcesHint": "The film goes on until the new one is ready, and continues from the same point."
 }

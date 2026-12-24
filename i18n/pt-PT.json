@@ -888,7 +888,7 @@
  "tvSendShort": "Na TV",
  "tvPick": "Em que TV queres ver?",
  "tvByBrowser": "No navegador da TV · com as legendas",
- "tvByDlna": "Leitor da própria TV · as legendas podem não aparecer",
+ "tvByDlna": "Leitor da própria TV · com as legendas dentro do filme",
  "tvHow": "Na TV, abre o navegador de Internet (Browser) e escreve este endereço:",
  "tvHowOther": "Para outra TV, abre o navegador dela neste endereço:",
  "tvHowThen": "Quando a página do JIMMY abrir, carrega em OK no comando da TV: ela aparece nesta lista. O telemóvel e a TV têm de estar no mesmo Wi-Fi.",
@@ -899,8 +899,12 @@
  "tvNoneWorked": "Nenhuma das fontes deu nesta TV.",
  "tvGone": "%1 deixou de responder. Vê se o navegador da TV ainda está aberto na página do JIMMY.",
  "tvNext": "Seguinte",
- "tvOther": "Outra fonte",
  "tvHere": "Ver aqui",
  "tvStop": "Parar",
- "tvPressOk": "Carrega em OK no comando da TV para começar."
+ "tvPressOk": "Carrega em OK no comando da TV para começar.",
+ "tvAllow": "Se a TV pedir autorização, aceita no comando dela.",
+ "tvSwapping": "A preparar a outra fonte. O filme continua até ela estar pronta.",
+ "tvOtherBad": "Essa fonte não abriu. Ficou a que já estava a dar.",
+ "tvNoJump": "Esta TV não deixou saltar neste filme.",
+ "tvSourcesHint": "O filme continua até a nova estar pronta e segue do mesmo sítio."
 }

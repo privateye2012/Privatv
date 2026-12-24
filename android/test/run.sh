@@ -88,7 +88,36 @@ case "$NAME" in phone*)
     adb shell dumpsys deviceidle unforce > /dev/null; adb shell dumpsys battery reset
     key KEYCODE_WAKEUP; key KEYCODE_MENU; sleep 1; adb shell am start -n $P/.JimmyActivity > /dev/null; sleep 3; shot tv3
     grep -a "som para" "$OUT/logcat.txt" | tail -1
-    cat "$OUT/cast.log"; for f in tv1 tv2 tv3; do keep "$OUT/$f.jpg"; done;;
+    cat "$OUT/cast.log"; for f in tv1 tv2 tv3; do keep "$OUT/$f.jpg"; done
+
+    # The same to a TV's own player (dlna.py): its bar, the phone locked with
+    # the app open and Android saving battery, then pause and play.
+    adb shell am force-stop $P
+    sed 's/"meta","stream"/"meta","stream","subtitles"/' "$OUT/addons.json" > "$OUT/addons2.json"
+    adb push "$OUT/addons2.json" /data/local/tmp/addons2.json; adb shell chmod 644 /data/local/tmp/addons2.json
+    adb shell "run-as $P cp /data/local/tmp/addons2.json $D/profiles/local/addons.json"
+    python3 android/test/dlna.py 9999 adb "reads=$OUT/cast.mkv" > "$OUT/dlna.log" 2>&1 &
+    DLNA=$!
+    ENVS=$(printf 'PRIVATV_MPV_DEBUG=1\tPRIVATV_WIKI_TEST=http://10.0.2.2:8099\tPRIVATV_DLNA=http://10.0.2.2:9999/d.xml' | base64 -w0)
+    adb shell am start -W -n $P/.JimmyActivity -a android.intent.action.VIEW -d jimmytv://ver/series/tt9000001 -e extraenvvars "$ENVS" > /dev/null
+    sleep 16; adb shell input tap 240 1218; sleep 3; shot dlna1
+    key KEYCODE_DPAD_CENTER
+    for i in $(seq 30); do grep -q "Play ->" "$OUT/dlna.log" && break; sleep 1; done
+    sleep 8; adb shell input swipe 170 1595 335 1595 600; sleep 5; shot dlna2
+    N=$(grep -c "Seek to" "$OUT/dlna.log")
+    echo "TV: the phone is locked now" >> "$OUT/dlna.log"
+    key KEYCODE_SLEEP; sleep 1; adb shell dumpsys battery unplug > /dev/null; adb shell dumpsys deviceidle force-idle
+    sleep 20
+    adb shell dumpsys power | grep -m1 mWakefulness=; adb shell dumpsys deviceidle unforce > /dev/null; adb shell dumpsys battery reset
+    echo "TV: the phone is open again" >> "$OUT/dlna.log"
+    key KEYCODE_WAKEUP; key KEYCODE_MENU; sleep 3; shot dlna3
+    adb shell input tap 541 1800; sleep 4; shot dlna4; adb shell input tap 541 1800; sleep 4; shot dlna5
+    curl -s http://127.0.0.1:9999/check
+    [ "$N" -ge 1 ] || echo "NOT OK: the bar did nothing" >> "$OUT/dlna.log"
+    [ "$(grep -c "PERMISSION" "$OUT/dlna.log")" = 1 ] || echo "NOT OK: permission asked again" >> "$OUT/dlna.log"
+    grep -q "ALL OK" "$OUT/dlna.log" || echo "NOT OK: no film" >> "$OUT/dlna.log"
+    kill $DLNA
+    cat "$OUT/dlna.log"; for f in dlna1 dlna2 dlna3 dlna4 dlna5; do keep "$OUT/$f.jpg"; done;;
 esac
 
 python3 - "$OUT" <<'P' | tee "$OUT/verdict"
@@ -111,4 +140,4 @@ convert "$OUT"/p*.jpg -resize 640x640 miff:- | montage - -tile 3x -geometry +4+4
 for f in first detail film1 film2 return again1 again2 pause back woken sheet; do keep "$OUT/$f.jpg"; done
 gzip -9 "$OUT/logcat.txt"; keep "$OUT/logcat.txt.gz"
 # (The job says it too, not only its log.)
-! grep -hE "NOT ON SCREEN|NOT OK" "$OUT/verdict" "$OUT/cast.log" 2>/dev/null
+! grep -hE "NOT ON SCREEN|NOT OK" "$OUT/verdict" "$OUT/cast.log" "$OUT/dlna.log" 2>/dev/null

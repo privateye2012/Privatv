@@ -59,7 +59,7 @@ RemoteServer::RemoteServer(Settings *settings, AddonManager *addons, Iptv *iptv,
         }
         m_dlna->position(target.mid(5), [this, target](double pos, double dur, QString state) {
             if (m_tv == target && !state.isEmpty())
-                setTvState({{"state", state}, {"position", pos}, {"duration", dur}});
+                setTvState({{"state", state}, {"position", pos}, {"duration", dur}, {"inside", m_tvInside}});
         });
     });
     restart();
@@ -796,28 +796,121 @@ void RemoteServer::playOn(const QString &target, const QJsonObject &body, std::f
         return;
     }
     if (target.startsWith(QLatin1String("dlna:"))) {
-        QString lan = m_engine->lanUrl(url, headers);
-        QString subUrl;
-        if (!sub.isEmpty()) {
-            QUrlQuery q;
-            q.addQueryItem("u", QString::fromUtf8(QUrl::toPercentEncoding(sub)));
-            q.addQueryItem("fmt", "srt");
-            const double shift = -body["subtitle"].toObject()["delay"].toDouble();
-            if (shift != 0)
-                q.addQueryItem("shift", QString::number(shift, 'f', 2));
-            q.addQueryItem("t", QString::fromLatin1(m_engine->token()));
-            subUrl = QStringLiteral("http://%1:%2/sub?%3").arg(Lan::address()).arg(m_engine->port())
-                         .arg(q.toString(QUrl::FullyEncoded));
-            // Samsung reads the subtitle from a header on the video.
-            if (QUrl(lan).port() == m_engine->port())
-                lan += (lan.contains(QLatin1Char('?')) ? QStringLiteral("&sub=") : QStringLiteral("?sub="))
-                       + QString::fromUtf8(QUrl::toPercentEncoding(subUrl));
-        }
-        const QString title = body["title"].toString(body["meta"].toObject()["name"].toString());
-        m_dlna->cast(target.mid(5), lan, title, mimeGuess(st["title"].toString() + QLatin1Char(' ') + url), subUrl, done);
+        playOnDlna(target.mid(5), url, headers, body, std::move(done));
         return;
     }
     done(false, QStringLiteral("destino desconhecido"));
+}
+
+// What "ffprobe" says of a film: how long it is, in seconds; -1 when there
+// is no picture in it (or it did not open).
+static double filmLength(const QByteArray &json)
+{
+    const QJsonObject o = QJsonDocument::fromJson(json).object();
+    for (const QJsonValue &v : o["streams"].toArray())
+        if (v["codec_type"].toString() == QLatin1String("video"))
+            return qMax(0.0, o["format"]["duration"].toString().toDouble());
+    return -1;
+}
+
+// A TV's own player. It is given the film with the subtitles inside, or the
+// film as it is ("plain") when that cannot be made of it.
+void RemoteServer::playOnDlna(const QString &device, const QString &url, const QStringList &headers, const QJsonObject &body,
+                              std::function<void(bool, QString)> done)
+{
+    const int turn = ++m_sends[device];
+    const QJsonObject sub = body["subtitle"].toObject();
+    const QString subtitle = sub["url"].toString();
+    const double delay = sub["delay"].toDouble(), speed = sub["speed"].toDouble(1);
+    Dlna::Film film;
+    film.title = body["title"].toString(body["meta"].toObject()["name"].toString());
+    film.length = body["duration"].toDouble();
+    film.restart = body["restart"].toBool();
+    m_tvInside = false;
+
+    const auto late = [this, device, turn] { return m_sends.value(device) != turn; };
+    // (Through here even when the TV could go there itself: a film left
+    // paused is cut by its server, and few TVs know how to go on.)
+    const QString lan = m_engine->lanUrl(url, headers, true);
+    const QString mime = mimeGuess(body["stream"]["title"].toString() + QLatin1Char(' ') + url);
+    const auto plain = [=](Dlna::Film f) {
+        f.url = lan;
+        f.mime = mime;
+        if (!subtitle.isEmpty()) {
+            QUrlQuery q;
+            q.addQueryItem("u", QString::fromUtf8(QUrl::toPercentEncoding(subtitle)));
+            q.addQueryItem("fmt", "srt");
+            if (delay != 0)
+                q.addQueryItem("shift", QString::number(-delay, 'f', 2));
+            q.addQueryItem("t", QString::fromLatin1(m_engine->token()));
+            f.subtitles = QStringLiteral("http://%1:%2/sub?%3").arg(Lan::address()).arg(m_engine->port())
+                              .arg(q.toString(QUrl::FullyEncoded));
+            // Samsung reads the subtitle from a header on the video.
+            if (QUrl(lan).port() == m_engine->port())
+                f.url += (lan.contains(QLatin1Char('?')) ? QStringLiteral("&sub=") : QStringLiteral("?sub="))
+                         + QString::fromUtf8(QUrl::toPercentEncoding(f.subtitles));
+        }
+        m_dlna->cast(device, f, done);
+    };
+    const auto send = [=, this](double length) {
+        Dlna::Film f = film;
+        f.length = qMax(0.0, length);
+        if (body["plain"].toBool()) {
+            plain(f);
+            return;
+        }
+        const QStringList voices = m_settings->value("audioLang").toString().split(QLatin1Char(','), Qt::SkipEmptyParts);
+        m_engine->makeTvFile(url, headers, voices, [=, this](const QString &made) mutable {
+            if (late())
+                return done(false, QString());
+            if (made.isEmpty())
+                return plain(f);
+            f.url = made;
+            f.mime = QStringLiteral("video/x-matroska");
+            m_tvInside = true;
+            // (They are written as the TV reads: later is not too late.)
+            const auto gone = std::make_shared<bool>(false);
+            const auto go = [=, this] {
+                if (*gone)
+                    return;
+                *gone = true;
+                if (late())
+                    done(false, QString());
+                else
+                    m_dlna->cast(device, f, done);
+            };
+            QTimer::singleShot(6000, this, go);
+            m_engine->setTvSubtitles(subtitle, delay, speed, go);
+        });
+    };
+    if (film.length > 0 || body.contains(QLatin1String("duration"))) {
+        send(film.length);
+        return;
+    }
+    const auto known = std::make_shared<bool>(false);
+    const auto once = [=](double length) {
+        if (*known)
+            return;
+        *known = true;
+        if (late())
+            done(false, QString());
+        else
+            send(length);
+    };
+    QTimer::singleShot(8000, this, [once] { once(0); });
+    m_engine->probe(this, lan, {}, [once](const QByteArray &json) { once(filmLength(json)); });
+}
+
+int RemoteServer::checkFilm(const QString &target, const QString &url, const QStringList &headers)
+{
+    const int id = ++m_checks;
+    // (As the TV will ask for it.)
+    const bool web = target.startsWith(QLatin1String("web:"));
+    m_engine->probe(this, web ? url : m_engine->lanUrl(url, headers, true), web ? headers : QStringList(), [this, id](const QByteArray &json) {
+        const double length = filmLength(json);
+        emit filmChecked(id, {{"ok", length >= 0}, {"duration", qMax(0.0, length)}});
+    });
+    return id;
 }
 
 // ---------------------------------------------------------------- this device sends to a TV
@@ -871,8 +964,9 @@ void RemoteServer::sendToTv(const QString &target, const QVariantMap &what)
     body.remove("url");
     body.remove("headers");
     Background::keep(true, what.value("title").toString());
-    playOn(target, body, [this, target](bool ok, const QString &message) {
-        if (m_tv == target)
+    const int turn = ++m_tvTurn;
+    playOn(target, body, [this, target, turn](bool ok, const QString &message) {
+        if (m_tv == target && m_tvTurn == turn)
             emit tvAnswered(ok, message);
     });
 }
@@ -887,7 +981,23 @@ void RemoteServer::tvControl(const QString &action, const QVariant &given)
                 m_engine->allow(v.toMap().value("url").toString());
         pushToReceiver(m_tv.mid(4), QJsonObject{{"action", action}, {"value", QJsonValue::fromVariant(value)}});
     } else if (m_tv.startsWith(QLatin1String("dlna:"))) {
-        m_dlna->control(m_tv.mid(5), action, value.toDouble(), [](bool, QString) {});
+        if (action != QLatin1String("sub")) {
+            m_dlna->control(m_tv.mid(5), action, value.toDouble(), [](bool, QString) {});
+            return;
+        }
+        // Other subtitles, or the same at another time. The TV has the next
+        // seconds of the film already: told to go to where it is, it reads
+        // them again.
+        const QVariantMap sub = value.toMap();
+        const QString url = sub.value("url").toString();
+        m_engine->setTvSubtitles(url, sub.value("delay").toDouble(), sub.value("speed", 1).toDouble(), [this, target = m_tv] {
+            if (m_tv != target)
+                return;
+            m_dlna->position(target.mid(5), [this, target](double pos, double, const QString &state) {
+                if (m_tv == target && state == QLatin1String("PLAYING"))
+                    m_dlna->control(target.mid(5), QStringLiteral("seek"), pos, [](bool, QString) {});
+            });
+        });
     }
 }
 
@@ -895,8 +1005,10 @@ void RemoteServer::leaveTv(bool stop)
 {
     if (stop && !m_tv.isEmpty())
         tvControl(QStringLiteral("stop"));
+    m_sends[m_tv.mid(5)]++;
     m_tv.clear();
     m_tvTimer->stop();
+    m_engine->dropTvFiles();
     Background::keep(false, QString());
 }
 

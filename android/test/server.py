@@ -52,6 +52,10 @@ class H(BaseHTTPRequestHandler):
         elif u.path.startswith("/stream/"):
             s.out(json.dumps({"streams": [{"name": "720p", "title": "Exemplo 720p WEB 1.2 GB",
                                            "url": HERE + ("/other/%s.mkv" if NOW[0] else "/film/%s") % u.path[-12:-5]}]}).encode())
+        elif u.path.startswith("/subtitles/"):
+            s.out(json.dumps({"subtitles": [{"id": "1", "lang": "por", "url": HERE + "/a.srt"}]}).encode())
+        elif u.path == "/a.srt":
+            s.out("".join("%d\n00:00:%02d,000 --> 00:00:%02d,900\nSegundo %d\n\n" % (i + 1, i, i, i) for i in range(60)).encode(), "text/plain")
         elif u.path.startswith("/meta/"):
             s.out(json.dumps({"meta": {
                 "id": "tt9000001", "type": "series", "name": "Série de Exemplo",

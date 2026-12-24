@@ -888,7 +888,7 @@
  "tvSendShort": "Sur la TV",
  "tvPick": "Sur quelle TV ?",
  "tvByBrowser": "Dans le navigateur de la TV · avec sous-titres",
- "tvByDlna": "Lecteur de la TV · les sous-titres peuvent manquer",
+ "tvByDlna": "Lecteur de la TV · avec les sous-titres dans le film",
  "tvHow": "Sur la TV, ouvre le navigateur Internet et tape cette adresse :",
  "tvHowOther": "Pour une autre TV, ouvre son navigateur à cette adresse :",
  "tvHowThen": "Quand la page de JIMMY s'ouvre, appuie sur OK sur la télécommande : la TV apparaît dans cette liste. Le téléphone et la TV doivent être sur le même Wi-Fi.",
@@ -899,8 +899,12 @@
  "tvNoneWorked": "Aucune source n'a marché sur cette TV.",
  "tvGone": "%1 ne répond plus. Vérifie que le navigateur de la TV est encore ouvert sur la page de JIMMY.",
  "tvNext": "Suivant",
- "tvOther": "Autre source",
  "tvHere": "Voir ici",
  "tvStop": "Arrêter",
- "tvPressOk": "Appuie sur OK sur la télécommande de la TV pour commencer."
+ "tvPressOk": "Appuie sur OK sur la télécommande de la TV pour commencer.",
+ "tvAllow": "Si la TV demande une autorisation, accepte avec sa télécommande.",
+ "tvSwapping": "Préparation de l'autre source. Le film continue jusque-là.",
+ "tvOtherBad": "Cette source ne s'est pas ouverte. La précédente continue.",
+ "tvNoJump": "Cette TV n'a pas permis d'avancer dans ce film.",
+ "tvSourcesHint": "Le film continue jusqu'à ce que la nouvelle soit prête, puis reprend au même endroit."
 }

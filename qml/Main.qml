@@ -158,7 +158,7 @@ ApplicationWindow {
     function castToHere() {
         var name = tvSend.episode
         var p = { auto: true, meta: tvSend.meta, videoId: tvSend.videoId, videoTitle: tvSend.videoTitle || tvSend.meta.name || "",
-                  title: tvSend.meta.name || "", subtitle: name, resumeAt: tvSend.position > 5 ? tvSend.at() : -1 }
+                  title: tvSend.meta.name || "", subtitle: name, resumeAt: tvSend.at() > 5 ? tvSend.at() : -1 }
         if (castShown) stack.replace(stack.currentItem, playerPage, p, StackView.Immediate)
         else play(p)
         tvSend.finish(true)
@@ -200,13 +200,14 @@ ApplicationWindow {
     }
     function toast(message) { toastBox.show(message) }
     // Is there a list under (x, y) that would scroll that way (dir 1: the
-    // finger to the right)? Then the slide is the list's, not "back".
+    // finger to the right), or a bar? Then the slide is theirs, not "back".
     function scrollsSideways(x, y, dir) {
         var it = win.contentItem
         for (var depth = 0; it && depth < 60; ++depth) {
             var p = it.mapFromItem(null, x, y)
             var c = it.childAt(p.x, p.y)
             if (!c) break
+            if (c.preventStealing === true && c.enabled) return true    // (a bar being dragged)
             if (c.contentWidth !== undefined && c.flickableDirection !== undefined && c.contentWidth > c.width + 2
                 && c.interactive !== false && (dir > 0 ? !c.atXBeginning : !c.atXEnd))
                 return true

@@ -55,6 +55,7 @@ public:
     explicit MpvObject(QQuickItem *parent = nullptr);
     ~MpvObject() override;
 
+    void placeReady();              // there is where to draw the film
     Renderer *createRenderer() const override;
 
     double position() const { return m_position; }
@@ -113,7 +114,7 @@ signals:
     void hwdecCurrentChanged();
     void videoReadyChanged();
     void fileLoaded();
-    void endOfFile();
+    void endOfFile(double at, double length);  // where the film was, of how much
     void playbackError(const QString &message);
     void wayChanged();
     void subTextChanged();
@@ -151,6 +152,8 @@ private:
     QString m_waitingUrl;           // for the layer
     double m_waitingStart = 0;
     QTimer m_layerWait, m_watch, m_pictureCheck;
+    QTimer m_placeWait;             // for the app to have where to draw it
+    bool m_placeReady = false;
     bool m_loaded = false;                      // the film is open
     bool m_wantsPicture = false;                // mpv was told to show it, and did as told
     std::shared_ptr<std::atomic<bool>> m_letGo = std::make_shared<std::atomic<bool>>(false);  // the layer is going
@@ -163,6 +166,7 @@ private:
     std::shared_ptr<std::atomic<bool>> m_wanted = std::make_shared<std::atomic<bool>>(false);  // a picture to draw
     QSizeF m_placeSize;             // of the place it is drawn in
     double m_position = 0;
+    double m_lastPosition = 0, m_lastDuration = 0;     // (kept when the film ends)
     double m_saidPosition = 0;      // the last one told to the screen
     QElapsedTimer m_saidAt;
     QTimer m_positionLate;

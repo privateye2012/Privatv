@@ -204,12 +204,19 @@ FocusScope {
             Library.rememberSource(meta.id, { videoId: videoId, url: src.url, name: src.name, title: src.title, addonName: src.addonName, binge: src.binge })
         load(src.url, src.headers)
     }
+    // Where the next one is to begin: where the film was, or where the one
+    // that did not open had been asked to.
+    property real askedAt: 0
+    function keepPlace() {
+        if (started && mpv.position > 5) resumeAt = mpv.position
+        else if (!started && resumeAt <= 0 && askedAt > 0) resumeAt = askedAt
+    }
     function tryNext() {
         if (!auto) return false
         if (current && !started) SourceStats.failed(current.addonName, current.key)
         var left = candidates.some(function(c) { return !isTried(c) })
         if (!left && sourcesDone) return false
-        if (started && mpv.position > 5) resumeAt = mpv.position
+        keepPlace()
         Theme.nav.toast(I18n.s.autoTryingNext)
         startNext()
         return true
@@ -330,6 +337,7 @@ FocusScope {
         liveBehind = 0
         var startAt = (!isLive && !isTrailer) ? (resumeAt > 0 ? resumeAt : Library.progress(videoId)) : 0
         resumeAt = -1
+        askedAt = startAt
         mpv.play(u, startAt)
         showControls()
     }
@@ -890,8 +898,9 @@ FocusScope {
             page.loadAddonSubtitles()
             page.loadIntro()
         }
-        onEndOfFile: {
+        onEndOfFile: (at, length) => {
             if (page.isLive || page.leaving) return
+            if (page.cutShort(at, length)) return
             if (page.nextEpisode && !page.upNextDismissed) { page.autoNextEpisode(); return }
             if (page.sleepMode === -1) page.sleepMode = 0
             // Played to the end: counts as watched (✓ on the poster).
@@ -904,10 +913,13 @@ FocusScope {
         onPlaybackError: (message) => {
             if (page.leaving) return
             if (page.tryNext()) return
-            // A link that would not open at all (a network hiccup): once more
-            // after a moment, from the same place, before giving up.
-            if (!page.started && !page.retried && !page.auto) {
+            // A link that would not open at all (a network hiccup), and there
+            // is no other: once more after a moment, from the same place,
+            // before giving up.
+            if (!page.started && !page.retried) {
                 page.retried = true
+                page.sourceSince = Date.now()
+                page.keepPlace()
                 retryTimer.restart()
                 return
             }
@@ -926,6 +938,27 @@ FocusScope {
                   margins: parent.width * 0.03; bottomMargin: page.subMargin / 720 * parent.height }
     }
 
+    // Over long before its end: the server hung up (a film left paused a
+    // long time, a link that expired). It was not seen to the end, and must
+    // not begin again: the same link once more from there, then another.
+    property real cutAt: -1
+    function cutShort(at, length) {
+        if (isTrailer || !(length > 0) || length - at < Math.max(60, length * 0.03)) return false
+        var again = cutAt >= 0 && Math.abs(at - cutAt) < 20
+        cutAt = at
+        if (again && at > length * 0.85) return false       // (it does end there)
+        if (meta.id && at > 5) Library.saveProgress(meta, videoId, videoTitle, at, length)
+        resumeAt = at > 5 ? at : -1
+        if (!again) {
+            sourceSince = Date.now()
+            load(url, headers)
+        } else if (!tryNext()) {
+            errorText = I18n.s.playbackError
+            showControls()
+        }
+        return true
+    }
+
     // The player itself stopped answering: another one in its place, from
     // where the film was. (Its next try is a different way to show it.)
     property int renewed: 0
@@ -933,7 +966,8 @@ FocusScope {
         if (leaving) return
         if (renewed >= 3) { errorText = I18n.s.playbackError; showControls(); return }
         leaving = true
-        var at = started && mpv.position > 5 ? mpv.position : resumeAt
+        keepPlace()
+        var at = resumeAt
         Theme.nav.replacePlayer({ auto: auto, meta: meta, videoId: videoId, videoTitle: videoTitle, title: title, subtitle: subtitle,
                                   cast: cast, quality: quality, volume: volume, sleepMode: sleepMode, sleepAt: sleepAt,
                                   url: auto ? "" : url, headers: headers, torrent: !auto && torrent, chosen: chosen, isTrailer: isTrailer,
