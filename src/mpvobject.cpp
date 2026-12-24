@@ -49,6 +49,7 @@ enum ObservedProp : uint64_t {
     AskAlive = 100,
     AskPicture,
     ToldPicture,
+    AskChosen,
     AskFirst = 1000,        // and on: MpvObject::ask()
 };
 
@@ -432,23 +433,25 @@ void MpvObject::applyWay()
 
 // The TV's decoder does not take this film's kind of video: mpv gives up on
 // the picture and goes on with the sound. Drawn by mpv instead, then (only
-// this film).
+// this film). Asked of mpv itself, and only with the film open: a decoder can
+// take its time to start, and what is known here of the tracks is older.
 void MpvObject::checkPicture()
 {
-    if (m_way != Direct || !m_wantsPicture || *m_letGo || s_noLayer)
+    if (m_way == Direct && m_wantsPicture && m_loaded && !*m_letGo && !s_noLayer)
+        mpv_get_property_async(m_mpv.get(), AskChosen, "vid", MPV_FORMAT_STRING);
+}
+
+void MpvObject::noPicture()
+{
+    if (m_way != Direct || !m_wantsPicture || !m_loaded || *m_letGo || s_noLayer)
         return;
-    bool any = false;
     for (const QVariant &v : std::as_const(m_tracks)) {
         const QVariantMap t = v.toMap();
         if (t["type"] != QLatin1String("video") || t["albumart"].toBool() || t["image"].toBool())
             continue;
-        if (t["selected"].toBool())
-            return;
-        any = true;
-    }
-    if (any) {
         qWarning("vídeo: a TV não descodifica este; desenhado pelo leitor");
         useWay(Layer);
+        return;
     }
 }
 
@@ -589,6 +592,9 @@ void MpvObject::processEvents()
             break;
         }
         case MPV_EVENT_FILE_LOADED:
+            m_loaded = true;
+            if (m_way == Direct)
+                m_pictureCheck.start();
             emit fileLoaded();
             break;
         case MPV_EVENT_LOG_MESSAGE: {
@@ -614,6 +620,9 @@ void MpvObject::processEvents()
             const bool has = ev->error >= 0 && p && p->format != MPV_FORMAT_NONE && p->data;
             if (ev->reply_userdata == AskAlive) {
                 m_unanswered = 0;
+            } else if (ev->reply_userdata == AskChosen) {
+                if (has && qstrcmp(*static_cast<char **>(p->data), "no") == 0)
+                    QMetaObject::invokeMethod(this, &MpvObject::noPicture, Qt::QueuedConnection);
             } else if (ev->reply_userdata == AskPicture) {
                 if (has && *static_cast<int *>(p->data))
                     setVideoReady(true);
@@ -814,6 +823,7 @@ void MpvObject::play(const QString &url, double startSeconds)
 
 void MpvObject::start(const QString &url, double startSeconds)
 {
+    m_loaded = false;
     setAsync("start", startSeconds > 1 ? QString::number(startSeconds, 'f', 1) : QStringLiteral("none"));
     // Subtitle timing fixes belong to one video only.
     setAsync("sub-delay", QStringLiteral("0"));

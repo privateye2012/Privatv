@@ -134,6 +134,7 @@ private:
     void start(const QString &url, double startSeconds);
     void watch();
     void checkPicture();
+    void noPicture();
     QString pictureInfo() const;
     void setVideoReady(bool ready);
 
@@ -148,6 +149,7 @@ private:
     QString m_waitingUrl;           // for the layer
     double m_waitingStart = 0;
     QTimer m_layerWait, m_watch, m_pictureCheck;
+    bool m_loaded = false;                      // the film is open
     bool m_wantsPicture = false;                // mpv was told to show it, and did as told
     std::shared_ptr<std::atomic<bool>> m_letGo = std::make_shared<std::atomic<bool>>(false);  // the layer is going
     int m_unanswered = 0;           // seconds

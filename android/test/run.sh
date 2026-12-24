@@ -74,6 +74,7 @@ for what, one, two in (("FILM", "film1", "film2"), ("BACK FROM HOME", "return", 
     print("%s %s: moves %.1f, colours %.2f" % (what, "OK" if (diff > 2 or not two) and loud > 0.2 else "NOT ON SCREEN", diff, loud))
 P
 kill $SERVER
+grep -a "vídeo: " "$OUT/logcat.txt" | sed 's/.*vídeo: /WAY /'     # how the film was shown
 adb shell run-as $P cat cache/freeze.log 2>/dev/null
 echo "== server"; tail -40 "$OUT/server.log"
 echo "== app"; grep -iE "privatv|libmpv|mpv\[|MediaCodec|AndroidRuntime|DEBUG  |ANR|EGL|qt\." "$OUT/logcat.txt" | grep -v "chatty" | cut -c1-260 | tail -400
