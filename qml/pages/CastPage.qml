@@ -113,7 +113,7 @@ FocusScope {
             horizontalAlignment: Text.AlignHCenter
             text: page.tv.phase === "sources" ? I18n.s.tvFinding
                 : page.tv.needsOk ? I18n.s.tvPressOk
-                : page.tv.phase === "loading" ? I18n.s.tvOpening + (page.tv.current && page.tv.current.q.res ? "  ·  " + page.tv.current.q.res : "")
+                : page.tv.phase === "loading" ? (page.tv.notice ? page.tv.notice : I18n.s.tvOpening) + (page.tv.current && !page.tv.notice && page.tv.current.q.res ? "  ·  " + page.tv.current.q.res : "")
                                                 + (page.tv.web || !page.tv.sentAt ? "" : "\n" + I18n.s.tvAllow)
                 : page.tv.phase === "error" ? page.tv.error : page.tv.wanted ? I18n.s.tvSwapping : page.tv.notice || I18n.s.tvKeep
             color: page.tv.phase === "error" ? Theme.danger : page.tv.busy || page.tv.wanted || page.tv.notice ? Theme.text : Theme.dim
@@ -126,6 +126,19 @@ FocusScope {
                 NumberAnimation { to: 0.35; duration: 700 }
                 NumberAnimation { to: 1; duration: 700 }
             }
+        }
+
+        // What the TV was given: with a photo of this, a problem is easy to
+        // find. When it opened none, the way that does not depend on it.
+        Text {
+            textFormat: Text.PlainText
+            visible: text !== ""
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: page.tv.phase === "error" ? (page.tv.web || !page.tv.candidates.length ? "" : I18n.s.tvTryBrowser.replace("%1", Remote.tvAddress)) : page.tv.detail
+            color: page.tv.phase === "error" ? Theme.text : Theme.dim
+            font.pixelSize: Theme.fontSmall
+            wrapMode: Text.WordWrap
         }
 
         // Where the film is. (Its ends are kept away from the screen's edge,
@@ -261,6 +274,21 @@ FocusScope {
                     }
                     TvButton { text: "+0,5 s"; onClicked: page.tv.nudgeSub(0.5) }
                 }
+                // A TV's own player may have the subtitles and not show them.
+                Column {
+                    id: subHelp
+                    visible: page.sheet === "subs" && !page.tv.web && page.tv.subs.length > 0
+                    width: parent.width
+                    spacing: Theme.px(12)
+                    Text {
+                        textFormat: Text.PlainText
+                        width: parent.width
+                        text: I18n.s.tvSubsHelp.replace("%1", Remote.tvAddress)
+                        color: Theme.dim; font.pixelSize: Theme.fontSmall
+                        wrapMode: Text.WordWrap
+                    }
+                    TvButton { visible: page.tv.started; text: I18n.s.tvOtherWay; onClicked: { page.tv.otherWay(); page.sheet = "" } }
+                }
                 ListView {
                     id: sourceList
                     visible: page.sheet === "sources"
@@ -273,6 +301,7 @@ FocusScope {
                         id: src
                         required property var modelData
                         readonly property bool on: !!page.tv.current && page.tv.current.url === modelData.url
+                        readonly property bool refused: !!page.tv.refusals[modelData.key || modelData.url]
                         width: sourceList.width; height: Theme.px(118)
                         LineIcon { visible: src.on; anchors.verticalCenter: parent.verticalCenter; width: Theme.px(32); height: width; name: "check"; color: Theme.accent2 }
                         Column {
@@ -282,14 +311,14 @@ FocusScope {
                                 textFormat: Text.PlainText
                                 width: parent.width
                                 text: page.sourceName(src.modelData)
-                                color: src.modelData.q.cam ? Theme.danger : src.on ? Theme.text : Theme.dim
+                                color: src.modelData.q.cam || src.refused ? Theme.danger : src.on ? Theme.text : Theme.dim
                                 font.pixelSize: Theme.fontNormal; font.bold: true
                                 elide: Text.ElideRight
                             }
                             Text {
                                 textFormat: Text.PlainText
                                 width: parent.width
-                                text: page.sourceMore(src.modelData)
+                                text: (src.refused ? I18n.s.tvNotHere + "  ·  " : "") + page.sourceMore(src.modelData)
                                 color: Theme.dim; font.pixelSize: Theme.fontSmall
                                 elide: Text.ElideRight
                             }
@@ -301,7 +330,7 @@ FocusScope {
                     id: subList
                     visible: page.sheet === "subs"
                     width: parent.width
-                    height: visible ? Math.min(contentHeight, page.height * 0.5) : 0
+                    height: visible ? Math.min(contentHeight, Math.max(Theme.px(164), page.height * 0.5 - (subHelp.visible ? subHelp.height * 0.7 : 0))) : 0
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     model: [I18n.s.off].concat(page.tv.subs.map(page.subName))

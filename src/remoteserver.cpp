@@ -29,6 +29,7 @@
 #include <QKeyEvent>
 #include <QNetworkInterface>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QUrlQuery>
@@ -58,8 +59,13 @@ RemoteServer::RemoteServer(Settings *settings, AddonManager *addons, Iptv *iptv,
             return;
         }
         m_dlna->position(target.mid(5), [this, target](double pos, double dur, QString state) {
-            if (m_tv == target && !state.isEmpty())
-                setTvState({{"state", state}, {"position", pos}, {"duration", dur}, {"inside", m_tvInside}});
+            if (m_tv != target || state.isEmpty())
+                return;
+            const TorrentEngine::TvReads r = m_engine->tvReads();
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            setTvState({{"state", state}, {"position", pos}, {"duration", dur}, {"inside", m_tvInside}, {"read", double(r.bytes)},
+                        {"readFor", r.first ? double(now - r.first) / 1000 : 0.0}, {"quiet", r.last ? double(now - r.last) / 1000 : 0.0},
+                        {"readSubs", r.subtitles}});
         });
     });
     restart();
@@ -186,29 +192,14 @@ static QString hidden(const QString &key)
     return key.isEmpty() ? key : kHidden + (key.size() > 12 ? key.right(4) : QString());
 }
 
-// A TV's own browser (or a console's), by what it says it is.
-static bool isTvBrowser(const QByteArray &agent)
-{
-    const QByteArray a = agent.toLower();
-    for (const char *k : {"vidaa", "smart-tv", "smarttv", "smart tv", "hbbtv", "web0s", "netcast", "bravia", "nettv",
-                          "philipstv", "viera", "roku", "googletv", "android tv", "androidtv", "crkey"})
-        if (a.contains(k))
-            return true;
-    if (a.contains("mobile"))
-        return false;               // (some of these make phones too)
-    for (const char *k : {"hisense", "tizen", "aquos", "toshiba", "sharp", "aftb", "aftm", "aftt", "afts", "playstation", "xbox"})
-        if (a.contains(k))
-            return true;
-    return false;
-}
-
 void RemoteServer::handle(QTcpSocket *s, const Request &r)
 {
     const bool front = r.path == "/" || r.path == "/index.html";
     if (r.method == "GET" && (front || r.path == "/tv" || r.path == "/remote")) {
-        // Typing the address is enough on a TV: it gets the TV's page, and a
-        // phone gets the remote. (Of a phone, nobody wants a remote.)
-        const bool tv = r.path == "/tv" || (front && (SystemControl::touchScreen() || isTvBrowser(r.headers.value("user-agent"))));
+        // From a phone, typing the address on a TV is enough: it gets the
+        // TV's page (of a phone, nobody wants a remote). A box or an Android
+        // TV is the TV itself, and only has the remote.
+        const bool tv = SystemControl::sendsToTv() && r.path != "/remote";
         QFile f(tv ? QStringLiteral(":/PrivaTV/web/tv.html") : QStringLiteral(":/PrivaTV/web/remote.html"));
         f.open(QIODevice::ReadOnly);
         reply(s, 200, f.readAll(), "text/html; charset=utf-8");
@@ -375,16 +366,69 @@ QJsonObject slimItem(const QVariantMap &m)
     return o;
 }
 
-QString mimeGuess(const QString &text)
+// What kind of file, by what it is called: when it could not be looked at.
+QString endingGuess(const QString &text)
 {
     const QString t = text.toLower();
-    if (t.contains(QLatin1String(".mp4")) || t.contains(QLatin1String("mp4")))
-        return QStringLiteral("video/mp4");
-    if (t.contains(QLatin1String(".avi")))
-        return QStringLiteral("video/x-msvideo");
-    if (t.contains(QLatin1String(".m3u8")))
-        return QStringLiteral("application/vnd.apple.mpegurl");
-    return QStringLiteral("video/x-matroska");
+    for (const char *e : {"mp4", "avi", "m3u8", "wmv", "flv"})
+        if (t.contains(QLatin1Char('.') + QLatin1String(e)))
+            return QLatin1String(e);
+    return QStringLiteral("mkv");
+}
+
+// What "ffprobe" says of a film, in the few words that matter to a TV's own
+// player:
+//  ok        there is a picture in it
+//  duration  seconds
+//  ending    mkv, mp4, avi, ts, m3u8...
+//  video     h264, h264-10, hevc, av1, dv (Dolby Vision and nothing else)...
+//  sound     the kinds of its voices, in order
+//  label     all of it, to read
+QVariantMap filmLooks(const QByteArray &json)
+{
+    const QJsonObject o = QJsonDocument::fromJson(json).object();
+    QString video;
+    QStringList sound;
+    int height = 0;
+    for (const QJsonValue &v : o["streams"].toArray()) {
+        const QString type = v["codec_type"].toString(), codec = v["codec_name"].toString();
+        if (type == QLatin1String("video") && video.isEmpty() && codec != QLatin1String("mjpeg") && codec != QLatin1String("png")) {
+            video = codec;
+            height = v["width"].toInt() > 2600 ? 2160 : v["width"].toInt() > 1400 ? 1080 : v["height"].toInt();
+            if (codec == QLatin1String("h264") && v["pix_fmt"].toString().contains(QLatin1String("10")))
+                video += QStringLiteral("-10");
+            for (const QJsonValue &d : v["side_data_list"].toArray())
+                if (d["dv_profile"].toInt() == 5)
+                    video = QStringLiteral("dv");
+        } else if (type == QLatin1String("audio") && !codec.isEmpty() && !sound.contains(codec)) {
+            sound << codec;
+        }
+    }
+    if (video.isEmpty())
+        return {{"ok", false}, {"duration", 0.0}};
+    const QString format = o["format"]["format_name"].toString();
+    const QString ending = format.contains(QLatin1String("matroska")) ? QStringLiteral("mkv")
+                           : format.contains(QLatin1String("mp4")) ? QStringLiteral("mp4")
+                           : format == QLatin1String("avi") ? QStringLiteral("avi")
+                           : format == QLatin1String("mpegts") ? QStringLiteral("ts")
+                           : format == QLatin1String("hls") ? QStringLiteral("m3u8")
+                           : format == QLatin1String("asf") ? QStringLiteral("wmv")
+                           : format == QLatin1String("flv") ? QStringLiteral("flv") : QString();
+    static const QHash<QString, QString> names{
+        {"h264", "H.264"}, {"h264-10", "H.264 10 bits"}, {"hevc", "HEVC"}, {"av1", "AV1"}, {"dv", "Dolby Vision"}, {"vp9", "VP9"},
+        {"mpeg4", "MPEG-4"}, {"mpeg2video", "MPEG-2"}, {"vc1", "VC-1"}, {"aac", "AAC"}, {"ac3", "AC3"}, {"eac3", "EAC3"},
+        {"dts", "DTS"}, {"truehd", "TrueHD"}, {"mp3", "MP3"}, {"flac", "FLAC"}, {"opus", "Opus"}, {"vorbis", "Vorbis"}};
+    QStringList label;
+    if (height > 0)
+        label << QString::number(height) + QLatin1Char('p');
+    label << (ending.isEmpty() ? format.section(QLatin1Char(','), 0, 0) : ending).toUpper() << names.value(video, video.toUpper());
+    QStringList voices;
+    for (const QString &c : sound)
+        voices << names.value(c, c.toUpper());
+    if (!voices.isEmpty())
+        label << voices.mid(0, 3).join(QLatin1Char('+'));
+    return {{"ok", true}, {"duration", qMax(0.0, o["format"]["duration"].toString().toDouble())}, {"ending", ending},
+            {"video", video}, {"sound", sound}, {"label", label.join(QStringLiteral(" · "))}};
 }
 
 } // namespace
@@ -406,6 +450,8 @@ void RemoteServer::pushToReceiver(const QString &id, const QJsonObject &cmd)
 bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
 {
     QPointer<QTcpSocket> sock(s);
+    if (r.path.startsWith("/api/receiver/") && !SystemControl::sendsToTv())
+        return false;
     if (r.path == "/api/receiver/wait") {
         const QString id = QString::fromUtf8(r.query.value("id")).left(40);
         if (id.isEmpty()) {
@@ -695,28 +741,6 @@ bool RemoteServer::handleCast(QTcpSocket *s, const Request &r, const QJsonObject
         reply(s, 200, R"({"ok":true})");
         return true;
     }
-    if (r.path == "/api/targets") {
-        m_dlna->discover();
-        // Give the TVs a moment to answer.
-        QTimer::singleShot(r.query.value("wait") == "0" ? 0 : 2500, this, [this, sock] {
-            if (!sock)
-                return;
-            QJsonArray out{QJsonObject{{"id", "box"}, {"name", QStringLiteral("Esta box (JIMMY)")}, {"kind", "box"}}};
-            const qint64 now = QDateTime::currentMSecsSinceEpoch();
-            for (auto it = m_receivers.cbegin(); it != m_receivers.cend(); ++it)
-                if (now - it->lastSeen < 40000)
-                    out.append(QJsonObject{{"id", QStringLiteral("web:") + it.key()},
-                                           {"name", it->name.isEmpty() ? QStringLiteral("TV (browser)") : it->name},
-                                           {"kind", "web"}});
-            for (const QVariant &v : m_dlna->devices()) {
-                const QVariantMap d = v.toMap();
-                out.append(QJsonObject{{"id", QStringLiteral("dlna:") + d["id"].toString()},
-                                       {"name", d["name"].toString()}, {"model", d["model"].toString()}, {"kind", "dlna"}});
-            }
-            replyJson(sock, out);
-        });
-        return true;
-    }
     if (r.path == "/api/play") {
         const QString target = body["target"].toString();
         const QJsonObject st = body["stream"].toObject();
@@ -748,29 +772,10 @@ bool RemoteServer::handleCast(QTcpSocket *s, const Request &r, const QJsonObject
             done(true, QString());
             return true;
         }
-        playOn(target, body, done);
-        return true;
-    }
-    if (r.path == "/api/cast/control") {
-        const QString target = body["target"].toString();
-        if (target.startsWith(QLatin1String("web:"))) {
-            pushToReceiver(target.mid(4), QJsonObject{{"action", body["action"]}, {"value", body["value"]}});
-            done(true, QString());
-            return true;
-        }
-        m_dlna->control(target.mid(5), body["action"].toString(), body["value"].toDouble(), done);
-        return true;
-    }
-    if (r.path == "/api/cast/status" && r.query.value("target").startsWith("web:")) {
-        const QJsonObject st = m_receivers.value(QString::fromUtf8(r.query.value("target").mid(4))).status;
-        replyJson(s, QJsonObject{{"position", st["position"]}, {"duration", st["duration"]}, {"state", st["state"]}});
-        return true;
-    }
-    if (r.path == "/api/cast/status") {
-        m_dlna->position(QString::fromUtf8(r.query.value("target")).mid(5), [sock, this](double pos, double dur, QString state) {
-            if (sock)
-                replyJson(sock, QJsonObject{{"position", pos}, {"duration", dur}, {"state", state}});
-        });
+        if (SystemControl::sendsToTv())
+            playOn(target, body, done);
+        else
+            done(false, QStringLiteral("destino desconhecido"));
         return true;
     }
     return false;
@@ -802,19 +807,9 @@ void RemoteServer::playOn(const QString &target, const QJsonObject &body, std::f
     done(false, QStringLiteral("destino desconhecido"));
 }
 
-// What "ffprobe" says of a film: how long it is, in seconds; -1 when there
-// is no picture in it (or it did not open).
-static double filmLength(const QByteArray &json)
-{
-    const QJsonObject o = QJsonDocument::fromJson(json).object();
-    for (const QJsonValue &v : o["streams"].toArray())
-        if (v["codec_type"].toString() == QLatin1String("video"))
-            return qMax(0.0, o["format"]["duration"].toString().toDouble());
-    return -1;
-}
-
-// A TV's own player. It is given the film with the subtitles inside, or the
-// film as it is ("plain") when that cannot be made of it.
+// A TV's own player. `way`: the film with the subtitles "inside"; the same,
+// and told of them beside it too ("both"); or the film as it is, with them
+// "beside" - also when it cannot be made any other way.
 void RemoteServer::playOnDlna(const QString &device, const QString &url, const QStringList &headers, const QJsonObject &body,
                               std::function<void(bool, QString)> done)
 {
@@ -822,83 +817,85 @@ void RemoteServer::playOnDlna(const QString &device, const QString &url, const Q
     const QJsonObject sub = body["subtitle"].toObject();
     const QString subtitle = sub["url"].toString();
     const double delay = sub["delay"].toDouble(), speed = sub["speed"].toDouble(1);
+    const QString way = body["way"].toString(QStringLiteral("inside"));
     Dlna::Film film;
     film.title = body["title"].toString(body["meta"].toObject()["name"].toString());
-    film.length = body["duration"].toDouble();
     film.restart = body["restart"].toBool();
     m_tvInside = false;
 
     const auto late = [this, device, turn] { return m_sends.value(device) != turn; };
-    // (Through here even when the TV could go there itself: a film left
-    // paused is cut by its server, and few TVs know how to go on.)
-    const QString lan = m_engine->lanUrl(url, headers, true);
-    const QString mime = mimeGuess(body["stream"]["title"].toString() + QLatin1Char(' ') + url);
-    const auto plain = [=](Dlna::Film f) {
-        f.url = lan;
-        f.mime = mime;
-        if (!subtitle.isEmpty()) {
-            QUrlQuery q;
-            q.addQueryItem("u", QString::fromUtf8(QUrl::toPercentEncoding(subtitle)));
-            q.addQueryItem("fmt", "srt");
-            if (delay != 0)
-                q.addQueryItem("shift", QString::number(-delay, 'f', 2));
-            q.addQueryItem("t", QString::fromLatin1(m_engine->token()));
-            f.subtitles = QStringLiteral("http://%1:%2/sub?%3").arg(Lan::address()).arg(m_engine->port())
-                              .arg(q.toString(QUrl::FullyEncoded));
-            // Samsung reads the subtitle from a header on the video.
-            if (QUrl(lan).port() == m_engine->port())
-                f.url += (lan.contains(QLatin1Char('?')) ? QStringLiteral("&sub=") : QStringLiteral("?sub="))
-                         + QString::fromUtf8(QUrl::toPercentEncoding(f.subtitles));
-        }
-        m_dlna->cast(device, f, done);
-    };
-    const auto send = [=, this](double length) {
+    const QString name = body["stream"]["title"].toString() + QLatin1Char(' ') + url;
+    const auto send = [=, this](const QVariantMap &known) {
         Dlna::Film f = film;
-        f.length = qMax(0.0, length);
-        if (body["plain"].toBool()) {
-            plain(f);
+        f.length = known.value("duration").toDouble();
+        f.about = known.value("label").toString();
+        // (Through here even when the TV could go there itself: a film left
+        // paused is cut by its server, and few TVs know how to go on.)
+        const auto asItIs = [=, this](Dlna::Film f) {
+            QString ending = known.value("ending").toString();
+            if (ending.isEmpty())
+                ending = endingGuess(name);
+            if (ending == QLatin1String("m3u8")) {      // (a list of addresses: it must go there)
+                m_engine->dropTvFiles();
+                f.url = headers.isEmpty() ? Lan::reachable(url) : m_engine->lanUrl(url, headers);
+                f.mime = QStringLiteral("application/vnd.apple.mpegurl");
+            } else {
+                const QByteArray mime = m_dlna->mimeFor(device, ending);
+                f.url = m_engine->asIsTvFile(url, headers, mime, ending);
+                f.mime = QString::fromLatin1(mime);
+                m_engine->setTvSubtitles(subtitle, delay, speed, [] {});
+                f.subtitles = m_engine->besideTvFile();
+            }
+            f.about += QStringLiteral(" · como está") + (f.subtitles.isEmpty() ? QString() : QStringLiteral(", legendas ao lado"));
+            m_dlna->cast(device, f, done);
+        };
+        if (way == QLatin1String("beside") || body["plain"].toBool()) {
+            asItIs(f);
             return;
         }
         const QStringList voices = m_settings->value("audioLang").toString().split(QLatin1Char(','), Qt::SkipEmptyParts);
-        m_engine->makeTvFile(url, headers, voices, [=, this](const QString &made) mutable {
+        const QByteArray mime = m_dlna->mimeFor(device, QStringLiteral("mkv"));
+        m_engine->makeTvFile(url, headers, voices, mime, [=, this](const QString &made) mutable {
             if (late())
                 return done(false, QString());
             if (made.isEmpty())
-                return plain(f);
+                return asItIs(f);
             f.url = made;
-            f.mime = QStringLiteral("video/x-matroska");
+            f.mime = QString::fromLatin1(mime);
+            f.about += QStringLiteral(" · legendas dentro") + (way == QLatin1String("both") ? QStringLiteral(" e ao lado") : QString());
             m_tvInside = true;
             // (They are written as the TV reads: later is not too late.)
             const auto gone = std::make_shared<bool>(false);
-            const auto go = [=, this] {
+            const auto go = [=, this]() mutable {
                 if (*gone)
                     return;
                 *gone = true;
                 if (late())
-                    done(false, QString());
-                else
-                    m_dlna->cast(device, f, done);
+                    return done(false, QString());
+                if (way == QLatin1String("both"))
+                    f.subtitles = m_engine->besideTvFile();
+                m_dlna->cast(device, f, done);
             };
             QTimer::singleShot(6000, this, go);
             m_engine->setTvSubtitles(subtitle, delay, speed, go);
         });
     };
-    if (film.length > 0 || body.contains(QLatin1String("duration"))) {
-        send(film.length);
+    if (body.contains(QLatin1String("film"))) {         // (looked at already)
+        send(body["film"].toObject().toVariantMap());
         return;
     }
     const auto known = std::make_shared<bool>(false);
-    const auto once = [=](double length) {
+    const auto once = [=](const QVariantMap &looks) {
         if (*known)
             return;
         *known = true;
         if (late())
             done(false, QString());
         else
-            send(length);
+            send(looks);
     };
-    QTimer::singleShot(8000, this, [once] { once(0); });
-    m_engine->probe(this, lan, {}, [once](const QByteArray &json) { once(filmLength(json)); });
+    QTimer::singleShot(8000, this, [once] { once({}); });
+    m_engine->probe(this, m_engine->lanUrl(url, headers, true), {}, [once](const QByteArray &json) { once(filmLooks(json)); });
 }
 
 int RemoteServer::checkFilm(const QString &target, const QString &url, const QStringList &headers)
@@ -907,8 +904,7 @@ int RemoteServer::checkFilm(const QString &target, const QString &url, const QSt
     // (As the TV will ask for it.)
     const bool web = target.startsWith(QLatin1String("web:"));
     m_engine->probe(this, web ? url : m_engine->lanUrl(url, headers, true), web ? headers : QStringList(), [this, id](const QByteArray &json) {
-        const double length = filmLength(json);
-        emit filmChecked(id, {{"ok", length >= 0}, {"duration", qMax(0.0, length)}});
+        emit filmChecked(id, filmLooks(json));
     });
     return id;
 }

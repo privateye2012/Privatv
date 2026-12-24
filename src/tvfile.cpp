@@ -1,5 +1,7 @@
 #include "tvfile.h"
+#include "filmnet.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -236,6 +238,13 @@ void TvFile::setSubtitles(const QByteArray &srt, double shift, double scale)
 
 // ------------------------------------------------------------- making it
 
+// Sound that a TV's own player knows, whatever the brand. (DTS and TrueHD
+// need a licence that many no longer pay; FLAC, Opus and Vorbis, luck.)
+static bool anyTvKnows(const QByteArray &codec)
+{
+    return codec.startsWith("A_AAC") || codec == "A_AC3" || codec == "A_EAC3" || codec == "A_MPEG/L3" || codec == "A_MPEG/L2";
+}
+
 class TvFileMaker : public QObject
 {
 public:
@@ -258,16 +267,7 @@ public:
 
     static QNetworkRequest request(const TvFile &f, const QByteArray &range)
     {
-        QNetworkRequest r(f.m_src);
-        r.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-        for (const QString &h : f.m_headers) {
-            const qsizetype c = h.indexOf(QLatin1Char(':'));
-            if (c > 0)
-                r.setRawHeader(h.left(c).trimmed().toUtf8(), h.mid(c + 1).trimmed().toUtf8());
-        }
-        r.setRawHeader("Accept-Encoding", "identity");
-        r.setRawHeader("Range", "bytes=" + range);
-        return r;
+        return FilmNet::request(f.m_src, f.m_headers, "bytes=" + range);
     }
 
 private:
@@ -308,6 +308,8 @@ private:
             r->deleteLater();
             if (!m_done)
                 return;
+            if (FilmNet::stale(m_file->m_src, r))
+                return fetch(from, len, then);
             const QByteArray range = r->rawHeader("Content-Range");
             const qint64 total = range.mid(range.lastIndexOf('/') + 1).toLongLong();
             if (r->error() != QNetworkReply::NoError || r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 206 || total <= 0)
@@ -446,7 +448,7 @@ private:
             return fail("sem duração");
 
         // The tracks: the same, with ours as the subtitles to show.
-        struct Track { quint64 number = 0; int type = 0; QByteArray lang = "eng", rest, all; };
+        struct Track { quint64 number = 0; int type = 0; QByteArray lang = "eng", codec, name, rest, all; };
         std::vector<Track> tracks;
         within(m_tracks, [&](quint32 id, QByteArrayView all, QByteArrayView entry) {
             if (id != 0xAE)
@@ -460,6 +462,10 @@ private:
                     t.type = int(number(v));
                 else if (i == 0x22B59C)
                     t.lang = v.toByteArray();
+                else if (i == 0x86)
+                    t.codec = v.toByteArray();
+                else if (i == 0x536E)
+                    t.name = v.toByteArray().toLower();
                 if (i != 0x88 && i != 0x55AA && i != 0xBF)
                     t.rest += part;
             });
@@ -474,11 +480,22 @@ private:
         }
         if (!video || video > 126 || f.m_track > 126)
             return fail("faixas fora do normal");
-        const Track *voice = nullptr;
+        const Track *voice = nullptr, *first = nullptr;
+        for (const Track &t : tracks)
+            if (!first && t.type == 2)
+                first = &t;
+        // In that language; and there, one that any TV knows, if there is one.
+        const auto find = [&](const QByteArray &lang) {
+            for (const bool any : {false, true})
+                for (const Track &t : tracks)
+                    if (!voice && t.type == 2 && t.lang == lang
+                        && (any || (anyTvKnows(t.codec) && !t.name.contains("comment"))))
+                        voice = &t;
+        };
         for (const QString &l : m_langs)
-            for (const Track &t : tracks)
-                if (!voice && t.type == 2 && t.lang == l.toLatin1())
-                    voice = &t;
+            find(l.toLatin1());
+        if (!voice && first && !anyTvKnows(first->codec))
+            find(first->lang);
         QByteArray list, others;
         for (const Track &t : tracks)
             if (t.type == 1)
@@ -1023,19 +1040,29 @@ void TvFile::open(QNetworkAccessManager *nam, const QUrl &src, const QStringList
 class TvFileStream : public QObject
 {
 public:
-    TvFileStream(QNetworkAccessManager *nam, QTcpSocket *sock, std::shared_ptr<TvFile> file, qint64 first, qint64 last)
-        : QObject(sock), m_nam(nam), m_sock(sock), m_file(std::move(file)), m_pos(first), m_last(last)
+    TvFileStream(QTcpSocket *sock, std::shared_ptr<TvFile> file, qint64 first, qint64 last)
+        : QObject(sock), m_nam(new QNetworkAccessManager(this)), m_sock(sock), m_file(std::move(file)), m_pos(first), m_last(last)
     {
         const auto &p = m_file->m_pieces;
         m_i = size_t(std::upper_bound(p.begin(), p.end(), first, [](qint64 at, const TvFile::Piece &x) { return at < x.at; }) - p.begin()) - 1;
         connect(sock, &QTcpSocket::bytesWritten, this, &TvFileStream::pump);
-        connect(sock, &QTcpSocket::disconnected, this, [this] { drop(); });
+        connect(sock, &QTcpSocket::disconnected, this, [this] { m_watch.stop(); drop(); });
         QTimer::singleShot(0, this, &TvFileStream::pump);
+        // The other end went quiet without a word: the TV would wait for ever.
+        m_watch.setInterval(1000);
+        connect(&m_watch, &QTimer::timeout, this, [this] {
+            if (m_up && FilmNet::stalled(m_up, m_quiet.elapsed()))
+                again();
+        });
+        m_far = !FilmNet::here(m_file->m_src);
+        if (m_far)
+            m_watch.start();
     }
     ~TvFileStream() override { drop(); }
 
 private:
     static constexpr qint64 kQueue = 2 * 1024 * 1024;
+    qint64 reserve() const { return m_far && m_given > FilmNet::kPlaying ? FilmNet::kDeep : FilmNet::kShallow; }
     void drop()
     {
         if (!m_up)
@@ -1050,8 +1077,9 @@ private:
         drop();
         m_upAt = at;
         m_up = m_nam->get(TvFileMaker::request(*m_file, QByteArray::number(at) + '-'));
-        m_up->setReadBufferSize(kQueue);
-        connect(m_up, &QNetworkReply::readyRead, this, &TvFileStream::pump);
+        m_up->setReadBufferSize(reserve());
+        m_quiet.start();
+        connect(m_up, &QNetworkReply::readyRead, this, [this] { m_quiet.start(); pump(); });
         connect(m_up, &QNetworkReply::finished, this, [this] {
             pump();
             // Cut before its time: asked again from there, a few times.
@@ -1062,7 +1090,7 @@ private:
     void again()
     {
         drop();
-        if (++m_tries > 6) {
+        if (++m_tries > FilmNet::kTries) {
             m_sock->abort();
             return;
         }
@@ -1076,8 +1104,12 @@ private:
     bool answered()
     {
         const int status = m_up->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (!status || status == 206 || (status == 200 && m_upAt == 0) || (status >= 300 && status < 400))
+        if (!status || status == 206 || (status == 200 && m_upAt == 0) || (status >= 300 && status < 400)) {
+            if (status == 206 || status == 200)
+                FilmNet::stale(m_file->m_src, m_up);        // (to remember where it is)
             return true;
+        }
+        FilmNet::stale(m_file->m_src, m_up);
         again();
         return false;
     }
@@ -1137,12 +1169,18 @@ private:
                 m_upAt += n;
                 continue;
             }
+            // (Full: it is the TV that is not reading.)
+            if (m_up->bytesAvailable() > m_up->readBufferSize() / 2)
+                m_quiet.start();
             const QByteArray b = m_up->read(qMin<qint64>(left, 256 * 1024));
             if (b.isEmpty())
                 break;
             m_tries = 0;
             m_upAt += b.size();
             m_pos += b.size();
+            m_given += b.size();
+            if (m_up->readBufferSize() != reserve())
+                m_up->setReadBufferSize(reserve());
             out += b;
         }
         m_busy = false;
@@ -1162,11 +1200,14 @@ private:
     qint64 m_pos, m_last, m_upAt = 0;
     size_t m_i = 0;
     QNetworkReply *m_up = nullptr;
+    QTimer m_watch;
+    QElapsedTimer m_quiet;          // since something came
     int m_tries = 0;
-    bool m_busy = false, m_waiting = false;
+    qint64 m_given = 0;
+    bool m_busy = false, m_waiting = false, m_far = false;
 };
 
-void TvFile::serve(QNetworkAccessManager *nam, QTcpSocket *socket, std::shared_ptr<TvFile> file, qint64 first, qint64 last)
+void TvFile::serve(QTcpSocket *socket, std::shared_ptr<TvFile> file, qint64 first, qint64 last)
 {
-    new TvFileStream(nam, socket, std::move(file), first, last);
+    new TvFileStream(socket, std::move(file), first, last);
 }

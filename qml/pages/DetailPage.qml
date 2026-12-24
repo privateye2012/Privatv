@@ -526,7 +526,7 @@ FocusScope {
             // On a TV that has no JIMMY (its browser, or its own player).
             CornerAction {
                 id: tvAct
-                visible: System.touchScreen && !Theme.phone
+                visible: System.sendsToTv && !Theme.phone
                 symbol: "tv"
                 caption: I18n.s.tvSendShort
                 hint: I18n.s.tvSend
@@ -977,7 +977,7 @@ FocusScope {
                 }
                 // The same, on a TV that has no JIMMY.
                 Item {
-                    visible: System.touchScreen
+                    visible: System.sendsToTv
                     x: Theme.px(30)
                     width: parent.width - Theme.px(60); height: Theme.px(76)
                     opacity: onTvTap.pressed ? 0.6 : 1

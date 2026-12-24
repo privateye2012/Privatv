@@ -1,5 +1,6 @@
 #include "dlna.h"
 #include "playback.h"
+#include "systemcontrol.h"
 
 #include <QDateTime>
 #include <QNetworkAccessManager>
@@ -51,6 +52,8 @@ QString element(const QByteArray &xml, const QString &name)
 Dlna::Dlna(QObject *parent)
     : QObject(parent), m_nam(new QNetworkAccessManager(this)), m_udp(new QUdpSocket(this))
 {
+    if (!SystemControl::sendsToTv())
+        return;                         // (no one here asks for them)
     m_udp->bind(QHostAddress(QHostAddress::AnyIPv4), 0);
     connect(m_udp, &QUdpSocket::readyRead, this, &Dlna::onDatagrams);
     // TVs come and go (standby): look again from time to time.
@@ -74,6 +77,8 @@ QVariantList Dlna::devices() const
 
 void Dlna::discover()
 {
+    if (!SystemControl::sendsToTv())
+        return;
     for (const char *st : {kAvTransport, "urn:schemas-upnp-org:device:MediaRenderer:1"}) {
         const QByteArray msg = QByteArray("M-SEARCH * HTTP/1.1\r\n"
                                           "HOST: 239.255.255.250:1900\r\n"
@@ -126,7 +131,7 @@ void Dlna::describe(const QString &location, const QString &usn)
             base = QUrl(urlBase);
 
         QXmlStreamReader r(xml);
-        QString serviceType;
+        QString serviceType, manager;
         bool inService = false;
         while (!r.atEnd()) {
             r.readNext();
@@ -145,6 +150,8 @@ void Dlna::describe(const QString &location, const QString &usn)
                         d.avTransport = ctl;
                     else if (serviceType.startsWith(QLatin1String("urn:schemas-upnp-org:service:RenderingControl")))
                         d.renderingControl = ctl;
+                    else if (serviceType.startsWith(QLatin1String("urn:schemas-upnp-org:service:ConnectionManager")))
+                        manager = ctl;
                 }
             } else if (r.isEndElement() && r.name() == QLatin1String("service")) {
                 inService = false;
@@ -154,8 +161,25 @@ void Dlna::describe(const QString &location, const QString &usn)
             return; // not something that can play videos
         if (d.name.isEmpty())
             d.name = QUrl(location).host();
+        d.plays = m_devices.value(d.id).plays;
         m_devices.insert(d.id, d);
         emit devicesChanged();
+        if (manager.isEmpty() || !d.plays.isEmpty())
+            return;
+        soap(manager, QStringLiteral("urn:schemas-upnp-org:service:ConnectionManager:1"), QStringLiteral("GetProtocolInfo"), QString(),
+             [this, id = d.id](bool ok, const QString &xml) {
+                 if (!ok || !m_devices.contains(id))
+                     return;
+                 QStringList kinds;
+                 for (const QString &p : element(xml.toUtf8(), QStringLiteral("Sink")).split(QLatin1Char(','))) {
+                     const QString kind = p.section(QLatin1Char(':'), 2, 2).trimmed().toLower();
+                     if (kind.startsWith(QLatin1String("video/")) && !kinds.contains(kind) && kinds.size() < 60)
+                         kinds << kind;
+                 }
+                 m_devices[id].plays = kinds.join(QLatin1Char(' '));
+                 qInfo("TV %s (%s): %s", qPrintable(m_devices[id].name.left(40)), qPrintable(m_devices[id].model.left(40)),
+                       kinds.isEmpty() ? "não diz que filmes abre" : qPrintable(m_devices[id].plays));
+             });
     });
 }
 
@@ -184,6 +208,24 @@ void Dlna::soap(const QString &controlUrl, const QString &service, const QString
     });
 }
 
+QByteArray Dlna::mimeFor(const QString &id, const QString &ending) const
+{
+    static const QHash<QString, QByteArrayList> names{
+        {"mkv", {"video/x-matroska", "video/x-mkv", "video/mkv", "video/matroska"}},
+        {"mp4", {"video/mp4", "video/x-mp4"}},
+        {"avi", {"video/x-msvideo", "video/avi", "video/x-avi", "video/divx", "video/x-divx"}},
+        {"ts", {"video/vnd.dlna.mpeg-tts", "video/mp2t", "video/mpeg"}},
+        {"wmv", {"video/x-ms-wmv"}},
+        {"flv", {"video/x-flv"}},
+    };
+    const QByteArrayList all = names.value(ending, {"video/x-matroska"});
+    const QStringList plays = m_devices.value(id).plays.split(QLatin1Char(' '));
+    for (const QByteArray &m : all)
+        if (plays.contains(QLatin1String(m)))
+            return m;
+    return all.first();
+}
+
 void Dlna::cast(const QString &id, const Film &film, std::function<void(bool, QString)> done)
 {
     auto it = m_devices.constFind(id);
@@ -198,6 +240,9 @@ void Dlna::cast(const QString &id, const Film &film, std::function<void(bool, QS
     s.beforeAt = -1;
     s.film = film;
     s.opening = true;
+    s.opened = s.moved = false;
+    s.closed = 0;
+    qInfo("TV: enviado %s", qPrintable(film.about));
     // Whatever another app left there is stopped first (some TVs refuse a
     // new film otherwise); one of ours is only changed.
     const auto stopFirst = [this, id, ctl, turn, done] {
@@ -231,20 +276,23 @@ void Dlna::load(const QString &id, int turn, bool swap, std::function<void(bool,
     const Film &f = s.film;
     const QString ctl = m_devices.value(id).avTransport;
     // (Its length: a TV that does not know it does not let anyone jump.)
-    QString res = QStringLiteral("<res%1 protocolInfo=\"http-get:*:%2:DLNA.ORG_OP=01;DLNA.ORG_CI=0;"
+    // (Different brands read subtitles from different places: give all.)
+    const QString beside = xmlEscape(f.subtitles);
+    QString res = QStringLiteral("<res%1%4 protocolInfo=\"http-get:*:%2:DLNA.ORG_OP=01;DLNA.ORG_CI=0;"
                                  "DLNA.ORG_FLAGS=01700000000000000000000000000000\">%3</res>")
                       .arg(f.length > 0 ? QStringLiteral(" duration=\"%1.000\"").arg(hms(f.length)) : QString(),
-                           f.mime, xmlEscape(f.url));
-    if (!f.subtitles.isEmpty()) {
-        // Different brands read subtitles from different places: give all.
+                           f.mime, xmlEscape(f.url),
+                           beside.isEmpty() ? QString()
+                                            : QStringLiteral(" pv:subtitleFileType=\"SRT\" pv:subtitleFileUri=\"%1\"").arg(beside));
+    if (!beside.isEmpty())
         res += QStringLiteral("<res protocolInfo=\"http-get:*:text/srt:*\">%1</res>"
+                              "<res protocolInfo=\"http-get:*:application/x-subrip:*\">%1</res>"
                               "<sec:CaptionInfoEx sec:type=\"srt\">%1</sec:CaptionInfoEx>"
-                              "<sec:CaptionInfo sec:type=\"srt\">%1</sec:CaptionInfo>").arg(xmlEscape(f.subtitles));
-    }
+                              "<sec:CaptionInfo sec:type=\"srt\">%1</sec:CaptionInfo>").arg(beside);
     const QString didl = QStringLiteral(
         "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" "
         "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" "
-        "xmlns:sec=\"http://www.sec.co.kr/\"><item id=\"0\" parentID=\"-1\" restricted=\"1\">"
+        "xmlns:sec=\"http://www.sec.co.kr/\" xmlns:pv=\"http://www.pv.com/pvns/\"><item id=\"0\" parentID=\"-1\" restricted=\"1\">"
         "<dc:title>%1</dc:title><upnp:class>object.item.videoItem.movie</upnp:class>%2</item></DIDL-Lite>")
                              .arg(xmlEscape(f.title), res);
     const QString args = QStringLiteral("<InstanceID>0</InstanceID><CurrentURI>%1</CurrentURI>"
@@ -264,8 +312,10 @@ void Dlna::load(const QString &id, int turn, bool swap, std::function<void(bool,
             return;
         }
         m_sent[id].opening = false;
+        m_sent[id].given = QDateTime::currentMSecsSinceEpoch();
         if (!ok) {
             m_sent[id].film = {};
+            qInfo("TV: não quis o filme (%s)", qPrintable(err));
             done(false, err);
             return;
         }
@@ -345,7 +395,7 @@ void Dlna::position(const QString &id, std::function<void(double, double, QStrin
         return;
     }
     ask(it->avTransport, [this, id, turn = before.turn, done](const Now &n) {
-        const Sent s = m_sent.value(id);
+        Sent &s = m_sent[id];
         if (s.turn != turn || s.opening) {      // (about the one before)
             done(0, 0, QString());
             return;
@@ -360,8 +410,19 @@ void Dlna::position(const QString &id, std::function<void(double, double, QStrin
             done(0, 0, QStringLiteral("OLD"));
             return;
         }
-        const bool failed = n.status == QLatin1String("ERROR_OCCURRED")
-                            && (n.state == QLatin1String("STOPPED") || n.state == QLatin1String("NO_MEDIA_PRESENT"));
+        const bool closed = n.state == QLatin1String("STOPPED") || n.state == QLatin1String("NO_MEDIA_PRESENT");
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if (!closed) {
+            s.opened = s.opened || !n.state.isEmpty();
+            s.moved = s.moved || (n.state == QLatin1String("PLAYING") && n.pos >= 1);
+            s.closed = 0;
+        } else if (!s.closed) {
+            s.closed = now;
+        }
+        // "File not supported": few say it here. Most open it, show that on
+        // the screen, and close it without having shown a second of it.
+        const bool failed = closed && (n.status == QLatin1String("ERROR_OCCURRED")
+                                       || (s.opened && !s.moved && now - s.closed > 1500 && now - s.given < 60000));
         done(n.pos, s.film.length > 0 ? s.film.length : n.dur,
              failed ? QStringLiteral("ERROR") : n.state);
     });

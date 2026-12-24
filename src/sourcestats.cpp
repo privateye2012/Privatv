@@ -4,10 +4,12 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 
 static constexpr qint64 kFailedFor = 12ll * 3600 * 1000;
+static constexpr qint64 kTvFor = 30ll * 24 * 3600 * 1000;  // (TVs are updated)
 static constexpr double kFade = 0.96;       // the last fifty or so count
 
 static QString file() { return Paths::dataDir() + QStringLiteral("/sources.json"); }
@@ -47,6 +49,17 @@ void SourceStats::load()
     for (auto it = failed.begin(); it != failed.end(); ++it)
         if (now() - qint64(it.value().toDouble()) < kFailedFor)
             m_failed.insert(it.key(), qint64(it.value().toDouble()));
+    const QJsonObject tvs = o["tvs"].toObject();
+    for (auto it = tvs.begin(); it != tvs.end(); ++it) {
+        const QJsonObject t = it.value().toObject();
+        Tv tv{t["way"].toString(), t["inside"].toBool(), qint64(t["notInside"].toDouble()), {}, {}};
+        const QJsonObject bad = t["bad"].toObject();
+        for (auto b = bad.begin(); b != bad.end(); ++b)
+            tv.bad.insert(b.key(), qint64(b.value().toDouble()));
+        for (const QJsonValue &g : t["good"].toArray())
+            tv.good << g.toString();
+        m_tvs.insert(it.key(), tv);
+    }
 }
 
 void SourceStats::save() const
@@ -57,7 +70,62 @@ void SourceStats::save() const
     for (auto it = m_failed.begin(); it != m_failed.end(); ++it)
         if (now() - it.value() < kFailedFor)
             failed.insert(it.key(), double(it.value()));
-    Paths::write(file(), QJsonDocument(QJsonObject{{"addons", addons}, {"failed", failed}}).toJson(QJsonDocument::Compact));
+    QJsonObject tvs;
+    for (auto it = m_tvs.begin(); it != m_tvs.end(); ++it) {
+        QJsonObject bad;
+        for (auto b = it->bad.begin(); b != it->bad.end(); ++b)
+            if (now() - b.value() < kTvFor)
+                bad.insert(b.key(), double(b.value()));
+        tvs.insert(it.key(), QJsonObject{{"way", it->way}, {"inside", it->inside}, {"notInside", double(it->notInside)}, {"bad", bad},
+                                         {"good", QJsonArray::fromStringList(it->good)}});
+    }
+    Paths::write(file(), QJsonDocument(QJsonObject{{"addons", addons}, {"failed", failed}, {"tvs", tvs}}).toJson(QJsonDocument::Compact));
+}
+
+QVariantMap SourceStats::tv(const QString &id) const
+{
+    const Tv t = m_tvs.value(print(id));
+    QStringList bad;
+    for (auto it = t.bad.begin(); it != t.bad.end(); ++it)
+        if (now() - it.value() < kTvFor)
+            bad << it.key();
+    const bool notInside = !t.inside && now() - t.notInside < kTvFor;
+    return {{"way", !t.way.isEmpty() ? t.way : notInside ? QStringLiteral("beside") : QStringLiteral("inside")}, {"bad", bad}, {"good", t.good}};
+}
+
+void SourceStats::tvTook(const QString &id, bool inside, const QStringList &kinds, bool refused)
+{
+    if (m_tvs.size() > 30)
+        m_tvs.clear();
+    Tv &t = m_tvs[print(id)];
+    if (inside)
+        t.inside = true;
+    else if (refused)
+        t.notInside = now();
+    for (const QString &k : kinds) {
+        t.bad.remove(k);
+        if (!t.good.contains(k) && t.good.size() < 40)
+            t.good << k;
+    }
+    m_save.start();
+}
+
+void SourceStats::tvRefused(const QString &id, const QStringList &kinds)
+{
+    if (m_tvs.size() > 30)
+        m_tvs.clear();
+    Tv &t = m_tvs[print(id)];
+    // (What it has shown before is not what it did not like in this one.)
+    for (const QString &k : kinds)
+        if (!t.good.contains(k) && t.bad.size() < 40)
+            t.bad.insert(k, now());
+    m_save.start();
+}
+
+void SourceStats::setTvWay(const QString &id, const QString &way)
+{
+    m_tvs[print(id)].way = way;
+    m_save.start();
 }
 
 QVariantMap SourceStats::rate(const QString &addon, const QString &key) const

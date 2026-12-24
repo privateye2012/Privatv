@@ -125,7 +125,10 @@ FocusScope {
                 Text {
                     textFormat: Text.PlainText
                     width: parent.width
-                    text: !dlg.wifi ? I18n.s.tvNoWifi : list.visible ? I18n.s.tvHowOther : I18n.s.tvHow
+                    // (A TV's own player may not show the subtitles, or not know
+                    // the film: the page in its browser does not depend on it.)
+                    text: !dlg.wifi ? I18n.s.tvNoWifi : !list.visible ? I18n.s.tvHow
+                        : Remote.tvs.some(function(t) { return t.kind === "web" }) ? I18n.s.tvHowOther : I18n.s.tvHowSubs
                     color: Theme.text
                     font.pixelSize: Theme.fontNormal
                     wrapMode: Text.WordWrap

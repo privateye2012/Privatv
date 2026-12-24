@@ -34,6 +34,18 @@ public:
     // Too slow for the film: it kept stopping to load.
     Q_INVOKABLE void stalled(const QString &addon, const QString &key);
 
+    // What each TV's own player takes (DLNA): makers do not say it, and it
+    // is found out by sending. {way: how to give it films (see
+    // RemoteServer::playOnDlna), bad: kinds of picture and sound that did
+    // not open there, good: that did}.
+    Q_INVOKABLE QVariantMap tv(const QString &id) const;
+    // It played one. refused: not the first way it was given, which was
+    // with the subtitles inside.
+    Q_INVOKABLE void tvTook(const QString &id, bool inside, const QStringList &kinds, bool refused);
+    Q_INVOKABLE void tvRefused(const QString &id, const QStringList &kinds);
+    // The person's choice.
+    Q_INVOKABLE void setTvWay(const QString &id, const QString &way);
+
 private:
     struct Addon {
         double ok = 0, bad = 0, stalls = 0;     // recent ones weigh more
@@ -43,11 +55,19 @@ private:
         QString addon, key;
         qint64 at = 0;
     };
+    struct Tv {
+        QString way;                            // chosen
+        bool inside = false;                    // it took one with the subtitles inside
+        qint64 notInside = 0;                   // when it did not
+        QHash<QString, qint64> bad;             // kind -> when
+        QStringList good;
+    };
     void load();
     void save() const;
     static QString print(const QString &key);
     QHash<QString, Addon> m_addons;
     QHash<QString, qint64> m_failed;            // fingerprint -> when
+    QHash<QString, Tv> m_tvs;                   // by fingerprint
     QList<Miss> m_misses;                       // not counted yet
     QTimer m_save;
 };

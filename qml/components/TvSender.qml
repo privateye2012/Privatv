@@ -57,7 +57,8 @@ Item {
     function open(source, at) {
         srcGen++
         candidates = []; current = null; tried = ({}); sourcesDone = false; started = false; error = ""
-        wanted = null; back = null; unsure = []; checkId = -1; plain = false; length = 0; sentAt = 0; want = -1; notice = ""
+        wanted = null; back = null; unsure = []; checkId = -1; looks = ({}); sentAt = 0; want = -1; notice = ""
+        proved = false; picked = false; fails = 0; ways = ({}); postponed = []; refusals = ({})
         heldAt = -1; asleep = false
         subs = []; subIndex = -1; subDelay = 0; subSpeed = 1
         duration = 0
@@ -76,7 +77,7 @@ Item {
         srcGen++
         phase = ""
         Remote.leaveTv(stop)
-        current = null; candidates = []; subs = []; wanted = null; back = null; unsure = []; checkId = -1; notice = ""
+        current = null; candidates = []; subs = []; wanted = null; back = null; unsure = []; postponed = []; checkId = -1; notice = ""
         Torrents.dropSpare()
     }
     function save() {
@@ -91,7 +92,7 @@ Item {
     function order(list) {
         var binge = last && last.binge ? last.binge : ""
         return web ? Sources.forBrowser(list, Settings.values.quality || "auto", binge)
-                   : Sources.forQuality(list, Settings.values.quality || "auto", binge)
+                   : Sources.forTv(list, Settings.values.quality || "auto", binge)
     }
     property var last: null
     function findSources() {
@@ -114,10 +115,16 @@ Item {
     Timer { id: earlyTimer; interval: 1100; onTriggered: if (tv.phase === "sources" && !tv.current && tv.candidates.length) tv.next() }
     function untried() { return candidates.filter(function(c) { return !tv.tried[Sources.keyOf(c)] }) }
     function next() {
-        checkId = -1; notice = ""
+        checkId = -1; notice = ""; picked = false
         // (With its subtitles inside, this TV did not take it: as it is, then.)
-        if (sentAt && inside && !plain && !started && current) { plain = true; send(true); return }
-        plain = false
+        if (sentAt && inside && !proved && current && fails < 5) {
+            started = false; way = "beside"
+            var w = ways
+            w[Sources.keyOf(current)] = way; ways = w
+            send(true)
+            notice = I18n.s.tvAnotherWay
+            return
+        }
         // The one just picked does not play there: the one before, again.
         if (back) {
             var b = back
@@ -126,18 +133,29 @@ Item {
             notice = I18n.s.tvOtherBad
             return
         }
-        var c = untried()[0]
-        if (c) { play(c); return }
-        if (sourcesDone && unsure.length) {
-            var u = unsure[0]
-            unsure = []; current = u; length = 0; plain = true
-            send()
-            return
+        // (Each one may ask for permission there: not for ever.)
+        if (fails < 5) {
+            var c = untried()[0]
+            if (c && postponed.length < 4) { play(c); return }
+            if (postponed.length && (sourcesDone || c)) {
+                var p = postponed[0]
+                postponed = postponed.slice(1)
+                current = p.src; looks = p.looks; way = wayFor(p.src); started = proved = false
+                send()
+                notice = I18n.s.tvDoubt
+                return
+            }
+            if (sourcesDone && unsure.length) {
+                var u = unsure[0]
+                unsure = []; current = u; looks = ({}); way = "beside"; started = proved = false
+                send()
+                return
+            }
         }
         current = null
-        if (!sourcesDone) { phase = "sources"; pickTimer.restart(); return }
+        if (!sourcesDone && fails < 5) { phase = "sources"; pickTimer.restart(); return }
         phase = "error"
-        error = candidates.length ? I18n.s.tvNoneWorked : I18n.s.noStreams
+        error = !candidates.length ? I18n.s.noStreams : web ? I18n.s.tvNoneWorked : I18n.s.tvRefused
         Remote.tvControl(web ? "giveup" : "stop")
         Addons.forgetStreams(meta.type || "", videoId)
     }
@@ -146,7 +164,7 @@ Item {
         mark(src)
         current = src
         if (started) startAt = at()
-        started = false; plain = false; length = 0; sentAt = 0
+        started = proved = false; looks = ({}); way = wayFor(src); sentAt = 0
         // (With the file's name, add-ons find the subtitle made for it.)
         if (!subsAsked) findSubs()
         if (web) { send(); return }                     // (the page there looks at it itself)
@@ -164,15 +182,55 @@ Item {
     property var wanted: null                           // picked, being opened here
     property var back: null                             // what was playing until it was
     property var unsure: []                             // did not open here: maybe there
-    property real length: 0                             // the film's, found here
-    property bool plain: false                          // as it is, without subtitles inside
-    property bool inside: false                         // the TV has them inside
+    property var looks: ({})                            // what is in it, found here (see filmLooks)
+    property string way: "inside"                       // how it is given to the TV (see playOnDlna)
+    property var ways: ({})                             // the sources that it only takes in another
+    property bool inside: false                         // the TV has the subtitles inside
+    property bool proved: false                         // it is really showing it
+    property real startedAt: 0
+    property bool picked: false                         // by the person: sent, whatever it is
+    property var postponed: []                          // [{src, looks}]: this TV may not know them
+    property int fails: 0                               // refused by the TV, one after the other
+    property var refusals: ({})                         // the sources it refused
+    readonly property string detail: web || !current || !looks.label ? "" : looks.label
+        + (!sentAt || !subs.length ? "" : "  ·  " + (!inside ? I18n.s.tvSubsBeside : way === "both" ? I18n.s.tvSubsBoth : I18n.s.tvSubsInside))
+    function wayFor(src) { return ways[Sources.keyOf(src)] || (web ? "" : SourceStats.tv(target).way) }
+    // "Not supported", said the TV, or closed it at once.
+    function refused() {
+        var wasInside = inside
+        fails++
+        if (!wasInside) {
+            SourceStats.tvRefused(target, Sources.blame(looks))
+            var r = refusals
+            r[Sources.keyOf(current)] = true; refusals = r
+        }
+        started = proved = false
+        next()
+    }
+    function prove() {
+        proved = true; fails = 0; back = null
+        SourceStats.started(current.addonName, current.key || "", (startedAt - since) / 1000)
+        if (meta.id) Library.rememberSource(meta.id, { videoId: videoId, url: current.url, name: current.name, title: current.title, addonName: current.addonName, binge: current.binge })
+        if (web) return
+        var other = !!ways[Sources.keyOf(current)]
+        SourceStats.tvTook(target, inside, Sources.blame(looks), other)
+        if (other && subIndex >= 0) notice = I18n.s.tvSubsMaybe
+    }
+    // The subtitles do not show there: the same film, given another way.
+    function otherWay() {
+        var all = ["inside", "both", "beside"]
+        way = all[(all.indexOf(inside ? way : "beside") + 1) % 3]
+        ways = ({})
+        SourceStats.setTvWay(target, way)
+        resend()
+    }
     property string notice: ""
     onNoticeChanged: if (notice) noticeTimer.restart()
     Timer { id: noticeTimer; interval: 9000; onTriggered: tv.notice = "" }
     function change(src) {
         if (!active || !src || (current && Sources.keyOf(src) === Sources.keyOf(current))) { wanted = null; return }
         notice = ""
+        fails = 0; picked = true
         if (!started) { back = null; play(src); return }
         wanted = src
         wantedTimer.restart()
@@ -193,25 +251,40 @@ Item {
             if (!film.ok) { noGood(); return }
             back = current; current = wanted; wanted = null
             mark(current)
-            startAt = at(); started = false; plain = false; length = film.duration
+            startAt = at(); started = proved = false; looks = film; way = wayFor(current)
             send()
+            if (doubtful(film)) notice = I18n.s.tvDoubt
         } else if (phase === "loading" && !sentAt && current) {
-            if (film.ok) { length = film.duration; if (length > 0) duration = length; send(); return }
+            if (film.ok) {
+                var doubt = doubtful(film)
+                if (doubt && !picked && (untried().length || postponed.length || !sourcesDone)) {
+                    postponed = postponed.concat([{ src: current, looks: film }])
+                    next()
+                    return
+                }
+                looks = film
+                if (film.duration > 0) duration = film.duration
+                send()
+                if (doubt) notice = I18n.s.tvDoubt
+                return
+            }
             SourceStats.failed(current.addonName, current.key || "")
             if (!back) unsure = unsure.concat([current])
             next()
         }
     }
+    function doubtful(film) { return !web && Sources.doubt(film, SourceStats.tv(target)) }
     // (Whether there will be any is asked before a TV's own player is given
     // the film: a moment for them to arrive.)
     property bool subsHere: false
     Timer { id: subsTimer; interval: 5000; onTriggered: { tv.subsHere = true; if (tv.phase === "loading") tv.send() } }
     property bool restarted: false
     function send(restart) {
-        phase = "loading"; error = ""; needsOk = false; sentAt = 0; want = -1; stops = 0; heldAt = -1; asleep = false
+        phase = "loading"; error = ""; needsOk = false; sentAt = 0; want = -1; stops = 0; heldAt = -1; asleep = false; proved = false
         if (!web && !subsHere) { since = Date.now(); if (!subsTimer.running) subsTimer.start(); return }
         since = sentAt = Date.now()
         restarted = restart === true
+        inside = !web && way !== "beside" && subs.length > 0    // (until it is known)
         go += 1
         position = startAt; knownAt = since
         Remote.sendToTv(target, {
@@ -219,7 +292,7 @@ Item {
             title: meta.name || "", meta: meta, videoId: videoId, videoTitle: episode,
             position: startAt, go: go, subs: [], subDelay: subDelay, subSpeed: subSpeed, subScale: Settings.values.subScale || 1,
             audioLang: Settings.values.audioLang || "",
-            duration: length, plain: plain || !subs.length, restart: restarted,
+            film: looks, way: subs.length ? way : "beside", restart: restarted,
             subtitle: subs[subIndex] ? { url: subs[subIndex].url, lang: subs[subIndex].lang, delay: subDelay, speed: subSpeed } : {}
         })
         sendSubs()
@@ -237,6 +310,7 @@ Item {
             var st = torrent ? Torrents.stats(tv.current.url) || {} : {}
             if (torrent ? (secs > 30 && !st.hasMetadata) || (secs > 40 && !(st.peers > 0)) || secs > 100 : secs > (given ? 90 : 60)) {
                 if (tv.current) SourceStats.failed(tv.current.addonName, tv.current.key)
+                if (given) tv.fails++
                 tv.next()
             }
         }
@@ -289,7 +363,8 @@ Item {
     function subsInside() {
         var s = subs[subIndex]
         subsAgain = phase === "paused"
-        if (sentAt && inside) Remote.tvControl("sub", { url: s ? s.url : "", delay: subDelay, speed: subSpeed })
+        // (Unless it is the ones beside the film that it read.)
+        if (sentAt && inside && !Remote.tvState.readSubs) Remote.tvControl("sub", { url: s ? s.url : "", delay: subDelay, speed: subSpeed })
         else resend()
     }
     function nudgeSub(by) {
@@ -388,8 +463,8 @@ Item {
         enabled: tv.active
         function onTvAnswered(ok, message) {
             if (ok || tv.phase !== "loading") return
-            // (Not with the subtitles inside, perhaps: as it is, before giving up.)
-            if (tv.inside && !tv.plain && tv.sentAt) tv.next()
+            // (With a number, it is the TV that says no; without, no one said anything.)
+            if (!tv.web && tv.sentAt && /^\d\d\d /.test(message)) tv.refused()
             else tv.lost(message)
         }
         function onFilmChecked(id, film) { if (id === tv.checkId) tv.checked(film) }
@@ -412,8 +487,15 @@ Item {
         var moving = Date.now() - movedAt < 1500
         waiting = s.state === "LOADING"
         var state = s.state
-        // (An error it had from before, or while it was already playing.)
-        if (state === "ERROR" && !web && (started || Date.now() - sentAt < 5000)) state = "STOPPED"
+        if (!web && !proved && current) {
+            // (An error may be left there from before.)
+            if (state === "ERROR" && Date.now() - sentAt > 4000) { refused(); return }
+            // It looked at the film and then nothing: neither plays it nor
+            // says why. (Not when what is missing is the film itself.)
+            if (!started && s.read > 0 && s.quiet > 25 && s.readFor > 30 && current.kind !== "torrent"
+                && (state === "TRANSITIONING" || state === "STOPPED" || state === "NO_MEDIA_PRESENT")) { refused(); return }
+        }
+        if (state === "ERROR" && !web) state = "STOPPED"
         if (state !== "STOPPED" && state !== "NO_MEDIA_PRESENT") stops = 0
         switch (state) {
         case "OLD":                                     // (it did not change film by itself)
@@ -445,13 +527,13 @@ Item {
             if (!started) {
                 if (s.state !== "PLAYING") { needsOk = s.reason === "ok"; since = Date.now(); return }
                 needsOk = false
-                started = true
+                started = true; startedAt = Date.now()
                 told = s.position; toldAt = Date.now(); want = -1
                 if (!web && startAt > 3) { position = startAt; seekTimer.restart(); movedAt = Date.now(); moving = true }
-                back = null
-                SourceStats.started(current.addonName, current.key || "", (Date.now() - since) / 1000)
-                if (meta.id) Library.rememberSource(meta.id, { videoId: videoId, url: current.url, name: current.name, title: current.title, addonName: current.addonName, binge: current.binge })
             }
+            // (Some say that they are playing what they cannot open; others
+            // never say where they are.)
+            if (!proved && (web || s.position >= 1 || Date.now() - startedAt > 20000)) prove()
             if (moving) return
             asleep = false
             // (Many say 0 for a moment, or while they are paused.)

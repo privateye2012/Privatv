@@ -6,7 +6,9 @@
 # dlna.py <port> [mode...] ; modes: raw (refuses films with subtitles inside),
 # deaf (never jumps), busy (refuses a film while another plays), same (says
 # yes and goes on with the old one), rewind (paused, it goes on from the
-# beginning), sleepy (paused 6 s, it closes the film), adb (the phone is an
+# beginning), silent=<what> (what it does not know - inside, dts, mkv, mp4... -
+# it opens, shows an error on its screen, says nothing here and closes),
+# mute=<what> (the same, and it is left "opening" for ever), sleepy (paused 6 s, it closes the film), adb (the phone is an
 # emulator), reads=<film> (reads at the film's own pace, and says when it
 # stops coming; GET /check then compares it all with that film)
 import html, re, subprocess, sys, threading, time
@@ -14,6 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import ProxyHandler, Request, build_opener
 
 PORT, MODES = int(sys.argv[1]), sys.argv[2:]
+HATES = [m[7:] for m in MODES if m.startswith("silent=")]
+MUTE = [m[5:] for m in MODES if m.startswith("mute=")]
 FILM = next((m[6:] for m in MODES if m.startswith("reads=")), "")
 ways = {}
 T0 = time.time()
@@ -86,6 +90,21 @@ def check():
         "ALL OK" if a and a == b and n else "NOT OK", len(b), "the same" if a == b else "NOT THE SAME", len(n), pos(), state()))
 
 
+def knows(url, what):
+    if "inside" in what and url.endswith(".mkv"):
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "s:m:title:JIMMY", "-show_entries", "stream=index", "-of", "csv=p=0", here(url)],
+                             capture_output=True, text=True).stdout
+        if out.strip():
+            return "inside"
+    if any(w not in ("inside", "mkv", "mp4") for w in what):
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name:stream_disposition=default", "-of", "csv=p=0", here(url)],
+                             capture_output=True, text=True).stdout.split()
+        for w in what:
+            if any(o.split(",")[0] == w and o.split(",")[1] == "1" for o in out):
+                return w
+    return next((w for w in what if url.split("?")[0].endswith("." + w)), "")
+
+
 def pos():
     if "sleepy" in MODES and tv["state"] == "PAUSED_PLAYBACK" and time.time() - tv["since"] > 6:
         say("closes the film by itself")
@@ -142,20 +161,27 @@ class Tv(BaseHTTPRequestHandler):
             return self.out("")
         self.out('<?xml version="1.0"?><root xmlns="urn:schemas-upnp-org:device-1-0"><device><friendlyName>Hisense Sala</friendlyName>'
                  '<modelName>55A7</modelName><serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>'
-                 '<controlURL>/avt</controlURL></service></serviceList></device></root>')
+                 '<controlURL>/avt</controlURL></service><service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType>'
+                 '<controlURL>/cm</controlURL></service></serviceList></device></root>')
 
     def do_POST(self):
         global asked
         b = self.rfile.read(int(self.headers["Content-Length"])).decode()
         a = self.headers["SOAPAction"].split("#")[1].strip('"')
         r = ""
+        if a == "GetProtocolInfo":
+            return self.out('<s:Envelope xmlns:s="x"><s:Body><u:GetProtocolInfoResponse xmlns:u="y"><Source></Source><Sink>http-get:*:video/mp4:*,'
+                            'http-get:*:video/x-mkv:*,http-get:*:audio/mpeg:*</Sink></u:GetProtocolInfoResponse></s:Body></s:Envelope>')
         if a == "SetAVTransportURI":
             u = html.unescape(re.search("<CurrentURI>(.*?)</CurrentURI>", b)[1])
             m = html.unescape(re.search("<CurrentURIMetaData>(.*?)</CurrentURIMetaData>", b)[1])
             long = re.search('<res duration="(.*?)"', m)
             on = tv["state"] in ("PLAYING", "PAUSED_PLAYBACK")
             tv["length"] = sum(float(x) * k for x, k in zip(long[1].split(":"), (3600, 60, 1))) if long else 1.0
-            say("FILM", "with subtitles inside" if "/film/" in u else "as it is", "| length", long[1] if long else "unknown", "|", look(u)[0])
+            inside = knows(u, ["inside"])
+            beside = re.search('pv:subtitleFileUri="(.*?)"', m)
+            say("FILM", "with subtitles inside" if inside else "as it is", "| length", long[1] if long else "unknown", "|", u.split("/")[-1][:20],
+                re.search(r'http-get:\*:(.*?):', m)[1], look(u)[0], "| beside: " + (look(html.unescape(beside[1]))[0] if beside else "none"))
             if on and "busy" in MODES:
                 return self.refuse(705, "Transport is locked")
             if not on:
@@ -163,7 +189,7 @@ class Tv(BaseHTTPRequestHandler):
                 say("  PERMISSION asked, time number", asked)
                 time.sleep(2.5)
             if not (on and "same" in MODES):
-                bad = "raw" in MODES and "/film/" in u
+                bad = "raw" in MODES and inside
                 tv.update(uri=u, at=0.0, since=time.time(), ready=time.time() + 1.5, opened=time.time(), status="OK",
                           state="STOPPED" if not on or bad else "PLAYING")
                 if bad:
@@ -176,6 +202,13 @@ class Tv(BaseHTTPRequestHandler):
                 tv.update(at=0.0)
             if tv["state"] != "PLAYING":
                 tv.update(at=pos(), since=time.time(), state="PLAYING")
+                no = knows(tv["uri"], HATES + MUTE)
+                if no:
+                    say('  "FILE NOT SUPPORTED":', no, "(and says nothing)")
+                    tv.update(ready=time.time() + 9999, at=0.0)
+                    if no in HATES:
+                        threading.Timer(3.5, lambda u=tv["uri"]: tv["uri"] == u and tv.update(state="STOPPED", at=0.0)).start()
+                    return self.out("<ok/>")
                 if FILM:
                     Reader(tv["uri"], tv["at"])
             threading.Timer(1.6, lambda: subtitle(tv["uri"], pos())).start()

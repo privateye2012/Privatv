@@ -26,6 +26,7 @@ public:
     struct Film {
         QString url, title, mime, subtitles;
         double length = 0;          // seconds, if known: many TVs never find out
+        QString about;              // what is in it, for the log
         bool restart = false;       // closing the TV's player first
     };
     // One film after another goes into the player the TV has open: closing it
@@ -33,8 +34,12 @@ public:
     void cast(const QString &id, const Film &film, std::function<void(bool, QString)> done);
     // action: play, pause, stop, seek (value = seconds)
     void control(const QString &id, const QString &action, double value, std::function<void(bool, QString)> done);
-    // state: as UPnP says it; "ERROR" when the TV could not play it; "OLD"
-    // while it still shows the film before; "" when there is nothing to say.
+    // state: as UPnP says it; "ERROR" when the TV could not play it, whether
+    // it says so or only closes it without having moved; "OLD" while it still
+    // shows the film before; "" when there is nothing to say.
+    // What the TV itself calls a kind of file (mkv, mp4, avi, ts), when it
+    // says which ones it plays.
+    QByteArray mimeFor(const QString &id, const QString &ending) const;
     void position(const QString &id, std::function<void(double pos, double dur, QString state)> done);
 
 signals:
@@ -43,6 +48,7 @@ signals:
 private:
     struct Device {
         QString id, name, model, location, avTransport, renderingControl;
+        QString plays;              // the kinds of files, as it says them
     };
     struct Now {
         double pos = 0, dur = 0;
@@ -55,6 +61,9 @@ private:
         qint64 when = 0;
         int turn = 0;
         bool opening = false;       // it has not taken the new one yet
+        qint64 given = 0;           // when it took it
+        bool opened = false, moved = false;
+        qint64 closed = 0;          // since when it says that it is stopped
     };
     void onDatagrams();
     void ask(const QString &controlUrl, std::function<void(Now)> done);

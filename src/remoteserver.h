@@ -65,7 +65,7 @@ signals:
     void tvsChanged();
     void tvStateChanged();
     void tvAnswered(bool ok, const QString &message);   // to sendToTv
-    void filmChecked(int id, const QVariantMap &film);  // {ok, duration}
+    void filmChecked(int id, const QVariantMap &film);  // {ok, duration, ending, video, sound, label}
     // The phone asked to play something on this box.
     void playRequested(const QVariantMap &params);
 

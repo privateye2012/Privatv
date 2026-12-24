@@ -50,10 +50,24 @@ public:
     void probe(QObject *context, const QString &url, const QStringList &headers, std::function<void(QByteArray)> done);
     // For a TV's own player: the film with room for subtitles inside
     // (tvfile.h), and its address. "" when that cannot be made of it.
-    void makeTvFile(const QString &url, const QStringList &headers, const QStringList &audioLangs, std::function<void(QString)> done);
+    void makeTvFile(const QString &url, const QStringList &headers, const QStringList &audioLangs, const QByteArray &mime,
+                    std::function<void(QString)> done);
+    // The film as it is, at an address any TV understands: with a name that
+    // ends in what it is, and saying so.
+    QString asIsTvFile(const QString &url, const QStringList &headers, const QByteArray &mime, const QString &ending);
     // What to write in it from now on ("": nothing).
     void setTvSubtitles(const QString &url, double delay, double speed, std::function<void()> done);
-    void dropTvFiles() { m_tvFiles.clear(); }
+    // The same subtitles beside the film, for the TVs that look there: the
+    // film's name, ending in .srt.
+    QString besideTvFile();
+    void dropTvFiles() { m_tvFiles.clear(); m_tvReads = {}; }
+    // What the TV has read of the last film given to it.
+    struct TvReads {
+        qint64 first = 0, last = 0;     // when (0: not yet)
+        qint64 bytes = 0;
+        bool subtitles = false;         // the ones beside it
+    };
+    TvReads tvReads() const { return m_tvReads; }
 
     // Peers, speed and progress for the player's loading screen.
     Q_INVOKABLE QVariantMap stats(const QString &url) const;
@@ -106,7 +120,19 @@ private:
     QByteArray m_token;
     QString m_spare;
     QSet<QString> m_given;      // see allow()
-    QMap<int, std::shared_ptr<class TvFile>> m_tvFiles;     // the one on the TV and the one before
+    struct ForTv {
+        std::shared_ptr<class TvFile> made;                 // or, as it is:
+        QString url;
+        QStringList headers;
+        QByteArray mime;
+        QString subtitle;
+        bool beside = false;                                // the TV was told of them
+        double delay = 0, speed = 1;
+        QString address;
+    };
+    QString give(ForTv film, const QString &ending);
+    QMap<int, ForTv> m_tvFiles;                             // the one on the TV and the one before
+    TvReads m_tvReads;
     int m_tvFileLast = 0;
     qint64 m_tvFileUse = 0;
     int m_tvSubsTurn = 0;

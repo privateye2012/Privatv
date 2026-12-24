@@ -33,6 +33,8 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
+#include <libavutil/dovi_meta.h>
+#include <libavutil/pixdesc.h>
 #include <libswresample/swresample.h>
 }
 
@@ -193,6 +195,17 @@ QByteArray describe(const Input &in)
         if (s->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
             o.insert("width", s->codecpar->width);
             o.insert("height", s->codecpar->height);
+            // (As ffprobe says them.)
+            if (const char *profile = avcodec_profile_name(s->codecpar->codec_id, s->codecpar->profile))
+                o.insert("profile", profile);
+            if (const char *pixels = av_get_pix_fmt_name(AVPixelFormat(s->codecpar->format)))
+                o.insert("pix_fmt", pixels);
+            for (int k = 0; k < s->codecpar->nb_coded_side_data; ++k) {
+                const AVPacketSideData &d = s->codecpar->coded_side_data[k];
+                if (d.type == AV_PKT_DATA_DOVI_CONF && d.size >= sizeof(AVDOVIDecoderConfigurationRecord))
+                    o.insert("side_data_list", QJsonArray{QJsonObject{
+                        {"dv_profile", reinterpret_cast<const AVDOVIDecoderConfigurationRecord *>(d.data)->dv_profile}}});
+            }
         } else if (s->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
             o.insert("channels", s->codecpar->ch_layout.nb_channels);
         }

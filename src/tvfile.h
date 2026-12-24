@@ -32,7 +32,7 @@ public:
 
     qint64 size() const { return m_size; }
     // Bytes first...last, until the socket closes.
-    static void serve(QNetworkAccessManager *nam, QTcpSocket *socket, std::shared_ptr<TvFile> file, qint64 first, qint64 last);
+    static void serve(QTcpSocket *socket, std::shared_ptr<TvFile> file, qint64 first, qint64 last);
 
 private:
     friend class TvFileMaker;

@@ -888,7 +888,7 @@
  "tvSendShort": "Na TV",
  "tvPick": "Em que TV queres ver?",
  "tvByBrowser": "No navegador da TV · com as legendas",
- "tvByDlna": "Leitor da própria TV · com as legendas dentro do filme",
+ "tvByDlna": "Leitor da própria TV · as legendas dependem da TV",
  "tvHow": "Na TV, abre o navegador de Internet (Browser) e escreve este endereço:",
  "tvHowOther": "Para outra TV, abre o navegador dela neste endereço:",
  "tvHowThen": "Quando a página do JIMMY abrir, carrega em OK no comando da TV: ela aparece nesta lista. O telemóvel e a TV têm de estar no mesmo Wi-Fi.",
@@ -906,5 +906,17 @@
  "tvSwapping": "A preparar a outra fonte. O filme continua até ela estar pronta.",
  "tvOtherBad": "Essa fonte não abriu. Ficou a que já estava a dar.",
  "tvNoJump": "Esta TV não deixou saltar neste filme.",
- "tvSourcesHint": "O filme continua até a nova estar pronta e segue do mesmo sítio."
+ "tvSourcesHint": "O filme continua até a nova estar pronta e segue do mesmo sítio.",
+ "tvHowSubs": "Se o filme não abrir ou não tiver legendas, usa antes o navegador da TV. Abre-o neste endereço:",
+ "tvRefused": "Esta TV não conseguiu abrir este filme.",
+ "tvTryBrowser": "Experimenta pelo navegador da TV: abre %1, carrega em OK e escolhe-a aqui outra vez.",
+ "tvAnotherWay": "A TV recusou o filme assim. A tentar de outra maneira…",
+ "tvDoubt": "O som ou a imagem deste ficheiro podem não dar nesta TV.",
+ "tvSubsMaybe": "A TV só aceitou o filme sem as legendas dentro. Se não aparecerem, toca em Legendas.",
+ "tvSubsInside": "legendas dentro do filme",
+ "tvSubsBeside": "legendas ao lado",
+ "tvSubsBoth": "legendas dentro e ao lado",
+ "tvSubsHelp": "Não aparecem na TV? Carrega no botão das legendas do comando dela e escolhe JIMMY. Se não resultar, envia de outra maneira ou abre %1 no navegador da TV.",
+ "tvOtherWay": "Enviar de outra maneira",
+ "tvNotHere": "Não abriu nesta TV"
 }

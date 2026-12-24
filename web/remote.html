@@ -224,17 +224,7 @@
   .btn:active { transform:scale(.98); }
   .row2 { display:flex; gap:10px; } .row2 .btn { flex:1; }
 
-  /* ---------- sheet, toast, pin ---------- */
-  #sheet { position:fixed; inset:0; z-index:40; background:rgba(0,0,0,.55); display:flex; align-items:flex-end; animation:fade .2s; }
-  @keyframes fade { from { opacity:0 } }
-  #sheetIn { width:100%; max-height:84vh; overflow-y:auto; background:#141520; border-radius:26px 26px 0 0; padding:10px 18px calc(var(--safe-b) + 22px); animation:up .28s cubic-bezier(.2,.9,.3,1); border-top:1px solid var(--line); }
-  @keyframes up { from { transform:translateY(100%) } }
-  #sheetIn .grab { width:40px; height:5px; border-radius:3px; background:rgba(255,255,255,.2); margin:0 auto 14px; }
-  #sheetIn h2 { margin:0 0 4px; font-size:20px; } #sheetIn > small { color:var(--dim); font-size:13px; }
-  .opt { display:flex; align-items:center; gap:14px; padding:14px; border-radius:16px; background:var(--card); border:1px solid var(--line); margin-top:10px; }
-  .opt:active { background:var(--card2); }
-  .opt .ic { width:42px; height:42px; border-radius:12px; display:grid; place-items:center; background:rgba(143,107,255,.16); color:var(--accent2); }
-  .opt b { display:block; font-size:15px; } .opt small { color:var(--dim); font-size:12.5px; }
+  /* ---------- toast, pin ---------- */
   /* No box: text on a shade that fades down from the top, a thin line under it. */
   #toast { position:fixed; z-index:50; left:0; right:0; top:0; padding:calc(var(--safe-t) + 18px) 24px 34px; transform:translateY(-110%);
            background:linear-gradient(var(--bg, #0a0b12) 72%, rgba(10,11,18,0)); font-size:15px; font-weight:700;
@@ -396,7 +386,6 @@
   </nav>
 </div>
 
-<div id="sheet" class="hidden"><div id="sheetIn"></div></div>
 <div id="toast"></div>
 
 <script>
@@ -410,12 +399,10 @@ const ICON = {
   play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
-  cast: '<svg viewBox="0 0 24 24"><path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M3 12a9 9 0 0 1 9 9M3 16a5 5 0 0 1 5 5M3 20h.01"/></svg>',
   heart: '<svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/></svg>',
   tv: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M8 21h8"/></svg>',
   phone: '<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></svg>',
   box: '<svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 12.5h.01M17 12.5h-4"/></svg>',
-  globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
   rew: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>',
   fwd: '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>',
   next: '<svg viewBox="0 0 24 24"><path d="M5 5v14l10-7z" fill="currentColor" stroke="none"/><path d="M19 5v14"/></svg>',
@@ -501,7 +488,7 @@ function render() {
 }
 const scrollMemory = {};
 addEventListener("scroll", () => { scrollMemory[location.hash] = scrollY; }, { passive: true });
-addEventListener("hashchange", () => { closeSheet(true); render(); });
+addEventListener("hashchange", () => render());
 // The first page sits on a guard: Back there asks once before leaving.
 let lastBack = 0;
 addEventListener("popstate", e => {
@@ -691,11 +678,11 @@ async function renderTitle() {
     <div class="tbody"><h1 id="tname">${esc(it.name || "")}</h1><div class="meta" id="tmeta"></div><div class="tags" id="ttags"></div>
     <p class="syn" id="tsyn">${esc(it.description || "")}</p>
     <button class="cta busy" id="tplay"><span class="play">${ICON.play}</span><span>Ver na TV</span></button>
-    <div class="sub-acts"><button id="tcast"><span>${ICON.cast}</span>Noutro ecrã</button><button id="tremote"><span>${ICON.remote}</span>Comando</button></div>
+    <div class="sub-acts"><button id="there"><span>${ICON.phone}</span>Neste telemóvel</button><button id="tremote"><span>${ICON.remote}</span>Comando</button></div>
     <div id="tseasons"></div><div id="teps"></div></div>`;
   $("tsyn").onclick = () => $("tsyn").classList.toggle("open");
   $("tremote").onclick = () => go("#/comando");
-  $("tcast").onclick = () => castSheet();
+  $("there").onclick = () => playHere();
   $("tplay").onclick = () => playMain();
   const [m, lib] = await Promise.all([api(`/api/meta?type=${encodeURIComponent(r.type)}&id=${encodeURIComponent(r.id)}`).catch(() => null),
                                       library ? Promise.resolve(library) : api("/api/library").catch(() => null)]);
@@ -759,75 +746,43 @@ async function playOnBox(videoId, videoTitle) {
   const meta = slimMeta(cur.meta);
   const r = await api("/api/play", { target: "box", auto: true, meta, videoId, videoTitle: videoTitle !== meta.name ? videoTitle : "" }).catch(() => null);
   if (!r || !r.ok) return toast("A TV não respondeu");
-  nowTarget = { id: "box", kind: "box", name: "TV" };
   nowState = { title: meta.name, subtitle: videoTitle !== meta.name ? videoTitle : "", poster: meta.poster, background: meta.background, loading: true, position: 0, duration: 0 };
   go("#/tv"); pollNow();
 }
 const slimMeta = m => { const o = {}; ["id", "type", "name", "poster", "background", "logo", "description", "releaseInfo", "imdbRating", "year", "runtime", "genres"].forEach(k => { if (m[k] !== undefined) o[k] = m[k]; }); return o; };
 
-// Another screen (a TV's own player, a TV browser on /tv, this phone):
-// the best source is picked here, no list to read.
-function sheet(html) { $("sheetIn").innerHTML = `<div class="grab"></div>` + html; $("sheet").classList.remove("hidden"); history.pushState({ sheet: 1 }, "", location.hash); }
-function closeSheet(fromNav) { if ($("sheet").classList.contains("hidden")) return; $("sheet").classList.add("hidden"); if (!fromNav && history.state && history.state.sheet) history.back(); }
-addEventListener("popstate", e => { if (!(e.state && e.state.sheet)) $("sheet").classList.add("hidden"); });
-$("sheet").onclick = e => { if (e.target.id === "sheet") closeSheet(); };
-async function castSheet() {
-  if (!cur || !cur.meta) return toast("Um momento…");
-  sheet(`<h2>Ver noutro ecrã</h2><small>À procura de TVs na rede…</small><div id="tlist"></div>`);
-  const targets = await api("/api/targets").catch(() => []);
-  const all = targets.filter(t => t.kind !== "box").concat([{ id: "phone", name: "Este telemóvel", kind: "phone" }]);
-  const ic = { dlna: ICON.tv, web: ICON.globe, phone: ICON.phone };
-  const desc = { dlna: "Leitor da própria TV", web: "TV com a página /tv aberta", phone: "Ver aqui" };
-  if (!$("tlist")) return;
-  $("tlist").innerHTML = all.map((t, i) => `<div class="opt" data-i="${i}"><div class="ic">${ic[t.kind] || ICON.tv}</div><div><b>${esc(t.name)}</b><small>${esc(t.model || desc[t.kind] || "")}</small></div></div>`).join("") +
-    `<p class="note" style="margin-top:14px">A tua TV não aparece? Abre no browser da TV: <b>${esc(location.origin)}/tv</b></p>`;
-  $("sheetIn").querySelector("small").textContent = "Escolhe onde ver. A melhor fonte é escolhida sozinha.";
-  $("tlist").querySelectorAll("[data-i]").forEach(d => d.onclick = () => castTo(all[+d.dataset.i]));
-}
-function bestStream(list, forPhone) {
+// On this phone: the best source is picked here, no list to read.
+function bestStream(list) {
   const q = s => { const t = ((s.name || "") + " " + (s.title || "") + " " + (s.description || "")).toLowerCase();
     if (/\b(cam|camrip|hdcam|ts|telesync|tc|hdts)\b/.test(t)) return -50;
-    let v = /2160|4k|uhd/.test(t) ? (forPhone ? 5 : 20) : /1080/.test(t) ? 30 : /720/.test(t) ? (forPhone ? 32 : 25) : 10;
-    if (/remux/.test(t)) v -= 8; if (/bluray|blu-ray|web-?dl|webrip/.test(t)) v += 4; if (/hevc|x265|h\.?265/.test(t)) v -= forPhone ? 6 : 2;
+    let v = /2160|4k|uhd/.test(t) ? 5 : /1080/.test(t) ? 30 : /720/.test(t) ? 32 : 10;
+    if (/remux/.test(t)) v -= 8; if (/bluray|blu-ray|web-?dl|webrip/.test(t)) v += 4; if (/hevc|x265|h\.?265/.test(t)) v -= 6;
     const seeds = +((t.match(/👤\s*(\d+)/) || [])[1] || 0); const r = s.rate || {}; return v + Math.min(10, Math.log2(seeds + 1)) + (r.bonus || 0) / 3 - (r.failed ? 60 : 0) - (r.poor || (seeds < 3 && /👤/.test(t)) ? 15 : 0); };
   return list.slice().sort((a, b) => q(b) - q(a))[0];
 }
-async function castTo(target) {
+async function playHere() {
+  if (!cur || !cur.meta) return toast("Um momento…");
+  buzz(); toast("A escolher a melhor fonte…");
   const v = cur.target ? cur.target.id : cur.meta.id;
-  const vt = cur.target ? cur.meta.name + " · " + epLabel(cur.target) : cur.meta.name;
-  $("sheetIn").innerHTML = `<div class="grab"></div><h2>${esc(target.name)}</h2><small>A escolher a melhor fonte…</small>`;
   const groups = await api(`/api/streams?type=${encodeURIComponent(cur.meta.type)}&id=${encodeURIComponent(v)}`).catch(() => []);
-  const s = bestStream(groups.flatMap(g => g.streams || []), target.kind === "phone");
-  if (!s) { closeSheet(); return toast("Sem fontes. Instala extensões de streams."); }
-  closeSheet();
-  if (target.kind === "phone") { window.open(s.lanUrl || s.url, "_blank"); return; }
-  let subtitle = null;
-  if (target.kind === "dlna") subtitle = (await api(`/api/subtitles?type=${encodeURIComponent(cur.meta.type)}&id=${encodeURIComponent(v)}`).catch(() => []))[0] || null;
-  toast("A enviar para " + target.name + "…");
-  const r = await api("/api/play", { target: target.id, stream: s, meta: slimMeta(cur.meta), videoId: v, videoTitle: vt, title: vt, subtitle }).catch(() => null);
-  if (!r || !r.ok) return toast("A TV recusou: " + ((r && r.message) || "erro"));
-  nowTarget = target; nowState = { title: cur.meta.name, subtitle: vt !== cur.meta.name ? vt : "", poster: cur.meta.poster, position: 0, duration: 0, loading: true };
-  go("#/tv"); pollNow();
+  const s = bestStream(groups.flatMap(g => g.streams || []));
+  if (!s) return toast("Sem fontes. Instala extensões de streams.");
+  // (Some do not open another tab after the wait: in this one, then.)
+  if (!window.open(s.lanUrl || s.url, "_blank")) location.href = s.lanUrl || s.url;
 }
 
 // ------------------------------------------------------------ now on TV
-let nowTarget = { id: "box", kind: "box", name: "TV" }, nowState = null, nowTimer = null, seeking = false;
+let nowState = null, nowTimer = null, seeking = false;
 async function pollNow() {
   clearTimeout(nowTimer);
   if (document.hidden || $("app").classList.contains("hidden")) { nowTimer = setTimeout(pollNow, 4000); return; }
   try {
-    if (nowTarget.kind === "box") {
-      const s = await api("/api/box/status");
-      nowState = s && s.title !== undefined ? s : null;
-      // A new alert on the box (new episode, quality now there): once.
-      if (s && s.alert && s.alert.at > Number(localStorage.getItem("jimmyAlertAt") || 0)) {
-        if (Date.now() - s.alert.at < 86400000) toast("🔔 " + s.alert.text, 6000);
-        localStorage.setItem("jimmyAlertAt", String(s.alert.at));
-      }
-    } else {
-      const s = await api("/api/cast/status?target=" + encodeURIComponent(nowTarget.id));
-      if (nowState) Object.assign(nowState, { position: s.position || 0, duration: s.duration || 0, paused: s.state === "PAUSED_PLAYBACK" || s.state === "paused", loading: !s.duration });
-      if (s.state === "STOPPED" || s.state === "ended") { nowTarget = { id: "box", kind: "box", name: "TV" }; nowState = null; }
+    const s = await api("/api/box/status");
+    nowState = s && s.title !== undefined ? s : null;
+    // A new alert on the box (new episode, quality now there): once.
+    if (s && s.alert && s.alert.at > Number(localStorage.getItem("jimmyAlertAt") || 0)) {
+      if (Date.now() - s.alert.at < 86400000) toast("🔔 " + s.alert.text, 6000);
+      localStorage.setItem("jimmyAlertAt", String(s.alert.at));
     }
   } catch (e) {}
   showMini(); if (route.page === "now") paintNow();
@@ -841,7 +796,7 @@ function showMini() {
   if (!on) return;
   $("miniImg").style.backgroundImage = nowState.poster ? `url('${cssUrl(nowState.poster)}')` : "";
   $("miniTitle").textContent = nowState.title || "";
-  $("miniSub").textContent = nowState.loading ? "A preparar na TV…" : (nowState.subtitle || nowTarget.name || "Na TV");
+  $("miniSub").textContent = nowState.loading ? "A preparar na TV…" : (nowState.subtitle || "Na TV");
   $("miniPP").innerHTML = nowState.paused ? ICON.play : ICON.pause;
   $("miniLine").style.width = (nowState.duration ? Math.min(100, nowState.position / nowState.duration * 100) : 0) + "%";
 }
@@ -850,14 +805,11 @@ $("miniPP").onclick = () => control("toggle");
 function control(action, value) {
   buzz();
   if (nowState && action === "toggle") { nowState.paused = !nowState.paused; showMini(); if (route.page === "now") paintNow(); }
-  if (nowTarget.kind === "box") return api("/api/box/control", { action, value }).catch(() => {});
-  const map = { toggle: nowTarget.kind === "web" ? "toggle" : (nowState && nowState.paused ? "pause" : "play"), seek: "seek", stop: "stop" };
-  if (action === "stop") { nowTarget = { id: "box", kind: "box", name: "TV" }; nowState = null; }
-  return api("/api/cast/control", { target: nowTarget.id === "box" ? "" : nowTarget.id, action: map[action] || action, value }).catch(() => {});
+  return api("/api/box/control", { action, value }).catch(() => {});
 }
 function renderNow() {
   const p = document.querySelector('[data-page="now"]');
-  p.innerHTML = `<div class="top"><button class="iconbtn" onclick="history.back()">${ICON.back}</button><div class="brand" id="nowWhere">NA TV</div><div style="width:44px"></div></div>
+  p.innerHTML = `<div class="top"><button class="iconbtn" onclick="history.back()">${ICON.back}</button><div class="brand">NA TV</div><div style="width:44px"></div></div>
     <div class="nowart" id="nowArt"></div>
     <div id="nowGame" class="hidden">
       <p>🐾 Enquanto o filme carrega, joga aqui com o Jimmy</p>
@@ -908,7 +860,6 @@ function paintNow() {
   $("nowArt").classList.toggle("hidden", !!s.game);
   document.querySelectorAll('[data-page="now"] .transport, [data-page="now"] .scrub').forEach(x => x.classList.toggle("hidden", !!s.game));
   $("nowGameHint").textContent = s.loading ? "Setas para mexer · o filme começa quando estiver pronto" : "O filme está pronto · OK para começar";
-  $("nowWhere").textContent = (nowTarget.kind === "box" ? "NA TV" : String(nowTarget.name || "").toUpperCase());
   $("nowArt").style.backgroundImage = s.poster ? `url('${cssUrl(s.poster)}')` : "";
   $("nowT").textContent = s.title || ""; $("nowS").textContent = s.loading ? "A preparar… (a TV escolhe a melhor fonte)" : (s.subtitle || "");
   $("nPP").innerHTML = s.paused ? ICON.play : ICON.pause;

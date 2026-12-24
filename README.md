@@ -131,13 +131,13 @@ deploy/         instalação e atualização na box
 
 ## Ver em TVs sem a app (Hisense, Samsung, LG...)
 
-A box (ou um PC com o JIMMY) funciona como servidor na rede de casa:
+Só na app do telemóvel ou tablet Android (a box e a Android TV já são a TV): abre um filme e carrega em
+**Enviar para a TV**. O telemóvel e a TV têm de estar na mesma rede.
 
-- **Browser da TV**: abre `http://IP-da-box:8080/tv`. Navega-se com o comando da TV; os vídeos são
-  reempacotados para a TV sem perder qualidade (sem re-codificar a imagem) e as legendas em PT são
-  desenhadas pela página.
-- **Recetor**: com a página `/tv` aberta, a TV aparece no telemóvel em **Ver → Ver onde?**, como um Chromecast.
-- **DLNA**: a maioria das smart TVs aparece sozinha na mesma lista e usa o leitor da própria TV.
+- **Leitor da própria TV** (DLNA): a maioria das smart TVs aparece sozinha na lista. As legendas vão dentro
+  do filme; se a TV não o aceitar assim, vai como está, com elas ao lado, e a app lembra-se disso.
+- **Navegador da TV**: abre nele o endereço que a app mostra. Navega-se com o comando da TV; os vídeos são
+  reempacotados sem perder qualidade (sem voltar a codificar a imagem) e as legendas são desenhadas pela página.
 
 ## Assistente IA: «o que te apetece ver?»
 

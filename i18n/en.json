@@ -888,7 +888,7 @@
  "tvSendShort": "On TV",
  "tvPick": "Which TV?",
  "tvByBrowser": "In the TV's browser · with subtitles",
- "tvByDlna": "The TV's own player · with the subtitles inside the film",
+ "tvByDlna": "The TV's own player · subtitles depend on the TV",
  "tvHow": "On the TV, open the Internet browser and type this address:",
  "tvHowOther": "For another TV, open its browser at this address:",
  "tvHowThen": "When JIMMY's page opens, press OK on the TV's remote: it shows up in this list. The phone and the TV must be on the same Wi-Fi.",
@@ -906,5 +906,17 @@
  "tvSwapping": "Getting the other source ready. The film goes on until then.",
  "tvOtherBad": "That source did not open. The one before goes on.",
  "tvNoJump": "This TV did not let us jump in this film.",
- "tvSourcesHint": "The film goes on until the new one is ready, and continues from the same point."
+ "tvSourcesHint": "The film goes on until the new one is ready, and continues from the same point.",
+ "tvHowSubs": "If the film doesn't open or has no subtitles, use the TV's browser instead. Open it at this address:",
+ "tvRefused": "This TV couldn't open this film.",
+ "tvTryBrowser": "Try the TV's browser: open %1, press OK and pick it here again.",
+ "tvAnotherWay": "The TV refused the film that way. Trying another…",
+ "tvDoubt": "This file's sound or picture may not work on this TV.",
+ "tvSubsMaybe": "The TV only took the film without the subtitles inside. If they don't show, tap Subtitles.",
+ "tvSubsInside": "subtitles inside the film",
+ "tvSubsBeside": "subtitles beside it",
+ "tvSubsBoth": "subtitles inside and beside it",
+ "tvSubsHelp": "Not showing on the TV? Press the subtitles button on its remote and pick JIMMY. If that doesn't work, send it another way or open %1 in the TV's browser.",
+ "tvOtherWay": "Send another way",
+ "tvNotHere": "Didn't open on this TV"
 }

@@ -888,7 +888,7 @@
  "tvSendShort": "Sur la TV",
  "tvPick": "Sur quelle TV ?",
  "tvByBrowser": "Dans le navigateur de la TV · avec sous-titres",
- "tvByDlna": "Lecteur de la TV · avec les sous-titres dans le film",
+ "tvByDlna": "Lecteur de la TV · les sous-titres dépendent de la TV",
  "tvHow": "Sur la TV, ouvre le navigateur Internet et tape cette adresse :",
  "tvHowOther": "Pour une autre TV, ouvre son navigateur à cette adresse :",
  "tvHowThen": "Quand la page de JIMMY s'ouvre, appuie sur OK sur la télécommande : la TV apparaît dans cette liste. Le téléphone et la TV doivent être sur le même Wi-Fi.",
@@ -906,5 +906,17 @@
  "tvSwapping": "Préparation de l'autre source. Le film continue jusque-là.",
  "tvOtherBad": "Cette source ne s'est pas ouverte. La précédente continue.",
  "tvNoJump": "Cette TV n'a pas permis d'avancer dans ce film.",
- "tvSourcesHint": "Le film continue jusqu'à ce que la nouvelle soit prête, puis reprend au même endroit."
+ "tvSourcesHint": "Le film continue jusqu'à ce que la nouvelle soit prête, puis reprend au même endroit.",
+ "tvHowSubs": "Si le film ne s'ouvre pas ou n'a pas de sous-titres, utilise le navigateur de la TV. Ouvre-le à cette adresse :",
+ "tvRefused": "Cette TV n'a pas pu ouvrir ce film.",
+ "tvTryBrowser": "Essaie avec le navigateur de la TV : ouvre %1, appuie sur OK et choisis-la ici à nouveau.",
+ "tvAnotherWay": "La TV a refusé le film ainsi. Essai d’une autre manière…",
+ "tvDoubt": "Le son ou l'image de ce fichier peuvent ne pas passer sur cette TV.",
+ "tvSubsMaybe": "La TV n'a accepté le film que sans les sous-titres dedans. S'ils n'apparaissent pas, touche Sous-titres.",
+ "tvSubsInside": "sous-titres dans le film",
+ "tvSubsBeside": "sous-titres à côté",
+ "tvSubsBoth": "sous-titres dans le film et à côté",
+ "tvSubsHelp": "Rien sur la TV ? Appuie sur la touche sous-titres de sa télécommande et choisis JIMMY. Sinon, envoie d'une autre manière ou ouvre %1 dans le navigateur de la TV.",
+ "tvOtherWay": "Envoyer d'une autre manière",
+ "tvNotHere": "Ne s'est pas ouvert sur cette TV"
 }

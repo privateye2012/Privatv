@@ -69,6 +69,12 @@ adb shell am start -n $P/.JimmyActivity > /dev/null; sleep 3; shot woken
 adb shell dumpsys SurfaceFlinger --list | grep -i "$P" || true
 adb shell dumpsys SurfaceFlinger | grep -iE "^GLES|vendor|renderer" | head -3
 
+# (Only a phone sends films to another TV: an Android TV has just the remote.)
+case "$NAME" in tv*)
+    adb forward tcp:18080 tcp:8080; curl -sm 15 http://127.0.0.1:18080/tv > "$OUT/tv.html"
+    if cmp -s "$OUT/tv.html" web/remote.html; then echo "NO SENDING FROM HERE: OK"; else echo "NOT OK: a TV gives the page for other TVs"; fi | tee "$OUT/cast.log";;
+esac
+
 # From the phone to a TV without the app: a pretend TV (cast.py) opens the
 # address in "its browser", the phone sends it an episode, and what arrives is
 # compared with the original; then again with the app closed to the home
@@ -117,6 +123,7 @@ case "$NAME" in phone*)
     [ "$(grep -c "PERMISSION" "$OUT/dlna.log")" = 1 ] || echo "NOT OK: permission asked again" >> "$OUT/dlna.log"
     grep -q "ALL OK" "$OUT/dlna.log" || echo "NOT OK: no film" >> "$OUT/dlna.log"
     kill $DLNA
+    grep -a "TV: " "$OUT/logcat.txt" | sed 's/.*TV: /WAY TV: /' | tail -5      # what the phone found in it
     cat "$OUT/dlna.log"; for f in dlna1 dlna2 dlna3 dlna4 dlna5; do keep "$OUT/$f.jpg"; done;;
 esac
 

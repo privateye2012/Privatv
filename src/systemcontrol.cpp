@@ -487,6 +487,15 @@ void SystemControl::speedTest()
 
 bool SystemControl::filmLayer() { return MpvObject::layerSupported(); }
 
+bool SystemControl::sendsToTv()
+{
+#ifdef Q_OS_ANDROID
+    return touchScreen();
+#else
+    return qEnvironmentVariableIntValue("PRIVATV_TOUCH") != 0;      // to try it on a PC
+#endif
+}
+
 bool SystemControl::touchScreen()
 {
     if (qEnvironmentVariableIsSet("PRIVATV_TOUCH"))      // to try the touch layout on a PC

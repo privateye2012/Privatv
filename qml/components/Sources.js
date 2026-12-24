@@ -144,6 +144,44 @@ function forBrowser(list, quality, binge) {
               .map(function(x) { return x.s })
 }
 
+// For a TV's own player: it knows H.264 and HEVC, but many lost DTS and
+// TrueHD, and hardly any opens AV1, H.264 of 10 bits or Dolby Vision alone;
+// and the biggest files are more than the Wi-Fi carries, twice, without
+// stopping. Those only if there is nothing else. (By their names: each one
+// is looked at before it is sent.)
+function hardForTv(s) {
+    var t = ((s.name || "") + " " + (s.title || "") + " " + (s.file || "")).toLowerCase()
+    return /\bdts|true-?hd|\bav1\b|hi10|\bflac\b|\bopus\b/.test(t) || (/10.?bit/.test(t) && !/hevc|x265|h\.?265/.test(t))
+        || (/dolby.?vision|\bdv\b|\bdovi\b/.test(t) && !/hdr/.test(t)) || s.q.rip === "REMUX" || /^(1[5-9]|[2-9]\d|\d{3,})(\.\d+)? GB$/.test(s.q.size)
+}
+function forTv(list, quality, binge) {
+    var all = forQuality(list, quality, binge)
+    var rank = function(s) { return last(s.q) * 2 + (hardForTv(s) ? 1 : 0) }
+    return all.map(function(s, n) { return { s: s, n: n } })
+              .sort(function(a, b) { return rank(a.s) - rank(b.s) || a.n - b.n })
+              .map(function(x) { return x.s })
+}
+// What a TV's own player has to know to show this one (as RemoteServer's
+// filmLooks says it): the picture, and the voice it will be given.
+var anyTv = ["h264", "hevc", "mpeg4", "mpeg2video", "vp9", "aac", "ac3", "eac3", "mp3", "mp2"]
+function kindsOf(film) {
+    if (!film || !film.video) return []
+    var sound = film.sound || []
+    var known = sound.filter(function(c) { return anyTv.indexOf(c) >= 0 })
+    return [film.video].concat(known.length ? [known[0]] : sound.length ? [sound[0]] : [])
+}
+// What to blame when a TV does not open it: what others do not know either
+// or, being all common things, only the lot of them together.
+function blame(film) {
+    var kinds = kindsOf(film), odd = kinds.filter(function(k) { return anyTv.indexOf(k) < 0 })
+    return odd.length ? odd : kinds.length ? [(film.ending || "") + ":" + kinds.join("+")] : []
+}
+// Whether this TV probably does not know it. `tv`: what is known of it
+// already (SourceStats.tv).
+function doubt(film, tv) {
+    return blame(film).some(function(k) { return tv.good.indexOf(k) < 0 && (tv.bad.indexOf(k) >= 0 || k.indexOf(":") < 0) })
+}
+
 // Good enough to start with before the slower add-ons have answered.
 function excellent(s, quality, binge) {
     if (!s || last(s.q) || s.q.weak || s.q.heavy) return false

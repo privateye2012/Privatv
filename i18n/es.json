@@ -888,7 +888,7 @@
  "tvSendShort": "En la TV",
  "tvPick": "¿En qué TV?",
  "tvByBrowser": "En el navegador de la TV · con subtítulos",
- "tvByDlna": "Reproductor de la propia TV · con los subtítulos dentro de la película",
+ "tvByDlna": "Reproductor de la propia TV · los subtítulos dependen de la TV",
  "tvHow": "En la TV, abre el navegador de Internet y escribe esta dirección:",
  "tvHowOther": "Para otra TV, abre su navegador en esta dirección:",
  "tvHowThen": "Cuando se abra la página de JIMMY, pulsa OK en el mando de la TV: aparecerá en esta lista. El móvil y la TV deben estar en la misma Wi-Fi.",
@@ -906,5 +906,17 @@
  "tvSwapping": "Preparando la otra fuente. La película sigue hasta que esté lista.",
  "tvOtherBad": "Esa fuente no se abrió. Sigue la que ya estaba.",
  "tvNoJump": "Esta TV no dejó saltar en esta película.",
- "tvSourcesHint": "La película sigue hasta que la nueva esté lista y continúa en el mismo punto."
+ "tvSourcesHint": "La película sigue hasta que la nueva esté lista y continúa en el mismo punto.",
+ "tvHowSubs": "Si la película no se abre o no tiene subtítulos, usa el navegador de la TV. Ábrelo en esta dirección:",
+ "tvRefused": "Esta TV no pudo abrir esta película.",
+ "tvTryBrowser": "Prueba con el navegador de la TV: abre %1, pulsa OK y elígela aquí otra vez.",
+ "tvAnotherWay": "La TV rechazó la película así. Probando de otra manera…",
+ "tvDoubt": "El sonido o la imagen de este archivo pueden no funcionar en esta TV.",
+ "tvSubsMaybe": "La TV solo aceptó la película sin los subtítulos dentro. Si no aparecen, toca Subtítulos.",
+ "tvSubsInside": "subtítulos dentro de la película",
+ "tvSubsBeside": "subtítulos aparte",
+ "tvSubsBoth": "subtítulos dentro y aparte",
+ "tvSubsHelp": "¿No aparecen en la TV? Pulsa el botón de subtítulos de su mando y elige JIMMY. Si no funciona, envíala de otra manera o abre %1 en el navegador de la TV.",
+ "tvOtherWay": "Enviar de otra manera",
+ "tvNotHere": "No se abrió en esta TV"
 }

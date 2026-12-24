@@ -1827,7 +1827,7 @@ FocusScope {
     // While the card is up, the next episode's sources are already looked
     // up (and the best torrent starts connecting), so it starts at once.
     property var preNext: null          // {videoId, list, done}
-    readonly property bool canSendToTv: !isLive && !isTrailer && !!meta.id && !!url
+    readonly property bool canSendToTv: System.sendsToTv && !isLive && !isTrailer && !!meta.id && !!url
     function sendToTv() {
         var playing = !mpv.paused
         if (playing) mpv.setPaused(true)

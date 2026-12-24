@@ -171,6 +171,5 @@ IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo
 echo "JIMMY instalado e a correr."
 echo "  Comando no telemóvel: http://${IP:-IP-da-box}:8080  (o PIN aparece na TV)"
-echo "  TVs sem app (Hisense, Samsung, LG...): abrir no browser da TV http://${IP:-IP-da-box}:8080/tv"
 echo "  Ver registos:         journalctl -u privatv -f"
 echo "  Parar / arrancar:     systemctl stop privatv / systemctl start privatv"
