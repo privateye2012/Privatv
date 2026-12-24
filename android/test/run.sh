@@ -87,10 +87,11 @@ case "$NAME" in phone*)
     wait $CAST
     adb shell dumpsys deviceidle unforce > /dev/null; adb shell dumpsys battery reset
     key KEYCODE_WAKEUP; key KEYCODE_MENU; sleep 1; adb shell am start -n $P/.JimmyActivity > /dev/null; sleep 3; shot tv3
+    grep -a "som para" "$OUT/logcat.txt" | tail -1
     cat "$OUT/cast.log"; for f in tv1 tv2 tv3; do keep "$OUT/$f.jpg"; done;;
 esac
 
-python3 - "$OUT" <<'P'
+python3 - "$OUT" <<'P' | tee "$OUT/verdict"
 import sys
 from PIL import Image, ImageChops
 o = sys.argv[1]
@@ -105,7 +106,9 @@ kill $SERVER
 grep -a "vídeo: " "$OUT/logcat.txt" | sed 's/.*vídeo: /WAY /'     # how the film was shown
 adb shell run-as $P cat cache/freeze.log 2>/dev/null
 echo "== server"; tail -40 "$OUT/server.log"
-echo "== app"; grep -iE "privatv|libmpv|mpv\[|MediaCodec|AndroidRuntime|DEBUG  |ANR|EGL|qt\." "$OUT/logcat.txt" | grep -v "chatty" | cut -c1-260 | tail -400
+echo "== app"; grep -iE "privatv|som para|libmpv|mpv\[|MediaCodec|AndroidRuntime|DEBUG  |ANR|EGL|qt\." "$OUT/logcat.txt" | grep -v "chatty" | cut -c1-260 | tail -400
 convert "$OUT"/p*.jpg -resize 640x640 miff:- | montage - -tile 3x -geometry +4+4 -quality 80 "$OUT/sheet.jpg"
 for f in first detail film1 film2 return again1 again2 pause back woken sheet; do keep "$OUT/$f.jpg"; done
 gzip -9 "$OUT/logcat.txt"; keep "$OUT/logcat.txt.gz"
+# (The job says it too, not only its log.)
+! grep -hE "NOT ON SCREEN|NOT OK" "$OUT/verdict" "$OUT/cast.log" 2>/dev/null

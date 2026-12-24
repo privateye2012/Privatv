@@ -20,6 +20,7 @@ void serve(QTcpSocket *, const QString &, const QStringList &, double, int) {}
 #include <QTcpSocket>
 #include <QTimer>
 
+#include <cmath>
 #include <condition_variable>
 #include <deque>
 #include <memory>
@@ -617,6 +618,7 @@ public:
     bool open();
     void feed(const int16_t *stereo, qint64 at);                 // exactly 1024
     void finish();
+    static int late();
 
 private:
     void drain(bool wait);
@@ -653,11 +655,12 @@ Aac::~Aac()
         AMediaCodec_delete(m_codec);
     }
 }
+// (Until the end of the sound; or, not waiting, what there is by now.)
 void Aac::drain(bool wait)
 {
-    for (;;) {
+    for (int64_t patience = wait ? 200000 : 0;;) {
         AMediaCodecBufferInfo info;
-        const ssize_t i = AMediaCodec_dequeueOutputBuffer(m_codec, &info, wait ? 20000 : 0);
+        const ssize_t i = AMediaCodec_dequeueOutputBuffer(m_codec, &info, patience);
         if (i == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED || i == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED)
             continue;
         if (i < 0)
@@ -674,8 +677,9 @@ void Aac::drain(bool wait)
 }
 void Aac::feed(const int16_t *stereo, qint64 at)
 {
-    for (int tries = 0; tries < 50; ++tries) {
-        const ssize_t i = AMediaCodec_dequeueInputBuffer(m_codec, 10000);
+    // (It only takes more once what it has ready is taken from it.)
+    for (int tries = 0; tries < 1000; ++tries) {
+        const ssize_t i = AMediaCodec_dequeueInputBuffer(m_codec, tries ? 1000 : 0);
         if (i >= 0) {
             size_t size = 0;
             uint8_t *d = AMediaCodec_getInputBuffer(m_codec, size_t(i), &size);
@@ -743,6 +747,74 @@ void Aac::finish()
 }
 #endif
 
+// How late this device's encoder puts the sound (in samples): each has its
+// own way, and Android does not tell. A click is sent through it, once, and
+// looked for in what comes out.
+int Aac::late()
+{
+    static const int samples = [] {
+        constexpr int click = 6 * 1024 + 300, frames = 16;
+#ifdef Q_OS_ANDROID
+        constexpr int usual = 2048;             // Android's own encoder
+#else
+        constexpr int usual = 0;
+#endif
+        std::vector<std::pair<QByteArray, qint64>> out;
+        {
+            Aac aac([&out](QByteArray d, qint64 at) { out.emplace_back(std::move(d), at); });
+            if (!aac.open())
+                return usual;
+            std::vector<int16_t> pcm(frames * 1024 * 2);
+            for (int i = 0; i < 48; ++i)
+                pcm[size_t(click + i) * 2] = pcm[size_t(click + i) * 2 + 1] = i / 12 % 2 ? -24000 : 24000;
+            for (int i = 0; i < frames; ++i)
+                aac.feed(pcm.data() + i * 2048, i * 1024);
+            aac.finish();
+        }
+        const AVCodec *c = avcodec_find_decoder(AV_CODEC_ID_AAC);
+        AVCodecContext *dec = c ? avcodec_alloc_context3(c) : nullptr;
+        if (!dec)
+            return usual;
+        dec->sample_rate = kRate;
+        av_channel_layout_default(&dec->ch_layout, 2);
+        dec->extradata = static_cast<uint8_t *>(av_mallocz(2 + AV_INPUT_BUFFER_PADDING_SIZE));
+        memcpy(dec->extradata, "\x11\x90", 2);
+        dec->extradata_size = 2;
+        float loudest = 0;
+        qint64 found = -1;
+        if (avcodec_open2(dec, c, nullptr) >= 0) {
+            Packet p(av_packet_alloc());
+            Frame f(av_frame_alloc());
+            for (const auto &[data, at] : out) {
+                if (av_new_packet(p.get(), int(data.size())) < 0)
+                    break;
+                memcpy(p->data, data.constData(), size_t(data.size()));
+                p->pts = at;
+                if (avcodec_send_packet(dec, p.get()) >= 0)
+                    while (avcodec_receive_frame(dec, f.get()) >= 0) {
+                        if (f->format == AV_SAMPLE_FMT_FLTP)
+                            for (int i = 0; i < f->nb_samples; ++i) {
+                                const float v = std::abs(reinterpret_cast<const float *>(f->data[0])[i]);
+                                if (v > loudest) {
+                                    loudest = v;
+                                    found = at + i;
+                                }
+                            }
+                        av_frame_unref(f.get());
+                    }
+                av_packet_unref(p.get());
+            }
+        }
+        avcodec_free_context(&dec);
+        // (The middle of the click, give or take the sound's own ripple.)
+        const qint64 by = found - (click + 24);
+        const bool sure = loudest > 0.2f && by > -64 && by < 8192;
+        qInfo("som para a TV: o codificador atrasa %lld amostras%s", qlonglong(by), sure ? "" : " (não é de fiar)");
+        return !sure ? usual : by < 64 ? 0 : int(by);
+    }();
+    return samples;
+}
+
 // The film's sound: passed on when it is AAC already, or made into it.
 class Sound
 {
@@ -786,10 +858,13 @@ public:
         t.scale = kRate;
         t.channels = 2;
         t.config = QByteArray("\x11\x90", 2);       // AAC-LC, 48 kHz, stereo
-        m_aac = std::make_unique<Aac>([this](QByteArray d, qint64 at) {
+        const int late = Aac::late();
+        m_aac = std::make_unique<Aac>([this, late](QByteArray d, qint64 at) {
+            if (at < late)
+                return;         // (what the encoder puts before the sound)
             Sample x;
             x.data = std::move(d);
-            x.dts = x.pts = at;
+            x.dts = x.pts = at - late;
             m_track->add(std::move(x));
         });
         return m_aac->open();

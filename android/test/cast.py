@@ -82,13 +82,15 @@ def check(what, base, token, src, at):
     have, want = pictures(f), whole
     begin = want.index(have[0]) if have and have[0] in want else -1
     same = begin >= 0 and have == want[begin:begin + len(have)] and begin + len(have) >= len(want) - 1
-    away = abs(begin / (24000 / 1001) - start - (begins(f, "v:0") if have else 0))
+    # When the TV shows it, less when it is in the film: the picture, and the sound.
+    away = start + (begins(f, "v:0") if have else 0) - begin / (24000 / 1001)
     late = begins(f, "a:0") + start
     heard = [b + late for b in beeps(f)]
-    off = max([abs(b - round(b)) for b in heard] or [9])
+    off = [b - round(b) - away for b in heard] or [9]
+    off = max(off, key=abs)
     # (Where the film was made with the sound ahead in the file, its first half second is not there after a jump.)
-    ok = same and away < 0.1 and off < 0.1 and len(heard) >= len(have) / 24 - 2 and late - start < 0.8
-    say("%s %s: %d pictures (%s), start %.2f (off by %.3f), %d beeps (off by %.3f), first byte %.2f s, %.1f s in all" % (
+    ok = same and abs(away) < 0.1 and abs(off) < 0.035 and len(heard) >= len(have) / 24 - 2 and late - start < 0.8
+    say("%s %s: %d pictures (%s), start %.2f (off by %.3f), %d beeps (after the picture by %.3f), first byte %.2f s, %.1f s in all" % (
         what, "OK" if ok else "NOT OK", len(have), "the same" if same else "NOT THE SAME", start, away, len(heard), off, said, took))
     return ok
 
