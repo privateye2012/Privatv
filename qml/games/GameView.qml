@@ -12,6 +12,7 @@ Item {
     property string game: "voa"
     property var s: null
     property int frame: 0              // bumps every drawn frame: the scenes redraw
+    property int slow: 0               // every sixth: the numbers on top
     property bool running: false
     property var replay: null          // {seed, inputs, ticks}
     property int speed: 1              // replays: 1, 2 or 4 times faster
@@ -43,7 +44,7 @@ Item {
         replayEvents = replay ? Games.decode(replay.inputs) : []
         replayIndex = 0; replayMask = 0
         acc = 0
-        frame++
+        frame++; slow++
         running = true
     }
     function result() {
@@ -92,6 +93,7 @@ Item {
             if (replay && replay.ticks && s.t >= replay.ticks) s.over = true
         }
         frame++
+        if (frame % 6 === 0 || s.over) slow++
         if (s.over) { running = false; ended() }
     }
 
@@ -117,127 +119,142 @@ Item {
             onLoaded: item.host = host
         }
 
-        // "+50" where it happened, rising and fading.
-        Repeater {
-            model: 12
-            Text {
-                textFormat: Text.PlainText
-                required property int index
-                readonly property var p: (host.frame, host.s && index < host.s.pops.length ? host.s.pops[index] : null)
-                readonly property int age: p ? host.s.t - p.t : 0
-                visible: p !== null
-                x: p ? host.px(p.x) - width / 2 : 0
-                y: p ? host.px(p.y) - age * host.k * 1.2 : 0
-                opacity: 1 - age / 50
-                text: p ? p.text : ""
-                color: p && p.color ? p.color : "white"
-                font.pixelSize: Theme.px(34); font.bold: true
-                style: Text.Outline; styleColor: "#a0000000"
-            }
-        }
+        Loader { anchors.fill: parent; active: host.s !== null; sourceComponent: popsPart }
     }
 
-    // ------------------------------------------------------------ on top
-    // A soft shade under the numbers (the snow is white).
-    Rectangle {
-        width: parent.width; height: Theme.px(190)
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "#70000000" }
-            GradientStop { position: 1.0; color: "#00000000" }
-        }
-    }
     readonly property real progress: !s ? 0 : game === "voa" ? s.passed / 8 : game === "corre" ? s.lm / 200
                                      : game === "chuva" ? s.caught / 25 : s.lm / 250
 
-    Column {
-        x: Theme.px(40); y: Theme.px(28)
-        spacing: Theme.px(4)
-        Text {
-            textFormat: Text.PlainText
-            text: (host.frame, host.s ? host.s.score.toLocaleString(Qt.locale(), "f", 0) : "0")
-            color: "white"; font.pixelSize: Theme.px(64); font.bold: true
-            style: Text.Outline; styleColor: "#90000000"
-        }
-        Row {
-            spacing: Theme.px(14)
-            Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: (host.frame, host.s ? I18n.s.gameLevelOf.replace("%1", host.s.level).replace("%2", Games.LEVELS) : "")
-                color: "white"; font.pixelSize: Theme.px(26); font.bold: true
-                style: Text.Outline; styleColor: "#90000000"
-            }
-            // How much of the level is done.
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: Theme.px(180); height: Theme.px(8); radius: height / 2
-                color: "#60000000"
-                Rectangle {
-                    height: parent.height; radius: height / 2
-                    width: parent.width * Math.min(1, (host.frame, host.progress))
-                    color: Theme.accent2
-                }
-            }
-        }
-        // Lives as bones.
-        Row {
-            spacing: Theme.px(8)
-            topPadding: Theme.px(6)
+    // (Made with the first game: the player has one of these, not always used.)
+    Loader { anchors.fill: parent; active: host.s !== null; sourceComponent: numbersPart }
+
+    Component {
+        id: popsPart
+        Item {
+            // "+50" where it happened, rising and fading.
             Repeater {
-                model: 3
-                Bone {
+                model: 12
+                Text {
+                    textFormat: Text.PlainText
                     required property int index
-                    size: Theme.px(40)
-                    opacity: (host.frame, host.s && index < host.s.lives) ? 1 : 0.18
+                    readonly property var p: (host.frame, host.s && index < host.s.pops.length ? host.s.pops[index] : null)
+                    readonly property int age: p ? host.s.t - p.t : 0
+                    visible: p !== null
+                    x: p ? host.px(p.x) - width / 2 : 0
+                    y: p ? host.px(p.y) - age * host.k * 1.2 : 0
+                    opacity: 1 - age / 50
+                    text: p ? p.text : ""
+                    color: p && p.color ? p.color : "white"
+                    font.pixelSize: Theme.px(34); font.bold: true
+                    style: Text.Outline; styleColor: "#a0000000"
                 }
             }
-        }
-    }
-    Column {
-        anchors { right: parent.right; rightMargin: Theme.px(40) }
-        y: Theme.px(34)
-        spacing: Theme.px(6)
-        Text {
-            textFormat: Text.PlainText
-            anchors.right: parent.right
-            visible: host.best > 0
-            text: I18n.s.gameRecord + "  " + Math.max(host.best, (host.frame, host.s ? host.s.score : 0)).toLocaleString(Qt.locale(), "f", 0)
-            color: "white"; font.pixelSize: Theme.px(26); font.bold: true
-            style: Text.Outline; styleColor: "#90000000"
-        }
-        Text {
-            textFormat: Text.PlainText
-            anchors.right: parent.right
-            visible: host.leader !== ""
-            text: host.leader
-            color: "#fbbf24"; font.pixelSize: Theme.px(24); font.bold: true
-            style: Text.Outline; styleColor: "#90000000"
         }
     }
 
-    // "Nível 4" for two seconds when a level starts.
-    Column {
-        anchors.centerIn: parent
-        anchors.verticalCenterOffset: -parent.height * 0.18
-        readonly property int age: (host.frame, host.s ? host.s.t - host.s.levelAt : 999)
-        visible: age < 120 && host.running && host.s && !host.s.over
-        opacity: age < 90 ? 1 : (120 - age) / 30
-        scale: age < 10 ? 0.6 + age * 0.04 : 1
-        spacing: Theme.px(4)
-        Text {
-            textFormat: Text.PlainText
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: host.s ? I18n.s.gameLevel.replace("%1", host.s.level) : ""
-            color: "white"; font.pixelSize: Theme.px(96); font.bold: true
-            style: Text.Outline; styleColor: "#a0000000"
-        }
-        Text {
-            textFormat: Text.PlainText
-            anchors.horizontalCenter: parent.horizontalCenter
-            visible: host.s && host.s.level > 1
-            text: host.s && host.s.level === Games.LEVELS ? I18n.s.gameLastLevel : I18n.s.gameFaster
-            color: "#fbbf24"; font.pixelSize: Theme.px(34); font.bold: true
-            style: Text.Outline; styleColor: "#a0000000"
+    Component {
+        id: numbersPart
+        Item {
+            // ------------------------------------------------------------ on top
+            // A soft shade under the numbers (the snow is white).
+            Rectangle {
+                width: parent.width; height: Theme.px(190)
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#70000000" }
+                    GradientStop { position: 1.0; color: "#00000000" }
+                }
+            }
+            Column {
+                x: Theme.px(40); y: Theme.px(28)
+                spacing: Theme.px(4)
+                Text {
+                    textFormat: Text.PlainText
+                    text: (host.slow, host.s ? host.s.score.toLocaleString(Qt.locale(), "f", 0) : "0")
+                    color: "white"; font.pixelSize: Theme.px(64); font.bold: true
+                    style: Text.Outline; styleColor: "#90000000"
+                }
+                Row {
+                    spacing: Theme.px(14)
+                    Text {
+                        textFormat: Text.PlainText
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: (host.slow, host.s ? I18n.s.gameLevelOf.replace("%1", host.s.level).replace("%2", Games.LEVELS) : "")
+                        color: "white"; font.pixelSize: Theme.px(26); font.bold: true
+                        style: Text.Outline; styleColor: "#90000000"
+                    }
+                    // How much of the level is done.
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Theme.px(180); height: Theme.px(8); radius: height / 2
+                        color: "#60000000"
+                        Rectangle {
+                            height: parent.height; radius: height / 2
+                            width: parent.width * Math.min(1, (host.slow, host.progress))
+                            color: Theme.accent2
+                        }
+                    }
+                }
+                // Lives as bones.
+                Row {
+                    spacing: Theme.px(8)
+                    topPadding: Theme.px(6)
+                    Repeater {
+                        model: 3
+                        Bone {
+                            required property int index
+                            size: Theme.px(40)
+                            opacity: (host.slow, host.s && index < host.s.lives) ? 1 : 0.18
+                        }
+                    }
+                }
+            }
+            Column {
+                anchors { right: parent.right; rightMargin: Theme.px(40) }
+                y: Theme.px(34)
+                spacing: Theme.px(6)
+                Text {
+                    textFormat: Text.PlainText
+                    anchors.right: parent.right
+                    visible: host.best > 0
+                    text: I18n.s.gameRecord + "  " + Math.max(host.best, (host.slow, host.s ? host.s.score : 0)).toLocaleString(Qt.locale(), "f", 0)
+                    color: "white"; font.pixelSize: Theme.px(26); font.bold: true
+                    style: Text.Outline; styleColor: "#90000000"
+                }
+                Text {
+                    textFormat: Text.PlainText
+                    anchors.right: parent.right
+                    visible: host.leader !== ""
+                    text: host.leader
+                    color: "#fbbf24"; font.pixelSize: Theme.px(24); font.bold: true
+                    style: Text.Outline; styleColor: "#90000000"
+                }
+            }
+
+            // "Nível 4" for two seconds when a level starts.
+            Column {
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: -parent.height * 0.18
+                readonly property int age: (host.frame, host.s ? host.s.t - host.s.levelAt : 999)
+                visible: age < 120 && host.running && host.s && !host.s.over
+                opacity: age < 90 ? 1 : (120 - age) / 30
+                scale: age < 10 ? 0.6 + age * 0.04 : 1
+                spacing: Theme.px(4)
+                Text {
+                    textFormat: Text.PlainText
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: host.s ? I18n.s.gameLevel.replace("%1", host.s.level) : ""
+                    color: "white"; font.pixelSize: Theme.px(96); font.bold: true
+                    style: Text.Outline; styleColor: "#a0000000"
+                }
+                Text {
+                    textFormat: Text.PlainText
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: host.s && host.s.level > 1
+                    text: host.s && host.s.level === Games.LEVELS ? I18n.s.gameLastLevel : I18n.s.gameFaster
+                    color: "#fbbf24"; font.pixelSize: Theme.px(34); font.bold: true
+                    style: Text.Outline; styleColor: "#a0000000"
+                }
+            }
         }
     }
 }

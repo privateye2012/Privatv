@@ -81,6 +81,7 @@ void Settings::reloadProfile()
 {
     const QVariantMap before = m_values;
     loadProfile();
+    m_js.clear();
     for (auto it = m_values.begin(); it != m_values.end(); ++it)
         if (before.value(it.key()) != it.value())
             emit valueChanged(it.key(), it.value());
@@ -211,6 +212,7 @@ void Settings::set(const QString &key, const QVariant &v)
     if (m_values.value(key) == value)
         return;
     m_values.insert(key, value);
+    m_js.clear();
     QSettings &store = storeFor(key);
     store.setValue(key, value);
     store.sync();

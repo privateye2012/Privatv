@@ -330,6 +330,8 @@ bool Library::toggleLater(const QVariantMap &item)
 
 void Library::touch()
 {
+    for (JsCopy &c : m_js)
+        c.clear();
     // While a film plays the progress is saved every 10 s: telling the
     // hidden menus each time would redraw their rows and posters behind the
     // video for nothing. They are told once, when the film ends.

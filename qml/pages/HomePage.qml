@@ -561,7 +561,7 @@ FocusScope {
             Image {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Theme.px(64); height: width
-                source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+                source: "qrc:/PrivaTV/assets/jimmy-logo-small.png"
                 sourceSize.width: 128; sourceSize.height: 128
                 mipmap: true
             }

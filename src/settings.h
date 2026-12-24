@@ -3,18 +3,21 @@
 #include <QSettings>
 #include <QVariantMap>
 #include <memory>
+#include "jscopy.h"
 
 // All user preferences in one map. QML binds to Settings.values.<key>
 // and changes them with Settings.set(key, value).
 class Settings : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(QVariantMap values READ values NOTIFY changed)
+    Q_PROPERTY(QJSValue values READ js NOTIFY changed)
 
 public:
     explicit Settings(QObject *parent = nullptr);
 
     QVariantMap values() const { return m_values; }
+    QJSValue js() const { return m_js.get([this] { return m_values; }); }
+    void setEngine(QJSEngine *e) { m_js.setEngine(e); }
     QVariant value(const QString &key) const { return m_values.value(key); }
 
     Q_INVOKABLE void set(const QString &key, const QVariant &value);
@@ -48,4 +51,5 @@ private:
     QSettings m_device;
     std::unique_ptr<QSettings> m_store;
     QVariantMap m_values;
+    JsCopy m_js;
 };

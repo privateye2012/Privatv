@@ -45,7 +45,7 @@ qt_standard_project_setup()
 qt_add_executable(privatv
     src/main.cpp
     src/swipeback.h src/swipeback.cpp
-    src/paths.h
+    src/paths.h src/jscopy.h
     src/settings.h src/settings.cpp
     src/i18n.h src/i18n.cpp
     src/mpvobject.h src/mpvobject.cpp
@@ -73,6 +73,7 @@ qt_add_executable(privatv
     src/aiassistant.h src/aiassistant.cpp
     src/subsync.h src/subsync.cpp
     src/addonshare.h src/addonshare.cpp
+    src/gameart.h src/gameart.cpp
     src/navsound.h src/navsound.cpp
     src/playback.h
     src/platform.h
@@ -119,6 +120,7 @@ qt_add_qml_module(privatv
         qml/components/OfferDialog.qml
         qml/games/Games.js
         qml/games/GameView.qml
+        qml/games/ArtPiece.qml
         qml/games/Bone.qml
         qml/games/Slipper.qml
         qml/games/VoaScene.qml
@@ -158,6 +160,7 @@ qt_add_qml_module(privatv
         config/cloud.json
         config/support.json
         assets/jimmy-logo.png
+        assets/jimmy-logo-small.png
         assets/jimmy-run.png
 )
 

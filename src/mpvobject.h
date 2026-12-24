@@ -1,6 +1,7 @@
 #pragma once
 #include <QJSValue>
 #include <QQuickFramebufferObject>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QVariant>
 #include <atomic>
@@ -95,6 +96,7 @@ public:
 
     std::shared_ptr<mpv_handle> handle() const { return m_mpv; }
     std::shared_ptr<std::atomic<bool>> stuckFlag() const { return m_stuck; }
+    std::shared_ptr<std::atomic<bool>> wantedFlag() const { return m_wanted; }
 
 protected:
     QSGNode *updatePaintNode(QSGNode *node, UpdatePaintNodeData *data) override;
@@ -153,18 +155,25 @@ private:
     bool m_wantsPicture = false;                // mpv was told to show it, and did as told
     std::shared_ptr<std::atomic<bool>> m_letGo = std::make_shared<std::atomic<bool>>(false);  // the layer is going
     int m_unanswered = 0;           // seconds
-    bool m_soundTried = false, m_backFromLayer = false;
+    bool m_soundTried = false, m_softTried = false, m_backFromLayer = false;
     QHash<quint64, QJSValue> m_asked;
     quint64 m_nextAsk = 0;
     static bool s_noDirect;         // it gave no picture on this TV
     static bool s_noLayer;          // nor did mpv's own drawing on it
+    std::shared_ptr<std::atomic<bool>> m_wanted = std::make_shared<std::atomic<bool>>(false);  // a picture to draw
+    QSizeF m_placeSize;             // of the place it is drawn in
     double m_position = 0;
+    double m_saidPosition = 0;      // the last one told to the screen
+    QElapsedTimer m_saidAt;
+    QTimer m_positionLate;
+    void sayPosition();
+    Q_INVOKABLE void frameComing();
     double m_duration = 0;
     bool m_paused = false;
     bool m_buffering = false;
     bool m_pausedForCache = false;
     bool m_live = false;
-    static bool s_noHwdec;          // Android: this TV's decoder gave no picture
+    static bool s_noHwdec;          // this TV's (or box's) decoder gave no picture
     QString m_cacheSecs = QStringLiteral("30");
     int m_bufferingPercent = 0;
     double m_cachedUntil = 0;

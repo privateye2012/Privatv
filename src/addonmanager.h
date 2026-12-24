@@ -4,9 +4,11 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QObject>
+#include <QThreadPool>
 #include <QTimer>
 #include <QVariantList>
 #include <functional>
+#include <future>
 #include <memory>
 
 class QJSEngine;
@@ -142,7 +144,13 @@ private:
     QJSEngine *m_engine = nullptr;
     QList<Addon> m_addons;
     // First page of each catalog, kept on disk so Home shows instantly.
-    QJsonObject m_rowCache;
+    QHash<int, std::function<void(QJsonObject, QString)>> m_reading;   // answers being read on the side
+    int m_nextReading = 0;
+    QJsonObject m_rowCache;            // through rowCache()
+    std::future<QJsonObject> m_rowReading;
+    QJsonObject &rowCache();
+    void loadCatalogJson(const QString &transportUrl, const QString &type, const QString &id, int skip,
+                         std::function<void(QJsonArray)> done, const QString &genre = QString());
     QVariantList m_newEpisodes;
     QString m_newEpisodesKey;
     qint64 m_newEpisodesAt = 0;
@@ -159,4 +167,7 @@ private:
     QTimer m_rowSave;
     void saveRowCache();
     QVariantList markInstalled(const QJsonArray &collection) const;
+    // Work done beside the screen's thread. Last here, so first to go: it
+    // waits for what is still running, which uses the rest of this object.
+    QThreadPool m_side;
 };

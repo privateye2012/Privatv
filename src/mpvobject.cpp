@@ -13,6 +13,7 @@
 #include <QPointer>
 #include <QSet>
 #include <QQuickWindow>
+#include <QSGNode>
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
 #include <condition_variable>
@@ -90,7 +91,25 @@ void *getProcAddress(void *, const char *name)
 class MpvRenderer : public QQuickFramebufferObject::Renderer
 {
 public:
-    explicit MpvRenderer(MpvObject *item) : m_item(item), m_mpv(item->handle()), m_stuck(item->stuckFlag()) {}
+    explicit MpvRenderer(MpvObject *item)
+        : m_item(item), m_mpv(item->handle()), m_stuck(item->stuckFlag()), m_wanted(item->wantedFlag()) {}
+
+    // The film's next pictures, drawn as part of the frame that is already
+    // being made: see MpvObject::updatePaintNode().
+    void synchronize(QQuickFramebufferObject *item) override
+    {
+        if (item->window() == m_window)
+            return;
+        QObject::disconnect(m_link);
+        m_window = item->window();
+        m_link = QObject::connect(m_window, &QQuickWindow::beforeRendering, &m_here, [this] {
+            if (!m_wanted->exchange(false) || !framebufferObject())
+                return;
+            framebufferObject()->bind();
+            render();
+            QOpenGLFramebufferObject::bindDefault();
+        }, Qt::DirectConnection);
+    }
 
     ~MpvRenderer() override
     {
@@ -132,13 +151,13 @@ public:
         QOpenGLFramebufferObject *fbo = framebufferObject();
         mpv_opengl_fbo mpfbo{static_cast<int>(fbo->handle()), fbo->width(), fbo->height(), 0};
         int flipY = 0;
-        int wait = androidVideo() ? 0 : 1;
+        int wait = 0;
         mpv_render_param params[] = {
             {MPV_RENDER_PARAM_OPENGL_FBO, &mpfbo},
             {MPV_RENDER_PARAM_FLIP_Y, &flipY},
             // By default this waits until it is time to show the frame,
-            // and the whole app with it: on a TV with a slow processor it
-            // stood still. (The other half: video-timing-offset, below.)
+            // and the whole app with it: on a TV or a box with a slow
+            // processor it stood still. (The other half: video-timing-offset, below.)
             {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &wait},
             {MPV_RENDER_PARAM_INVALID, nullptr},
         };
@@ -153,13 +172,16 @@ private:
     static void onUpdate(void *ctx)
     {
         auto *self = static_cast<MpvRenderer *>(ctx);
-        QMetaObject::invokeMethod(self->m_item.data(), "update", Qt::QueuedConnection);
+        QMetaObject::invokeMethod(self->m_item.data(), "frameComing", Qt::QueuedConnection);
     }
 
     QPointer<MpvObject> m_item;
     std::shared_ptr<mpv_handle> m_mpv;
-    std::shared_ptr<std::atomic<bool>> m_stuck;
+    std::shared_ptr<std::atomic<bool>> m_stuck, m_wanted;
     mpv_render_context *m_ctx = nullptr;
+    QPointer<QQuickWindow> m_window;
+    QMetaObject::Connection m_link;
+    QObject m_here;             // lives and dies with the drawing thread's side
 };
 
 } // namespace
@@ -207,8 +229,7 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
     mpv_set_option_string(h, "cache-pause-wait", "2");
     // YouTube is only for trailers: do not ask yt-dlp about other links.
     mpv_set_option_string(h, "script-opts", "ytdl_hook-try_ytdl_first=no");
-    if (androidVideo())
-        mpv_set_option_string(h, "video-timing-offset", "0");
+    mpv_set_option_string(h, "video-timing-offset", "0");
     // PRIVATV_MPV_AO=null: play without sound (machines with no audio device).
     if (qEnvironmentVariableIsSet("PRIVATV_MPV_AO"))
         mpv_set_option_string(h, "ao", qgetenv("PRIVATV_MPV_AO").constData());
@@ -274,11 +295,16 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
         QMetaObject::invokeMethod(static_cast<MpvObject *>(ctx), "processEvents", Qt::QueuedConnection);
     }, this);
 
-    if (androidVideo()) {
-        m_watch.setInterval(1000);
-        connect(&m_watch, &QTimer::timeout, this, &MpvObject::watch);
-        m_watch.start();
-    }
+    m_positionLate.setInterval(400);
+    m_positionLate.setSingleShot(true);
+    connect(&m_positionLate, &QTimer::timeout, this, [this] {
+        if (m_position != m_saidPosition && m_saidAt.elapsed() >= 400)
+            sayPosition();
+    });
+    m_saidAt.start();
+    m_watch.setInterval(1000);
+    connect(&m_watch, &QTimer::timeout, this, &MpvObject::watch);
+    m_watch.start();
 }
 
 MpvObject::~MpvObject()
@@ -340,7 +366,21 @@ void MpvObject::setOwnLayer(bool on)
 
 QSGNode *MpvObject::updatePaintNode(QSGNode *node, UpdatePaintNodeData *data)
 {
-    return m_way == InApp ? QQuickFramebufferObject::updatePaintNode(node, data) : nullptr;
+    if (m_way != InApp)
+        return nullptr;
+    // Qt asks for one more frame of the whole screen each time it goes
+    // through here, so each picture of the film cost two: it only prepares
+    // the place (the first time, and for another size), and the renderer
+    // puts the next pictures there by itself.
+    const QSizeF size = QSizeF(width(), height()) * window()->effectiveDevicePixelRatio();
+    if (node && size == m_placeSize) {
+        *m_wanted = true;
+        node->markDirty(QSGNode::DirtyMaterial);
+        return node;
+    }
+    m_placeSize = size;
+    *m_wanted = false;
+    return QQuickFramebufferObject::updatePaintNode(node, data);
 }
 
 void MpvObject::geometryChange(const QRectF &now, const QRectF &before)
@@ -457,6 +497,24 @@ void MpvObject::noPicture()
 
 // mpv is asked something every second: one that no longer answers is stuck
 // in the TV's decoder or sound, and nothing asked of it will be done.
+// mpv says where the film is with every picture, a moment after it: the
+// whole screen was drawn again for it (twice for each picture of the film),
+// even with nothing on top. Four times a second is plenty, and together with
+// the next picture. (position() is always the latest.)
+void MpvObject::sayPosition()
+{
+    m_saidPosition = m_position;
+    m_saidAt.start();
+    emit positionChanged();
+}
+
+void MpvObject::frameComing()
+{
+    if (m_position != m_saidPosition && m_saidAt.elapsed() >= 240)
+        sayPosition();
+    update();
+}
+
 void MpvObject::watch()
 {
     if (*m_stuck)
@@ -509,7 +567,10 @@ void MpvObject::processEvents()
             switch (ev->reply_userdata) {
             case PropTimePos:
                 m_position = has ? *static_cast<double *>(p->data) : 0;
-                emit positionChanged();
+                if (std::abs(m_position - m_saidPosition) > 1)
+                    sayPosition();
+                else if (!m_positionLate.isActive())
+                    m_positionLate.start();
                 break;
             case PropDuration:
                 m_duration = has ? *static_cast<double *>(p->data) : 0;
@@ -669,6 +730,9 @@ void MpvObject::applySettings(const QVariantMap &s)
     if (hwdec != QLatin1String("no"))
         hwdec = m_way == Direct ? QStringLiteral("mediacodec")
               : s_noHwdec ? QStringLiteral("no") : QStringLiteral("mediacodec-copy");
+#else
+    if (s_noHwdec || m_softTried)
+        hwdec = QStringLiteral("no");
 #endif
     set("hwdec", hwdec);
     set("alang", s.value("audioLang").toString());
@@ -805,6 +869,8 @@ void MpvObject::play(const QString &url, double startSeconds)
     }
     // Another film: what did not suit the last one may suit this one.
     m_soundTried = false;
+    if (std::exchange(m_softTried, false))
+        setAsync("hwdec", s_noHwdec ? QStringLiteral("no") : m_hwdec);
     m_backFromLayer = false;
     if (m_way == Layer && !s_noDirect && m_hwdec != QLatin1String("no"))
         useWay(Direct);
@@ -862,7 +928,7 @@ void MpvObject::setVideoReady(bool ready)
     if (ready == m_videoReady)
         return;
     m_videoReady = ready;
-    if (ready && androidVideo())
+    if (ready)
         qWarning("vídeo: %s", qPrintable(pictureInfo()));
     emit videoReadyChanged();
 }
@@ -885,8 +951,6 @@ QString MpvObject::pictureInfo() const
 // only changes by itself when they say so.
 bool MpvObject::unstick()
 {
-    if (!androidVideo())
-        return false;
     qWarning("vídeo parado aos %.1f s (carregado até %.1f): %s", m_position, m_cachedUntil, qPrintable(pictureInfo()));
     if (m_way == Direct) {
         s_noDirect = true;
@@ -899,14 +963,23 @@ bool MpvObject::unstick()
         useWay(Direct);
         return true;
     }
-    if (!s_noHwdec && m_hwdec != QLatin1String("no")) {
+    if (androidVideo() && !s_noHwdec && m_hwdec != QLatin1String("no")) {
         s_noHwdec = true;
+        applyWay();
+        return true;
+    }
+    // The Linux box: without its decoder, only for this film (the processor
+    // is not enough for every one).
+    if (!androidVideo() && !m_softTried && !m_hwdecCurrent.isEmpty() && m_hwdecCurrent != QLatin1String("no")) {
+        m_softTried = true;
+        setAsync("hwdec", QStringLiteral("no"));
         applyWay();
         return true;
     }
     if (!m_soundTried) {
         m_soundTried = true;
-        setAsync("ao", QStringLiteral("opensles,audiotrack"));
+        if (androidVideo())
+            setAsync("ao", QStringLiteral("opensles,audiotrack"));
         command({"ao-reload"});
         return true;
     }

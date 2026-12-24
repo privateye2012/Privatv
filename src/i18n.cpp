@@ -43,6 +43,7 @@ void I18n::setLanguage(const QString &code)
             map.insert(it.key(), it.value());
     m_language = code;
     m_strings = map;
+    m_js.clear();
     emit languageChanged();
 }
 

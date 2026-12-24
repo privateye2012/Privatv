@@ -195,7 +195,7 @@ FocusScope {
                 visible: page.jimmy
                 anchors { left: parent.left; leftMargin: Theme.px(14); verticalCenter: parent.verticalCenter }
                 width: Theme.px(58); height: width
-                source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+                source: "qrc:/PrivaTV/assets/jimmy-logo-small.png"
                 sourceSize.width: 128; sourceSize.height: 128
                 smooth: true; mipmap: true
             }
@@ -226,7 +226,7 @@ FocusScope {
             visible: !page.jimmy
             width: visible ? Theme.px(30) : 0; height: Theme.px(30)
             anchors.verticalCenter: askText.verticalCenter
-            source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+            source: "qrc:/PrivaTV/assets/jimmy-logo-small.png"
             sourceSize.width: 64; sourceSize.height: 64
             smooth: true; mipmap: true
         }
@@ -280,7 +280,7 @@ FocusScope {
             id: answerFace
             anchors { left: parent.left; leftMargin: Theme.px(18); top: parent.top; topMargin: Theme.px(16) }
             width: Theme.px(Theme.phone ? 48 : 44); height: width
-            source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+            source: "qrc:/PrivaTV/assets/jimmy-logo-small.png"
             sourceSize.width: 128; sourceSize.height: 128
             smooth: true; mipmap: true
         }

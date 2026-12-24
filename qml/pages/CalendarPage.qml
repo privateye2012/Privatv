@@ -1101,7 +1101,7 @@ FocusScope {
                     spacing: Theme.px(10)
                     Image {
                         width: Theme.px(44); height: width
-                        source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+                        source: "qrc:/PrivaTV/assets/jimmy-logo-small.png"
                         sourceSize.width: 96; sourceSize.height: 96
                         mipmap: true
                     }
@@ -1185,7 +1185,7 @@ FocusScope {
                         Image {
                             anchors.centerIn: parent
                             width: parent.width * 0.7; height: width
-                            source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+                            source: "qrc:/PrivaTV/assets/jimmy-logo-small.png"
                             sourceSize.width: 96; sourceSize.height: 96
                             mipmap: true
                         }

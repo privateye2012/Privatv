@@ -1112,11 +1112,15 @@ FocusScope {
             visible: !page.isLive
             anchors { left: parent.left; right: parent.right; bottom: buttonsRow.top; margins: page.cp(50); bottomMargin: page.cp(30) }
             height: page.cp(40)
+            // Only while it can be seen: what moves in here, even hidden,
+            // has the whole screen drawn again between the film's pictures.
+            readonly property double at: overlay.visible ? mpv.position : 0
+            readonly property double loadedTo: overlay.visible ? Math.max(mpv.position, mpv.cachedUntil) : 0
             Text {
                 textFormat: Text.PlainText
                 id: posText
                 anchors { left: parent.left; verticalCenter: bar.verticalCenter }
-                text: page.fmt(mpv.position)
+                text: page.fmt(seekArea.at)
                 color: "white"; font.pixelSize: page.fSmall
             }
             Text {
@@ -1137,14 +1141,13 @@ FocusScope {
                 color: page.barFocused ? "#60ffffff" : "#40ffffff"
                 // Already loaded: a lighter band ahead of the position.
                 Rectangle {
-                    width: mpv.duration > 0 ? parent.width * Math.min(1, Math.max(mpv.position, mpv.cachedUntil) / mpv.duration) : 0
+                    width: mpv.duration > 0 ? parent.width * Math.min(1, seekArea.loadedTo / mpv.duration) : 0
                     height: parent.height; radius: height / 2
                     color: "#a0c4b5fd"
-                    Behavior on width { NumberAnimation { duration: 400 } }
                 }
                 Rectangle {
                     id: playedPart
-                    width: mpv.duration > 0 ? parent.width * Math.min(1, mpv.position / mpv.duration) : 0
+                    width: mpv.duration > 0 ? parent.width * Math.min(1, seekArea.at / mpv.duration) : 0
                     height: parent.height; radius: height / 2
                     color: Theme.accent
                 }
@@ -1652,7 +1655,7 @@ FocusScope {
     onUrlChanged: { stillFor = 0; stillOver = false; stillAt = -1 }
     Timer {
         interval: 1000; repeat: true
-        running: page.started && page.errorText === "" && mpv.androidVideo && !page.stillOver
+        running: page.started && page.errorText === "" && !page.stillOver
         onTriggered: page.checkStill()
     }
     function checkStill() {
@@ -1667,7 +1670,9 @@ FocusScope {
         var still = ahead && mpv.position === stillAt && !isLive
         stillAt = mpv.position
         if (mpv.paused || mpv.buffering || !(blind || still)) { stillFor = 0; return }
-        if (++stillFor < (blind ? 3 : 5)) return
+        // (The Linux box is slower to get its first pictures out, and
+        // decoding without its decoder is a last resort there.)
+        if (++stillFor < (blind ? 3 : 5) + (mpv.androidVideo ? 0 : 3)) return
         stillFor = 0
         if (mpv.unstick()) return
         stillOver = true
@@ -1864,29 +1869,34 @@ FocusScope {
         anchors.fill: parent
         opacity: page.ready && page.errorText === "" && !page.gameHold ? 0 : 1
         visible: opacity > 0
-        // (Android: at once. Fading it over the film's first frames is the
-        // heaviest moment for a TV's processor.)
-        Behavior on opacity { enabled: !mpv.androidVideo; NumberAnimation { duration: Theme.slow } }
+        // (It goes at once: fading it over the film's first frames is the
+        // heaviest moment for a TV's or a box's processor.)
 
-        Rectangle { anchors.fill: parent; color: Theme.bg }
-        Image {
+        // (One picture for the three of them: a game redraws the screen sixty
+        // times a second, and blending all three each time is a lot for a box.)
+        Item {
             anchors.fill: parent
-            source: page.isLive ? "" : page.upright && page.meta.poster ? page.meta.poster
-                                : (Theme.backdropOf(page.meta) || page.meta.poster || "")
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            sourceSize.width: 1920
-            // Behind the game it only sets the mood; without one it is
-            // what there is to see.
-            opacity: status !== Image.Ready ? 0 : page.gameOn ? 0.4 : 0.9
-            Behavior on opacity { NumberAnimation { duration: Theme.slow } }
-        }
-        Rectangle {
-            anchors.fill: parent
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: page.gameOn ? "#600c0d13" : "#200c0d13" }
-                GradientStop { position: 0.4; color: page.gameOn ? "#980c0d13" : "#500c0d13" }
-                GradientStop { position: 1.0; color: "#f40c0d13" }
+            layer.enabled: loadingScreen.visible
+            Rectangle { anchors.fill: parent; color: Theme.bg }
+            Image {
+                anchors.fill: parent
+                source: page.isLive ? "" : page.upright && page.meta.poster ? page.meta.poster
+                                    : (Theme.backdropOf(page.meta) || page.meta.poster || "")
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                sourceSize.width: 1920
+                // Behind the game it only sets the mood; without one it is
+                // what there is to see.
+                opacity: status !== Image.Ready ? 0 : page.gameOn ? 0.4 : 0.9
+                Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+            }
+            Rectangle {
+                anchors.fill: parent
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: page.gameOn ? "#600c0d13" : "#200c0d13" }
+                    GradientStop { position: 0.4; color: page.gameOn ? "#980c0d13" : "#500c0d13" }
+                    GradientStop { position: 1.0; color: "#f40c0d13" }
+                }
             }
         }
         // Beside the game (made a little smaller for it).
@@ -1951,8 +1961,8 @@ FocusScope {
                     anchors { right: scoreText.left; rightMargin: Theme.px(16); verticalCenter: parent.verticalCenter }
                     spacing: Theme.px(6)
                     Repeater {
-                        model: Math.max(0, loadingGame.lives)
-                        Image { source: "qrc:/PrivaTV/assets/jimmy-logo.png"; width: Theme.px(34); height: width; smooth: true; sourceSize.width: 68; sourceSize.height: 68 }
+                        model: livesRow.visible && page.gameOn ? Math.max(0, loadingGame.lives) : 0
+                        Image { source: "qrc:/PrivaTV/assets/jimmy-logo-small.png"; width: Theme.px(34); height: width; smooth: true; sourceSize.width: 68; sourceSize.height: 68 }
                     }
                 }
                 Text {

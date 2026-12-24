@@ -51,23 +51,30 @@ FocusScope {
 
         Image {
             id: logoImg
-            source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+            source: "qrc:/PrivaTV/assets/jimmy-logo-small.png"
             width: Theme.px(60); height: width
             sourceSize.width: 128; sourceSize.height: 128
             smooth: true
             mipmap: true
             visible: !logo.running
         }
-        AnimatedSprite {
+        Loader {
+            // (A big picture: only from the first time he runs.)
+            property bool ran: false
+            readonly property bool now: logo.running
+            onNowChanged: if (now) ran = true
             anchors.fill: logoImg
-            visible: logo.running
-            running: logo.running
-            source: "qrc:/PrivaTV/assets/jimmy-run.png"
-            frameWidth: 128; frameHeight: 128
-            frameCount: 48
-            frameRate: 16
-            interpolate: false
-            smooth: true
+            active: ran
+            sourceComponent: AnimatedSprite {
+                visible: logo.running
+                running: logo.running
+                source: "qrc:/PrivaTV/assets/jimmy-run.png"
+                frameWidth: 128; frameHeight: 128
+                frameCount: 48
+                frameRate: 16
+                interpolate: false
+                smooth: true
+            }
         }
         Text {
             textFormat: Text.PlainText

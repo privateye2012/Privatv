@@ -2,6 +2,7 @@
 #include <QObject>
 #include <QHash>
 #include <QVariantList>
+#include "jscopy.h"
 
 // The profile's own data: "continue watching" and favourites. Stored as
 // JSON in the profile folder; when accounts arrive this is what gets
@@ -9,16 +10,16 @@
 class Library : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(QVariantList continueWatching READ continueWatching NOTIFY changed)
-    Q_PROPERTY(QVariantList favorites READ favorites NOTIFY changed)
+    Q_PROPERTY(QJSValue continueWatching READ continueWatchingJs NOTIFY changed)
+    Q_PROPERTY(QJSValue favorites READ favoritesJs NOTIFY changed)
     // "Ver mais tarde": titles to watch, left when one starts playing.
-    Q_PROPERTY(QVariantList later READ later NOTIFY changed)
+    Q_PROPERTY(QJSValue later READ laterJs NOTIFY changed)
     // Bumped on every change: bind to it to refresh badges.
     Q_PROPERTY(int revision READ revision NOTIFY changed)
     // Seen titles, most recent first: {id, type, name, poster, all, episodes}.
-    Q_PROPERTY(QVariantList watched READ watchedList NOTIFY changed)
+    Q_PROPERTY(QJSValue watched READ watchedJs NOTIFY changed)
     // Titles friends suggested (shared from their JIMMY): [{from, at, items}].
-    Q_PROPERTY(QVariantList picks READ picks NOTIFY changed)
+    Q_PROPERTY(QJSValue picks READ picksJs NOTIFY changed)
     // Time spent watching: {total (s), days: {"2026-12-14": s}, week (s),
     // streak (days in a row up to today), last7: [s x 7, oldest first]}.
     Q_PROPERTY(QVariantMap stats READ stats NOTIFY statsChanged)
@@ -26,6 +27,13 @@ class Library : public QObject
 public:
     explicit Library(QObject *parent = nullptr);
 
+    // For QML (the same lists, made into JavaScript once: see JsCopy).
+    QJSValue continueWatchingJs() const { return m_js[0].get([this] { return m_continue; }); }
+    QJSValue favoritesJs() const { return m_js[1].get([this] { return m_favorites; }); }
+    QJSValue laterJs() const { return m_js[2].get([this] { return m_later; }); }
+    QJSValue watchedJs() const { return m_js[3].get([this] { return watchedList(); }); }
+    QJSValue picksJs() const { return m_js[4].get([this] { return m_picks; }); }
+    void setEngine(QJSEngine *e) { for (JsCopy &c : m_js) c.setEngine(e); }
     QVariantList continueWatching() const { return m_continue; }
     QVariantList favorites() const { return m_favorites; }
     QVariantList later() const { return m_later; }
@@ -89,6 +97,7 @@ private:
     void save() const;
     void touch();
     void addWatched(const QVariantMap &item, const QStringList &videoIds, bool whole);
+    mutable JsCopy m_js[5];
     QVariantList m_continue;
     QVariantMap m_watched;
     QVariantMap m_subs;      // videoId -> {sub, delay, speed, updated}   // id -> {type, name, poster, videos: [ids], all: bool, updated}

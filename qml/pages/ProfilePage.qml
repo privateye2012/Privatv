@@ -830,7 +830,7 @@ FocusScope {
                         Repeater {
                             model: 3
                             Image {
-                                source: "qrc:/PrivaTV/assets/jimmy-logo.png"
+                                source: "qrc:/PrivaTV/assets/jimmy-logo-small.png"
                                 width: Theme.px(34); height: width; smooth: true; sourceSize.width: 68; sourceSize.height: 68
                                 opacity: index < profileGame.lives ? 1 : 0.15
                             }

@@ -46,6 +46,7 @@
 #include "playback.h"
 #include "platform.h"
 #include "addonshare.h"
+#include "gameart.h"
 #include "webtrailer.h"
 #include "tvhome.h"
 #include "dlna.h"
@@ -250,6 +251,9 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
     engine.setNetworkAccessManagerFactory(new CachedNamFactory);
+    i18n->setEngine(&engine);
+    settings->setEngine(&engine);
+    library->setEngine(&engine);
     addons->setEngine(&engine);
     tmdb->setEngine(&engine);
     ai->setEngine(&engine);
@@ -263,6 +267,7 @@ int main(int argc, char *argv[])
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImageProvider(QStringLiteral("qr"), new QrImageProvider);
+    engine.addImageProvider(QStringLiteral("art"), new GameArt);
     engine.rootContext()->setContextProperty(QStringLiteral("devShots"), !shots.isEmpty());
     engine.load(QUrl(QStringLiteral("qrc:/PrivaTV/qml/Main.qml")));
     for (QObject *o : engine.rootObjects())

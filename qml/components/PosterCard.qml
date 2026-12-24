@@ -49,64 +49,41 @@ Item {
         transformOrigin: Item.Bottom
         Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
 
-        // No poster (or not loaded yet): a tile of its own, coloured from the
-        // title, with the name, year and kind, instead of an empty square.
+        // Rows make many of these cards at once (moving down makes a whole
+        // row), and a TV box takes its time with each part: what most cards
+        // do not need is only made for the ones that do (the Loaders).
+
+        // While the picture comes: a tile coloured from the title. If it
+        // takes long, or there is none: with the name, year and kind.
         Rectangle {
             id: blank
             anchors.fill: parent
             radius: Theme.px(8)
             visible: poster.status !== Image.Ready
+            color: visible ? Qt.hsla(hue, 0.37, 0.21, 1) : "black"
             readonly property real hue: {
                 var n = String(card.item.name || card.item.id || ""), h = 0
                 for (var i = 0; i < n.length; ++i) h = (h * 31 + n.charCodeAt(i)) % 360
                 return h / 360
             }
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.hsla(blank.hue, 0.35, 0.30, 1) }
-                GradientStop { position: 1.0; color: Qt.hsla((blank.hue + 0.08) % 1, 0.40, 0.13, 1) }
-            }
-            Text {
-                textFormat: Text.PlainText
-                anchors { top: parent.top; left: parent.left; margins: Theme.px(12) }
-                // (not under a tag, which goes in the same corner)
-                visible: card.landscape || !(card.st.watching || card.item.newEpisode || card.item.alertLabel)
-                text: card.isSeries ? "▤" : card.item.type === "tv" || card.item.type === "channel" ? "◉" : "▶"
-                color: "#80ffffff"
-                font.pixelSize: Theme.fs(26)
-            }
-            Column {
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.px(14) }
-                spacing: Theme.px(6)
-                Text {
-                    textFormat: Text.PlainText
-                    width: parent.width
-                    text: card.item.name || ""
-                    color: "#f2f2f7"
-                    font.pixelSize: card.landscape ? Theme.px(22) : Theme.px(24)
-                    font.bold: true
-                    wrapMode: Text.WordWrap
-                    maximumLineCount: 4
-                    elide: Text.ElideRight
-                    lineHeight: 1.05
-                }
-                Text {
-                    textFormat: Text.PlainText
-                    width: parent.width
-                    visible: text !== ""
-                    text: String(card.item.releaseInfo || card.item.year || "").substring(0, 4)
-                    color: "#b0ffffff"
-                    font.pixelSize: Theme.fs(17)
-                }
-            }
         }
-
-        Rectangle {
+        Timer { interval: 350; running: poster.status === Image.Loading || cardLogo.status === Image.Loading; onTriggered: blankText.wanted = true }
+        Loader {
+            id: blankText
+            property bool wanted: false
             anchors.fill: parent
-            radius: Theme.px(8)
-            visible: card.logoTile && poster.status === Image.Ready
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: "#3a3d52" }
-                GradientStop { position: 1.0; color: "#232536" }
+            active: String(poster.source) === "" || poster.status === Image.Error || (wanted && poster.status === Image.Loading)
+            sourceComponent: BlankTile {}
+        }
+        Loader {
+            anchors.fill: parent
+            active: card.logoTile && poster.status === Image.Ready
+            sourceComponent: Rectangle {
+                radius: Theme.px(8)
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#3a3d52" }
+                    GradientStop { position: 1.0; color: "#232536" }
+                }
             }
         }
         Image {
@@ -167,18 +144,97 @@ Item {
                 asynchronous: true
                 sourceSize.height: 120
             }
-            Text {
-                textFormat: Text.PlainText
-                visible: cardLogo.status !== Image.Ready
+            Loader {
+                // (A logo that is on its way is not worth the name for a blink.)
+                active: card.wide && (String(cardLogo.source) === "" || cardLogo.status === Image.Error || (blankText.wanted && cardLogo.status !== Image.Ready))
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.px(14); bottomMargin: Theme.px(card.shownProgress >= 0 ? 18 : 12) }
-                text: card.item.name || ""
-                color: "white"
-                font.pixelSize: Theme.fs(24); font.bold: true
-                elide: Text.ElideRight
-                style: Text.Raised; styleColor: "#a0000000"
+                sourceComponent: Text {
+                    textFormat: Text.PlainText
+                    text: card.item.name || ""
+                    color: "white"
+                    font.pixelSize: Theme.fs(24); font.bold: true
+                    elide: Text.ElideRight
+                    style: Text.Raised; styleColor: "#a0000000"
+                }
             }
         }
 
+        // Phone: softly rounded posters.
+        Loader { anchors.fill: parent; active: Theme.phone; sourceComponent: RoundCorners { radius: Theme.px(18) } }
+
+        // What the library or an alert has to say about it.
+        Loader {
+            anchors.fill: parent
+            active: card.seen || card.seenEpisodes > 0 || card.st.favorite || card.st.watching || card.shownProgress >= 0
+                    || !!card.item.alertLabel || !!card.item.newEpisode
+            sourceComponent: Marks {}
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -Theme.px(5)
+            color: "transparent"
+            radius: Theme.px(12)
+            border.width: Theme.px(4)
+            border.color: Theme.focus
+            opacity: Theme.phone ? 0 : card.activeFocus ? 1 : (mouse.containsMouse ? 0.5 : 0)
+            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+        }
+    }
+
+    Text {
+        textFormat: Text.PlainText
+        visible: !Theme.phone && !card.wide
+        anchors { top: frame.bottom; topMargin: Theme.px(12); left: parent.left; right: parent.right }
+        text: card.item.name || ""
+        color: card.lit ? Theme.text : Theme.dim
+        font.pixelSize: Theme.fontSmall
+        font.bold: card.activeFocus
+        elide: Text.ElideRight
+    }
+
+    component BlankTile: Rectangle {
+        radius: Theme.px(8)
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.hsla(blank.hue, 0.35, 0.30, 1) }
+            GradientStop { position: 1.0; color: Qt.hsla((blank.hue + 0.08) % 1, 0.40, 0.13, 1) }
+        }
+        Text {
+            textFormat: Text.PlainText
+            anchors { top: parent.top; left: parent.left; margins: Theme.px(12) }
+            // (not under a tag, which goes in the same corner)
+            visible: card.landscape || !(card.st.watching || card.item.newEpisode || card.item.alertLabel)
+            text: card.isSeries ? "▤" : card.item.type === "tv" || card.item.type === "channel" ? "◉" : "▶"
+            color: "#80ffffff"
+            font.pixelSize: Theme.fs(26)
+        }
+        Column {
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.px(14) }
+            spacing: Theme.px(6)
+            Text {
+                textFormat: Text.PlainText
+                width: parent.width
+                text: card.item.name || ""
+                color: "#f2f2f7"
+                font.pixelSize: card.landscape ? Theme.px(22) : Theme.px(24)
+                font.bold: true
+                wrapMode: Text.WordWrap
+                maximumLineCount: 4
+                elide: Text.ElideRight
+                lineHeight: 1.05
+            }
+            Text {
+                textFormat: Text.PlainText
+                width: parent.width
+                visible: text !== ""
+                text: String(card.item.releaseInfo || card.item.year || "").substring(0, 4)
+                color: "#b0ffffff"
+                font.pixelSize: Theme.fs(17)
+            }
+        }
+    }
+
+    component Marks: Item {
         // Seen: the poster rests a little darker under a green tick.
         Rectangle {
             anchors.fill: parent
@@ -189,10 +245,6 @@ Item {
                 GradientStop { position: 1.0; color: "#c0000000" }
             }
         }
-
-        // Phone: softly rounded posters.
-        RoundCorners { visible: Theme.phone; radius: Theme.px(18) }
-
         // Watching: pill top-left and the progress line at the bottom.
         // An alert: which episode is out, or the quality now there.
         Badge {
@@ -230,7 +282,6 @@ Item {
             labelColor: card.seen ? "#4ade80" : "#ffffff"
             labelSize: card.seen ? Theme.px(30) : Theme.fs(18)
         }
-
         Rectangle {
             visible: card.shownProgress >= 0
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
@@ -242,28 +293,6 @@ Item {
                 color: Theme.accent
             }
         }
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -Theme.px(5)
-            color: "transparent"
-            radius: Theme.px(12)
-            border.width: Theme.px(4)
-            border.color: Theme.focus
-            opacity: Theme.phone ? 0 : card.activeFocus ? 1 : (mouse.containsMouse ? 0.5 : 0)
-            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
-        }
-    }
-
-    Text {
-        textFormat: Text.PlainText
-        visible: !Theme.phone && !card.wide
-        anchors { top: frame.bottom; topMargin: Theme.px(12); left: parent.left; right: parent.right }
-        text: card.item.name || ""
-        color: card.lit ? Theme.text : Theme.dim
-        font.pixelSize: Theme.fontSmall
-        font.bold: card.activeFocus
-        elide: Text.ElideRight
     }
 
     // A plain symbol over the poster (no button look); the outline keeps it

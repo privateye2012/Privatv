@@ -18,7 +18,9 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QUrl>
+#include <QSaveFile>
 #include <algorithm>
+#include <mutex>
 #include <memory>
 
 namespace {
@@ -64,15 +66,46 @@ QStringList toStringList(const QJsonValue &v)
     return out;
 }
 
+// A list's titles, without what only a title's own page shows (it asks for
+// it again). Cinemeta sends every episode of every series with its lists:
+// ten times the size of all the rest, and each row carried it to the screen,
+// the memory and the disk.
+QJsonArray slim(const QJsonArray &metas, const QString &type = QString())
+{
+    QJsonArray out;
+    for (const QJsonValue &v : metas) {
+        QJsonObject m = v.toObject();
+        if (m["type"].toString().isEmpty() && !type.isEmpty())
+            m["type"] = type;
+        const QString t = m["type"].toString();
+        if (t == QLatin1String("series") || t == QLatin1String("movie"))
+            m.remove("videos");
+        for (const char *k : {"links", "popularities", "popularity", "affiliates", "slug", "behaviorHints", "app_extras",
+                              "credits_cast", "credits_crew"})
+            m.remove(QLatin1String(k));
+        out.append(m);
+    }
+    return out;
+}
+
 } // namespace
 
 AddonManager::AddonManager(Settings *settings, Tmdb *tmdb, QNetworkAccessManager *nam, QObject *parent)
     : QObject(parent), m_settings(settings), m_tmdb(tmdb), m_nam(nam)
 {
     load();
-    QFile f(Paths::cacheDir() + QStringLiteral("/home-rows.json"));
-    if (f.open(QIODevice::ReadOnly))
-        m_rowCache = QJsonDocument::fromJson(f.readAll()).object();
+    // Read on the side, while the rest of the app starts: see rowCache().
+    m_rowReading = std::async(std::launch::async, [path = Paths::cacheDir() + QStringLiteral("/home-rows.json")] {
+        QFile f(path);
+        QJsonObject rows;
+        if (f.open(QIODevice::ReadOnly))
+            rows = QJsonDocument::fromJson(f.readAll()).object();
+        if (f.size() > 1024 * 1024)         // kept by a version that did not slim them
+            for (auto it = rows.begin(); it != rows.end(); ++it)
+                it.value() = slim(it.value().toArray());
+        return rows;
+    });
+    m_side.setMaxThreadCount(2);
     m_rowSave.setSingleShot(true);
     m_rowSave.setInterval(3000);
     connect(&m_rowSave, &QTimer::timeout, this, &AddonManager::saveRowCache);
@@ -80,14 +113,29 @@ AddonManager::AddonManager(Settings *settings, Tmdb *tmdb, QNetworkAccessManager
     connect(this, &AddonManager::addonsChanged, this, [this] { m_metaCache.clear(); m_streams.clear(); });
 }
 
+QJsonObject &AddonManager::rowCache()
+{
+    if (m_rowReading.valid())
+        m_rowCache = m_rowReading.get();
+    return m_rowCache;
+}
+
 void AddonManager::saveRowCache()
 {
     // Keep it small: at most 60 rows.
-    while (m_rowCache.size() > 60)
-        m_rowCache.remove(m_rowCache.begin().key());
-    QFile f(Paths::cacheDir() + QStringLiteral("/home-rows.json"));
-    if (f.open(QIODevice::WriteOnly))
-        f.write(QJsonDocument(m_rowCache).toJson(QJsonDocument::Compact));
+    QJsonObject &rows = rowCache();
+    while (rows.size() > 60)
+        rows.remove(rows.begin().key());
+    // (A megabyte or two: not worth stopping the screen for.)
+    m_side.start([rows = rows, path = Paths::cacheDir() + QStringLiteral("/home-rows.json")] {
+        static std::mutex one;
+        const std::lock_guard<std::mutex> hold(one);
+        QSaveFile f(path);              // whole or not at all: boxes get unplugged
+        if (f.open(QIODevice::WriteOnly)) {
+            f.write(QJsonDocument(rows).toJson(QJsonDocument::Compact));
+            f.commit();
+        }
+    });
 }
 
 QString AddonManager::normalizeUrl(QString url)
@@ -166,7 +214,7 @@ void AddonManager::getJson(const QString &url, std::function<void(QJsonObject, Q
         if (got > 24 * 1024 * 1024)
             reply->abort();
     });
-    connect(reply, &QNetworkReply::finished, this, [reply, done] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, done] {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             // (Without the address: it may carry a key.)
@@ -174,12 +222,29 @@ void AddonManager::getJson(const QString &url, std::function<void(QJsonObject, Q
             done({}, code >= 400 ? QStringLiteral("HTTP %1").arg(code) : reply->errorString().section(QStringLiteral("://"), 0, 0));
             return;
         }
-        QJsonParseError err;
-        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll(), &err);
-        if (!doc.isObject())
-            done({}, err.errorString());
-        else
-            done(doc.object(), QString());
+        const QByteArray data = reply->readAll();
+        const auto read = [](const QByteArray &json) {
+            QJsonParseError err;
+            const QJsonDocument doc = QJsonDocument::fromJson(json, &err);
+            return std::make_pair(doc.object(), doc.isObject() ? QString() : err.errorString());
+        };
+        if (data.size() < 24 * 1024) {
+            const auto got = read(data);
+            done(got.first, got.second);
+            return;
+        }
+        // A big answer (a list of series is half a megabyte) is read on the
+        // side: on a slow box the screen would stop for it. `done` stays
+        // here: what it holds of the QML side cannot even be copied there.
+        const int n = m_nextReading++;
+        m_reading.insert(n, done);
+        m_side.start([this, n, data, read] {
+            const auto got = read(data);
+            QMetaObject::invokeMethod(this, [this, n, got] {
+                if (const auto then = m_reading.take(n))
+                    then(got.first, got.second);
+            }, Qt::QueuedConnection);
+        });
     });
 }
 
@@ -606,20 +671,20 @@ void AddonManager::loadCatalogGenre(const QString &transportUrl, const QString &
 {
     QJSValue cb = callback;
     if (skip > 0) {
-        loadCatalog(transportUrl, type, id, skip, std::function<void(QVariantList)>([this, cb](QVariantList items) {
-            call(cb, {QVariant(items)});
-        }), genre);
+        loadCatalogJson(transportUrl, type, id, skip, [this, cb](QJsonArray items) { call(cb, {QVariant(items)}); }, genre);
         return;
     }
     // First page: answer at once from the disk copy, then refresh from the
     // network and answer again only if something changed.
     const QString key = transportUrl + QLatin1Char('|') + type + QLatin1Char('|') + id + QLatin1Char('|') + genre
                         + QLatin1Char('|') + m_tmdb->language();
-    const QJsonArray cached = m_rowCache.value(key).toArray();
+    const QJsonArray cached = rowCache().value(key).toArray();
     if (!cached.isEmpty())
-        call(cb, {QVariant(cached.toVariantList())});
-    loadCatalog(transportUrl, type, id, 0, std::function<void(QVariantList)>([this, cb, key, cached](QVariantList items) {
-        const QJsonArray fresh = QJsonArray::fromVariantList(items.mid(0, 40));
+        call(cb, {QVariant(cached)});
+    loadCatalogJson(transportUrl, type, id, 0, [this, cb, key, cached](QJsonArray items) {
+        QJsonArray fresh;
+        for (int i = 0; i < qMin(40, int(items.size())); ++i)
+            fresh.append(items[i]);
         if (items.isEmpty()) {
             if (cached.isEmpty())
                 call(cb, {QVariant(items)});
@@ -631,11 +696,17 @@ void AddonManager::loadCatalogGenre(const QString &transportUrl, const QString &
         m_rowCache.insert(key, fresh);
         m_rowSave.start();
         call(cb, {QVariant(items)});
-    }), genre);
+    }, genre);
 }
 
 void AddonManager::loadCatalog(const QString &transportUrl, const QString &type, const QString &id, int skip,
                                std::function<void(QVariantList)> cb, const QString &genre)
+{
+    loadCatalogJson(transportUrl, type, id, skip, [cb](QJsonArray items) { cb(items.toVariantList()); }, genre);
+}
+
+void AddonManager::loadCatalogJson(const QString &transportUrl, const QString &type, const QString &id, int skip,
+                                   std::function<void(QJsonArray)> cb, const QString &genre)
 {
     for (const Addon &a : m_addons) {
         if (a.transportUrl != transportUrl)
@@ -646,18 +717,11 @@ void AddonManager::loadCatalog(const QString &transportUrl, const QString &type,
         if (skip > 0)
             extras << QStringLiteral("skip=%1").arg(skip);
         getJson(resourceUrl(a, "catalog", type, id, extras.join(QLatin1Char('&'))), [this, cb, type](QJsonObject o, QString) {
-            QJsonArray metas = o["metas"].toArray();
-            for (int i = 0; i < metas.size(); ++i) {
-                QJsonObject m = metas[i].toObject();
-                if (m["type"].toString().isEmpty())
-                    m["type"] = type;
-                metas[i] = m;
-            }
-            m_tmdb->enrichList(metas, [cb](QJsonArray items) { cb(items.toVariantList()); });
+            m_tmdb->enrichList(slim(o["metas"].toArray(), type), cb);
         });
         return;
     }
-    cb(QVariantList());
+    cb(QJsonArray());
 }
 
 void AddonManager::search(const QString &query, const QJSValue &onGroup)
@@ -688,15 +752,9 @@ void AddonManager::search(const QString &query, std::function<void(QVariantMap)>
             auto cb = onGroup;
             getJson(resourceUrl(a, "catalog", type, c["id"].toString(), extra),
                     [this, cb, type, name, addonName](QJsonObject o, QString) {
-                        QJsonArray metas = o["metas"].toArray();
+                        const QJsonArray metas = slim(o["metas"].toArray(), type);
                         if (metas.isEmpty())
                             return;
-                        for (int i = 0; i < metas.size(); ++i) {
-                            QJsonObject m = metas[i].toObject();
-                            if (m["type"].toString().isEmpty())
-                                m["type"] = type;
-                            metas[i] = m;
-                        }
                         m_tmdb->enrichList(metas, [=](QJsonArray items) {
                             cb(QVariantMap{{"type", type}, {"name", name}, {"addonName", addonName},
                                            {"items", items.toVariantList()}});
