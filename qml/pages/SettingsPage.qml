@@ -815,6 +815,7 @@ FocusScope {
                 Info {
                     visible: text !== ""
                     text: Updater.state === "latest" ? I18n.s.updateLatest
+                        : Updater.state === "preparing" ? I18n.s.updatePreparing
                         : Updater.state === "available" ? (Updater.canUpdate ? I18n.s.updateAvailable : I18n.s.updateManual)
                         : Updater.state === "error" ? (Updater.detail === "network" ? I18n.s.updateNoNet : I18n.s.updateNoGit)
                         : ""

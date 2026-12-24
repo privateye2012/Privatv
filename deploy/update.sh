@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fetch the latest version, rebuild and restart JIMMY.
+# Fetch the latest version, install it and restart JIMMY.
 #   sudo ./deploy/update.sh
 # The app also runs it by itself when you choose "Atualizar agora"
 # (as its own systemd unit, so it survives the app being restarted).
@@ -65,23 +65,14 @@ main() {
     fi
     OLD="$BASE"
 
-    if ! git_src diff --quiet "$BASE" HEAD -- deploy/install.sh CMakeLists.txt; then
-        # New packages or build settings: the full installer.
+    export PRIVATV_NO_RESTART=1
+    if ! git_src diff --quiet "$BASE" HEAD -- deploy/install.sh; then
+        # New packages or a new service: the full installer.
         step "A instalar o que a versão nova precisa"
-        PRIVATV_NO_RESTART=1 "$SRC/deploy/install.sh" || fail "o instalador falhou"
+        "$SRC/deploy/install.sh" || fail "o instalador falhou"
     else
-        step "A compilar"
-        find "$SRC/build" -name "*.o" -size 0 -delete 2>/dev/null || true
-        # The app keeps running meanwhile (mpv, trailers): with 2 GB two
-        # compilers at once fill the memory and the box freezes (it stayed
-        # at 86% for good). Two only when there is room, and at low priority
-        # so the film does not stutter.
-        JOBS=2
-        AVAIL_MB=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)
-        [ "${AVAIL_MB:-0}" -lt 1200 ] && JOBS=1
-        echo "    memória livre: ${AVAIL_MB} MB, $JOBS de cada vez"
-        nice -n 19 ionice -c 3 cmake --build "$SRC/build" -j"$JOBS" || fail "a compilação falhou"
-        install -m 755 "$SRC/build/privatv" /usr/local/bin/privatv || fail "não foi possível instalar"
+        step "A descarregar a app"
+        bash "$SRC/deploy/app.sh" || fail "a versão nova não foi instalada"
     fi
     mkdir -p "$(dirname "$INSTALLED_FILE")"
     git_src rev-parse HEAD > "$INSTALLED_FILE"
@@ -90,6 +81,20 @@ main() {
     echo done > "$STATE"
     echo "JIMMY atualizado."
     systemctl restart privatv.service
+
+    # It does not stay open? Then the one from before comes back.
+    sleep "${PRIVATV_WATCH:-45}"
+    if [ "$(systemctl show -p NRestarts --value privatv.service 2>/dev/null || echo 0)" -ge 3 ] \
+            && [ -x /usr/local/lib/privatv/privatv.before ]; then
+        install -m 755 /usr/local/lib/privatv/privatv.before /usr/local/bin/privatv.new \
+            && mv -f /usr/local/bin/privatv.new /usr/local/bin/privatv
+        echo "$BASE" > "$INSTALLED_FILE"
+        systemctl stop privatv.service
+        echo "ERRO: a versão nova não abria; voltou a de antes"
+        git_src reset -q --hard "$BASE" 2>/dev/null
+        echo failed > "$STATE"
+        systemctl start privatv.service
+    fi
 }
 main "$@"
 exit

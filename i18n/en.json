@@ -158,6 +158,7 @@
  "updateCheck": "Check for updates",
  "updateChecking": "Checking for updates…",
  "updateLatest": "You have the latest version.",
+ "updatePreparing": "A new version is being prepared. It will be ready in a few minutes.",
  "updateAvailable": "A new version is available.",
  "updateNoNet": "Could not reach GitHub. Try again later.",
  "updateNoGit": "This install did not come from GitHub: update it by hand.",

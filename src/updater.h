@@ -9,7 +9,8 @@ class QNetworkAccessManager;
 
 // Looks on GitHub (the git remote the box was installed from) for a newer
 // version and installs it from inside the app: deploy/update.sh runs as its
-// own systemd unit, so it survives the app being restarted at the end.
+// own systemd unit, so it survives the app being restarted at the end. The
+// app itself comes ready made (.github/workflows/box.yml, deploy/app.sh).
 // On Android: the newest release of the repo (tag android-<build>, built by
 // .github/workflows/android.yml) has an APK for each processor; it is
 // downloaded and handed to Android's installer.
@@ -17,6 +18,7 @@ class QNetworkAccessManager;
 // state: ""          not checked yet
 //        checking    asking GitHub
 //        latest      up to date
+//        preparing   there is a new version, not ready to download yet
 //        available   a new version can be installed
 //        updating    downloading / building (step, progress)
 //        failed      the update did not work (detail: the end of the log)
@@ -55,6 +57,7 @@ private:
     void run(const QStringList &args, std::function<void(int, QString)> done);
     void setState(const QString &s);
     void poll();
+    void whenReady();
     void failWithLog(const QString &why);
     static QString findSource();
     static QString installedCommit();

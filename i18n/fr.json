@@ -158,6 +158,7 @@
  "updateCheck": "Rechercher des mises à jour",
  "updateChecking": "Recherche de mises à jour…",
  "updateLatest": "Vous avez la dernière version.",
+ "updatePreparing": "Une nouvelle version est en préparation. Elle sera prête dans quelques minutes.",
  "updateAvailable": "Une nouvelle version est disponible.",
  "updateNoNet": "Impossible de joindre GitHub. Réessayez plus tard.",
  "updateNoGit": "Cette installation ne vient pas de GitHub : mettez à jour à la main.",

@@ -1,8 +1,10 @@
 #!/bin/bash
 # JIMMY installer for Armbian / Debian / Ubuntu (arm64 TV boxes and PCs).
 #
-#   sudo ./deploy/install.sh            build, install and start on boot
-#   sudo ./deploy/install.sh --no-service   only build and install
+#   sudo ./deploy/install.sh            install and start on boot
+#   sudo ./deploy/install.sh --no-service   only install the app
+# The app comes ready made from GitHub where there is one for the system,
+# and is compiled here otherwise (deploy/app.sh).
 #
 # Run it from the project folder. It can be run again to update.
 set -euo pipefail
@@ -18,16 +20,27 @@ WITH_SERVICE=1
 
 echo "==> A instalar dependências"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y --no-install-recommends \
-    build-essential cmake pkg-config git ca-certificates curl unzip python3 \
-    qt6-base-dev qt6-declarative-dev libqt6opengl6-dev qt6-qpa-plugins \
-    qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
-    qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript \
-    qt6-image-formats-plugins \
-    libmpv-dev libasound2-dev zlib1g-dev libtorrent-rasterbar-dev ffmpeg bluez \
-    libgl1-mesa-dri libegl1 libgles2 libgbm1 \
+PACKAGES=(
+    build-essential cmake pkg-config git ca-certificates curl unzip python3
+    qt6-base-dev qt6-declarative-dev libqt6opengl6-dev qt6-qpa-plugins
+    qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts
+    qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript
+    qt6-image-formats-plugins
+    libmpv-dev libasound2-dev zlib1g-dev libtorrent-rasterbar-dev ffmpeg bluez
+    libgl1-mesa-dri libegl1 libgles2 libgbm1
     alsa-utils fonts-dejavu-core fonts-noto-core fonts-noto-color-emoji
+)
+# Only what is missing: asking for all of it again would also bring newer
+# versions of half the system, in the middle of an update of the app.
+MISSING=()
+for p in "${PACKAGES[@]}"; do
+    dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || MISSING+=("$p")
+done
+if [ "${#MISSING[@]}" -gt 0 ]; then
+    dpkg --configure -a || true         # one cut short by the power
+    apt-get update
+    apt-get install -y --no-install-recommends "${MISSING[@]}"
+fi
 
 # yt-dlp and Deno play the trailers (YouTube): now, and kept up to date.
 bash "$SRC/deploy/ytdlp.sh" || true
@@ -60,28 +73,7 @@ EOF
     systemctl enable --now jimmy-ytdlp.timer || true
 fi
 
-echo "==> A compilar (pode demorar alguns minutos na box)"
-# The app (with mpv and the trailers) uses a lot of the box's RAM and CPU:
-# stop it while compiling, or the build slows to a crawl and looks stuck.
-# It starts again at the end.
-if systemctl is-active --quiet privatv.service 2>/dev/null; then
-    echo "    a parar a app enquanto compila"
-    systemctl stop privatv.service || true
-    # If the build fails, the old version comes back.
-    trap 'systemctl start privatv.service 2>/dev/null || true' EXIT
-fi
-cmake -S "$SRC" -B "$SRC/build" -DCMAKE_BUILD_TYPE=Release
-# The biggest files need ~450 MB each to compile. Two at a time only when
-# there is room for them, otherwise one (slower, but it never freezes).
-JOBS=2
-AVAIL_MB=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)
-[ "${AVAIL_MB:-0}" -lt 1200 ] && JOBS=1
-echo "    memória livre: ${AVAIL_MB} MB, $JOBS de cada vez"
-# Drop empty .o files left by a power cut mid-build (make would think they
-# are up to date).
-find "$SRC/build" -name "*.o" -size 0 -delete 2>/dev/null || true
-cmake --build "$SRC/build" -j"$JOBS"
-install -m 755 "$SRC/build/privatv" /usr/local/bin/privatv
+bash "$SRC/deploy/app.sh"
 # The commit that runs now (the in-app updater compares with it).
 mkdir -p /var/lib/privatv
 git -c safe.directory="$SRC" -C "$SRC" rev-parse HEAD > /var/lib/privatv/installed-commit 2>/dev/null || true

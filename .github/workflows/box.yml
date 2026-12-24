@@ -1,0 +1,114 @@
+# JIMMY ready made for the TV boxes (Linux, arm64), so that a box only has to
+# download it: compiling takes one an hour or more, with the app closed.
+# deploy/app.sh fetches jimmy-<commit>-<system>.gz from the release "box".
+# On work branches it is made and tried, and nothing is published.
+name: Box
+
+on:
+  push:
+    branches: [claude/zealous-meitner-0g8ohq, main, claude/keen-hypatia-lkclwd]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: box-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:        # the same list as in deploy/app.sh
+          - { system: noble, image: 'ubuntu:24.04' }
+          - { system: resolute, image: 'ubuntu:26.04' }
+          - { system: bookworm, image: 'debian:12' }
+          - { system: trixie, image: 'debian:13' }
+    container: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: git
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates curl > /dev/null
+      - uses: actions/checkout@v5
+
+      # The real installer, compiling: what a box with changes of its own does.
+      - name: Compile
+        run: PRIVATV_COMPILE=1 ./deploy/install.sh --no-service
+
+      - name: Pack
+        run: |
+          mkdir -p out
+          F="out/jimmy-$GITHUB_SHA-${{ matrix.system }}-arm64.gz"
+          strip -o /tmp/privatv /usr/local/bin/privatv
+          gzip -9nc /tmp/privatv > "$F"
+          ls -la out
+
+      # And as the boxes will get it: downloaded, never compiled.
+      - name: Install it from the package
+        run: |
+          rm -rf build /usr/local/bin/privatv
+          (cd out && exec python3 -m http.server 8111 --bind 127.0.0.1 > /dev/null 2>&1) &
+          sleep 2
+          export PRIVATV_APP_URL=http://127.0.0.1:8111
+          bash deploy/app.sh --check "$GITHUB_SHA"
+          C=0; bash deploy/app.sh --check 0000000000000000000000000000000000000000 || C=$?
+          [ "$C" -eq 3 ]
+          T=$SECONDS
+          ./deploy/install.sh --no-service | tee /tmp/log
+          echo "took $((SECONDS - T)) s"
+          ! grep -q "A compilar" /tmp/log
+          cmp /tmp/privatv /usr/local/bin/privatv
+
+      # It opens, and draws its pages.
+      - name: Open it
+        run: |
+          mkdir -p /tmp/home /tmp/shots; chmod 700 /tmp/home
+          HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/home QT_QPA_PLATFORM=offscreen PRIVATV_MPV_AO=null \
+            PRIVATV_SHOTWAIT=2500 PRIVATV_SHOTS='1280x720;section:home;section:settings' PRIVATV_SHOTDIR=/tmp/shots \
+            timeout 90 /usr/local/bin/privatv > /tmp/app.log 2>&1 || { echo "exit $?"; tail -40 /tmp/app.log; exit 1; }
+          ls -la /tmp/shots
+          [ "$(stat -c %s /tmp/shots/02.png)" -gt 15000 ]
+          ! grep -iE "TypeError|ReferenceError|is not a type|not installed" /tmp/app.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: box-${{ matrix.system }}
+          path: out/*.gz
+          retention-days: 3
+
+  publish:
+    needs: app
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/claude/zealous-meitner-0g8ohq' || github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: box-*
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls files/*.gz
+          # (Never "the latest release": that is where the Android app looks.)
+          gh release view box > /dev/null 2>&1 || gh release create box --target "$GITHUB_SHA" --prerelease \
+            --title "JIMMY para a box (Linux)" \
+            --notes "A app já pronta para as boxes Linux de 64 bits (arm64). A box descarrega-a sozinha ao atualizar; não é preciso fazer nada aqui."
+          gh release upload box files/*.gz --clobber
+          # Keep those of the last 5 versions.
+          gh release view box --json assets -q '.assets | sort_by(.createdAt) | reverse | .[].name' > names
+          sed -E 's/^jimmy-([0-9a-f]{40})-.*/\1/' names | awk '!s[$0]++' | tail -n +6 | while read -r c; do
+            grep "^jimmy-$c-" names | while read -r n; do gh release delete-asset box "$n" --yes; done
+          done

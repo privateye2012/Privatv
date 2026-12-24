@@ -29,9 +29,11 @@ cd Privatv
 sudo ./deploy/install.sh
 ```
 
-O script instala as dependências, compila, deteta a saída HDMI e põe a PrivaTV a arrancar sozinha com a box. Não precisa de ambiente gráfico.
+O script instala as dependências, descarrega a app já pronta, deteta a saída HDMI e põe a PrivaTV a arrancar sozinha com a box. Não precisa de ambiente gráfico.
 
-Atualizações: a app vê sozinha no GitHub se há uma versão nova (30 s depois de arrancar e depois de 6 em 6 horas) e mostra um aviso com **Atualizar agora**. Instala-se em poucos minutos e a app reinicia no fim. Também se pode procurar em Definições → Sobre → Procurar atualizações. Se a versão nova não compilar, a box fica na versão de antes.
+A app já pronta existe para boxes de 64 bits (arm64) com Ubuntu 24.04 ou 26.04 e Debian 12 ou 13 (é feita pelo GitHub em cada versão: `.github/workflows/box.yml`). Noutros sistemas, ou com alterações feitas na pasta, o script compila-a na box, o que pode demorar mais de uma hora. Para compilar à força: `sudo PRIVATV_COMPILE=1 ./deploy/install.sh`.
+
+Atualizações: a app vê sozinha no GitHub se há uma versão nova (30 s depois de arrancar e depois de 6 em 6 horas) e mostra um aviso com **Atualizar agora**. Instala-se em poucos minutos e a app reinicia no fim. Também se pode procurar em Definições → Sobre → Procurar atualizações. Enquanto isso podes continuar a ver. Se alguma coisa falhar, ou se a versão nova não abrir, a box fica na versão de antes.
 
 Para atualizar à mão:
 

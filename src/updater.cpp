@@ -246,12 +246,26 @@ void Updater::check(bool manual)
                 run(git + QStringList{"merge-base", "--is-ancestor", sha, "HEAD"}, [this](int code, const QString &) {
                     if (code == 0 && !m_pending)
                         return setState(QStringLiteral("latest"));
-                    setState(QStringLiteral("available"));
-                    if (!m_manual && m_remote != m_settings->value("updateLater").toString())
-                        emit offer();
+                    whenReady();
                 });
             });
         });
+    });
+}
+
+// GitHub takes some minutes to make the app for the boxes: offered only once
+// it can be downloaded (or if there is none for this system: compiled here).
+void Updater::whenReady()
+{
+    run({QStringLiteral("/bin/bash"), m_src + QStringLiteral("/deploy/app.sh"), QStringLiteral("--check"), m_remote},
+        [this](int code, const QString &) {
+        if (code == 3) {
+            m_checkTimer.start(10 * 60 * 1000);
+            return setState(QStringLiteral("preparing"));
+        }
+        setState(QStringLiteral("available"));
+        if (!m_manual && m_remote != m_settings->value("updateLater").toString())
+            emit offer();
     });
 }
 
