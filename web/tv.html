@@ -56,7 +56,7 @@
   .ep { background: rgba(35,38,56,.92); padding: .8rem 1rem; border-radius: .5rem; margin-bottom: .5rem; font-size: 1rem; }
   .ep small { color: #9a9cb0; }
   /* streams + menus */
-  #panel { position: absolute; right: 0; top: 0; bottom: 0; width: 42%; background: rgba(20,21,30,.97); z-index: 20;
+  #panel { position: absolute; right: 0; top: 0; bottom: 0; width: 42%; background: rgba(20,21,30,.97); z-index: 40;   /* over the film too */
     padding: 2.5rem 2rem; overflow: hidden; }
   #panel h2 { margin: 0 0 1rem; font-size: 1.5rem; }
   #panelList { transition: transform .2s; }
@@ -531,6 +531,7 @@ function updateBar(t) {
   $("tNow").textContent = fmtTime(t); $("tDur").textContent = fmtTime(d);
 }
 function stopPlayer(ended) {
+  closePanel();
   if (P) clearTimeout(P.stuck);
   var at = now(), was = P; clearVideo();
   P = null; $("player").className = "hidden"; setStatus("", false);
@@ -564,12 +565,14 @@ function playerKey(k) {
   if (k === "up" || k === "down") { playerMenu(); return; }
 }
 function playerMenu() {
+  // (The timing just changed: the same line, with the new time.)
+  var again = function () { var i = panel.i; closePanel(); playerMenu(); panel.i = i; renderPanel(); };
   var items = [{ label: "Legendas: desligadas", act: function () { P.subIndex = -1; P.cues = []; renderSub(); closePanel(); } }];
   var names = { por: "Português (PT)", pt: "Português (PT)", pob: "Português (BR)", pb: "Português (BR)", eng: "English", spa: "Español", fre: "Français" };
   each(P.subs, function (s, i) { items.push({ label: "Legendas: " + (names[s.lang] || s.lang) + " " + (i + 1) + (i === P.subIndex ? "  ✓" : ""), act: function () { pickSub(i); closePanel(); } }); });
   if (P.subIndex >= 0) {
-    items.push({ label: "Legendas mais cedo (−0,5 s)", sub: "agora: " + P.delay.toFixed(1).replace(".", ",") + " s", act: function () { nudge(-0.5); } });
-    items.push({ label: "Legendas mais tarde (+0,5 s)", act: function () { nudge(0.5); } });
+    items.push({ label: "Legendas mais cedo (−0,5 s)", sub: "agora: " + P.delay.toFixed(1).replace(".", ",") + " s", act: function () { nudge(-0.5); again(); } });
+    items.push({ label: "Legendas mais tarde (+0,5 s)", act: function () { nudge(0.5); again(); } });
   }
   each(P.audioTracks, function (a, i) {
     var l = (a.tags && (a.tags.title || a.tags.language)) || ("Faixa " + (i + 1));
