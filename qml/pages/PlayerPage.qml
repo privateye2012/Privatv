@@ -38,7 +38,7 @@ FocusScope {
     // in a 720-high screen; the bar's top is where the controls start.
     readonly property int subRest: Settings.values.subPos === "high" ? 110 : Settings.values.subPos === "mid" ? 70 : 34
     readonly property int subMargin: !controlsVisible || height <= 0 ? subRest
-        : Math.min(420, Math.max(130, Math.round((height - seekArea.y) / height * 720) + 16))
+        : Math.min(560, Math.max(130, Math.round((height - seekArea.y) / height * 720) + 16))
     // (On the picture's edge they stay as they always were.)
     readonly property int subLift: subMargin > 34 ? Math.round(subMargin * Math.max(1, mpv.shape)) : 34
     onSubLiftChanged: placeSubs()
