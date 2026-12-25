@@ -29,6 +29,8 @@ P
 }
 key() { adb shell input keyevent "$1"; }
 mem() { echo "MEMORY $1: $(adb shell dumpsys meminfo $P | tr -d '\r' | grep -E "TOTAL( PSS)?:" | head -1 | grep -oE "[0-9]+" | head -1) kB"; }
+pid() { adb shell pidof $P | tr -d '\r'; }
+front() { adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$P/"; }      # is it on the screen?
 ticks() { adb shell cat /proc/"$(adb shell pidof $P | tr -d '\r')"/stat | awk '{print $14+$15}'; }     # processor time, in hundredths
 
 adb install -r jimmy-test.apk || exit 1
@@ -119,13 +121,30 @@ case "$NAME" in phone*)
     key KEYCODE_WAKEUP; key KEYCODE_MENU; sleep 3; shot dlna3
     adb shell input tap 541 1800; sleep 4; shot dlna4; adb shell input tap 541 1800; sleep 4; shot dlna5
     curl -s http://127.0.0.1:9999/check
+    # Out of the app with Back (the page, the series, and twice at the
+    # start): it only hides, for the film to go on.
+    WAS=$(pid); for i in 1 2 3 4; do key KEYCODE_BACK; sleep 0.8; done; sleep 1; shot dlna6
+    if [ "$(pid)" = "$WAS" ] && ! front; then echo "HIDDEN WHILE SENDING: OK"; else echo "NOT OK: closed (or still there) while sending"; fi >> "$OUT/dlna.log"
     [ "$N" -ge 1 ] || echo "NOT OK: the bar did nothing" >> "$OUT/dlna.log"
     [ "$(grep -c "PERMISSION" "$OUT/dlna.log")" = 1 ] || echo "NOT OK: permission asked again" >> "$OUT/dlna.log"
     grep -q "ALL OK" "$OUT/dlna.log" || echo "NOT OK: no film" >> "$OUT/dlna.log"
     kill $DLNA
     grep -a "TV: " "$OUT/logcat.txt" | sed 's/.*TV: /WAY TV: /' | tail -5      # what the phone found in it
-    cat "$OUT/dlna.log"; for f in dlna1 dlna2 dlna3 dlna4 dlna5; do keep "$OUT/$f.jpg"; done;;
+    cat "$OUT/dlna.log"; for f in dlna1 dlna2 dlna3 dlna4 dlna5 dlna6; do keep "$OUT/$f.jpg"; done;;
 esac
+
+# Back twice on the first screen closes the app: once does not, and it opens
+# again as always.
+adb shell am force-stop $P; adb shell am start -W -n $P/.JimmyActivity -e extraenvvars "$ENVS" > /dev/null; sleep 14
+WAS=$(pid); key KEYCODE_BACK; sleep 1; shot leave1; ONCE=$(pid); front || ONCE=gone
+sleep 4; key KEYCODE_BACK; sleep 1; key KEYCODE_BACK; sleep 4; shot leave2; TWICE=$(pid)
+adb logcat -d -b crash | grep -A12 "Process: $P\|>>> $P" | head -30 | tee "$OUT/fell"
+{ [ -n "$WAS" ] && [ "$ONCE" = "$WAS" ] && echo "BACK ONCE STAYS: OK" || echo "NOT OK: Back once closed it ($WAS, $ONCE)"
+  [ -z "$TWICE" ] && ! front && echo "BACK TWICE CLOSES: OK" || echo "NOT OK: Back twice did not close it ($WAS, $TWICE)"
+  [ -s "$OUT/fell" ] && echo "NOT OK: it fell while closing"
+  adb shell am start -W -n $P/.JimmyActivity -e extraenvvars "$ENVS" > /dev/null; sleep 9
+  front && echo "OPENS AGAIN: OK" || echo "NOT OK: does not open again"; } | tee "$OUT/leave.log"
+shot leave3
 
 python3 - "$OUT" <<'P' | tee "$OUT/verdict"
 import sys
@@ -144,7 +163,7 @@ adb shell run-as $P cat cache/freeze.log 2>/dev/null
 echo "== server"; tail -40 "$OUT/server.log"
 echo "== app"; grep -iE "privatv|som para|libmpv|mpv\[|MediaCodec|AndroidRuntime|DEBUG  |ANR|EGL|qt\." "$OUT/logcat.txt" | grep -v "chatty" | cut -c1-260 | tail -400
 convert "$OUT"/p*.jpg -resize 640x640 miff:- | montage - -tile 3x -geometry +4+4 -quality 80 "$OUT/sheet.jpg"
-for f in first detail film1 film2 return again1 again2 pause back woken sheet; do keep "$OUT/$f.jpg"; done
+for f in first detail film1 film2 return again1 again2 pause back woken leave1 leave2 leave3 sheet; do keep "$OUT/$f.jpg"; done
 gzip -9 "$OUT/logcat.txt"; keep "$OUT/logcat.txt.gz"
 # (The job says it too, not only its log.)
-! grep -hE "NOT ON SCREEN|NOT OK" "$OUT/verdict" "$OUT/cast.log" "$OUT/dlna.log" 2>/dev/null
+! grep -hE "NOT ON SCREEN|NOT OK" "$OUT/verdict" "$OUT/cast.log" "$OUT/dlna.log" "$OUT/leave.log" 2>/dev/null

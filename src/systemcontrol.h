@@ -24,6 +24,9 @@ class SystemControl : public QObject
     // hevc10, uhd, av1, hdr, screen: lines, weak: a slow box}. The choice of
     // sources (Sources.js) counts on it.
     Q_PROPERTY(QVariantMap video READ video CONSTANT)
+    // There is something behind the app to go to. (On the box there is not:
+    // it is all there is, and it would be opened again.)
+    Q_PROPERTY(bool canLeave READ canLeave CONSTANT)
     Q_PROPERTY(bool wifiAvailable READ wifiAvailable CONSTANT)
     Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY wifiChanged)
     Q_PROPERTY(bool wifiBusy READ wifiBusy NOTIFY wifiChanged)
@@ -48,6 +51,9 @@ public:
     static bool sendsToTv();
     static bool filmLayer();
     static QVariantMap video();
+    static bool canLeave();
+    // Closes the app; only hidden, if something has to go on.
+    Q_INVOKABLE void leave(bool hideOnly);
     int temperature() const { return m_temp; }
     bool hot() const { return m_temp >= 80; }
     QString speedState() const { return m_speedState; }

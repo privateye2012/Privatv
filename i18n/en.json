@@ -74,6 +74,7 @@
  "player": "Player",
  "quality": "Quality",
  "quit": "Quit the app",
+ "backToLeave": "Press Back again to close JIMMY",
  "reload": "Reload",
  "reloadLists": "Reload playlists",
  "remote": "Phone remote",

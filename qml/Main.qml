@@ -185,7 +185,12 @@ ApplicationWindow {
     }
     function toPage() { if (stack.currentItem) stack.currentItem.forceActiveFocus() }
 
-    function goBack() {
+    // canLeave: on the first screen there is nowhere to go back to, and the
+    // remote's (or the phone's) Back closes the app, the second time. (Not
+    // the Escape of a keyboard or of the page that is a remote: from there it
+    // could not be opened again.)
+    function goBack(canLeave) {
+        var atStart = section === startSection && stack.depth < 2
         if (sidebar.activeFocus) {
             if (section !== startSection) selectSection(startSection, false)
             sidebar.forceActiveFocus()
@@ -193,10 +198,34 @@ ApplicationWindow {
             stack.pop()
         } else if (Theme.phone) {
             if (section !== startSection) selectSection(startSection, true)
-            else Qt.quit()
         } else {
             focusSidebar()
         }
+        if (atStart && canLeave && System.canLeave) askToLeave()
+    }
+    // Pressed once more, and not just held down: it was let go before. (Its
+    // repeats do not always say so, when the app was busy with a page.)
+    property bool backDown: false
+    property real backPressed: 0
+    property real backLetGo: 0
+    function pressedBack(event) {
+        var now = Date.now()
+        var held = event.isAutoRepeat || (backDown && now - backPressed < 1000) || now - backLetGo < 30
+        backDown = true
+        backPressed = now
+        return !held
+    }
+    property real leaveAsked: 0
+    function askToLeave() {
+        var now = Date.now()
+        if (now - leaveAsked < 3000) { leave(); return }
+        leaveAsked = now
+        toast(I18n.s.backToLeave)
+    }
+    // (A film being sent to a TV goes from here: the app only hides.)
+    function leave() {
+        leaveAsked = 0
+        System.leave(tvSend.active)
     }
     function toast(message) { toastBox.show(message) }
     // Is there a list under (x, y) that would scroll that way (dir 1: the
@@ -307,7 +336,12 @@ ApplicationWindow {
         }
 
         Keys.onEscapePressed: win.goBack()
-        Keys.onBackPressed: win.goBack()
+        Keys.onBackPressed: (event) => win.goBack(win.pressedBack(event))
+        Keys.onReleased: (event) => {
+            if (event.key !== Qt.Key_Back || event.isAutoRepeat) return
+            win.backDown = false
+            win.backLetGo = Date.now()
+        }
         Keys.onPressed: (event) => {
             const typing = win.activeFocusItem && win.activeFocusItem.hasOwnProperty("cursorPosition")
             if (event.key === Qt.Key_Backspace && !typing) {

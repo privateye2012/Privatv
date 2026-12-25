@@ -144,6 +144,13 @@ public class JimmyAndroid {
         }
     }
 
+    // To Android's home screen, with the app still working.
+    public static void hide(final Context c) {
+        if (!(c instanceof Activity)) return;
+        final Activity a = (Activity) c;
+        a.runOnUiThread(new Runnable() { @Override public void run() { a.moveTaskToBack(true); } });
+    }
+
     // What this device's own decoders take and what its screen shows, in
     // words: "hevc hevc10 uhd av1 hdr screen=2160" (SystemControl::video).
     // Android's decoders in software do not count: they are as slow as mpv's.

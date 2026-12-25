@@ -5,6 +5,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QFile>
+#include <QGuiApplication>
 #include <QInputDevice>
 #ifdef Q_OS_ANDROID
 #include <QJniObject>
@@ -520,6 +521,26 @@ QVariantMap SystemControl::video()
         return out;
     }();
     return known;
+}
+
+bool SystemControl::canLeave()
+{
+    const QString on = QGuiApplication::platformName();
+    return !on.startsWith(QLatin1String("eglfs")) && on != QLatin1String("linuxfb");
+}
+
+void SystemControl::leave(bool hideOnly)
+{
+#ifdef Q_OS_ANDROID
+    if (hideOnly) {
+        const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+        QJniObject::callStaticMethod<void>("pt/jimmy/tv/JimmyAndroid", "hide", "(Landroid/content/Context;)V", ctx.object());
+        return;
+    }
+#else
+    Q_UNUSED(hideOnly);
+#endif
+    QCoreApplication::quit();
 }
 
 bool SystemControl::sendsToTv()
