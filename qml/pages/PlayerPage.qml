@@ -1289,9 +1289,14 @@ FocusScope {
         onTriggered: if (!mpv.paused && !page.menuOpen && page.errorText === "") {
             page.controlsVisible = false
             // Hidden buttons keep no focus: the arrows go back to seeking.
-            if (buttonsRow.activeFocus) page.toVideo()
+            if (page.onButtons) page.toVideo()
         }
     }
+    // Going from button to button is using the bar: it does not hide yet.
+    // (Those arrows never reach the page, the buttons take them.)
+    readonly property Item onItem: Window.activeFocusItem
+    readonly property bool onButtons: !!onItem && onItem.parent === buttonsRow
+    onOnItemChanged: if (onButtons && hideTimer.running) hideTimer.restart()
 
     // ------------------------------------------------------------ mouse
 
@@ -3223,7 +3228,7 @@ FocusScope {
         }
         switch (k) {
         case Qt.Key_Escape: case Qt.Key_Back: case Qt.Key_Backspace:
-            if (buttonsRow.activeFocus) { page.toVideo(); page.controlsVisible = false }
+            if (page.onButtons && page.controlsVisible) page.hideControls()
             else page.exit()
             break
         case Qt.Key_Space: case Qt.Key_MediaTogglePlayPause: case Qt.Key_MediaPlay: case Qt.Key_MediaPause: case Qt.Key_P:

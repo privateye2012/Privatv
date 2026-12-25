@@ -98,7 +98,7 @@ Guarda uma cópia de `~/.jimmy-android` num sítio seguro e **não a ponhas no r
 |---|---|---|
 | Setas | Navegar | ←/→ avançar ou recuar · ↑/↓ mudar de canal (TV) |
 | OK / Enter | Abrir | Pausa / mostrar controlos |
-| Voltar / Esc | Voltar atrás; no Início, **duas vezes** fecha o JIMMY (Android; na box não) | Sair |
+| Voltar / Esc | Voltar atrás; no Início, **duas vezes** fecha o JIMMY (Android; na box não) | Nos botões, esconde a barra; senão, sair |
 | Menu / M | — | Áudio e legendas |
 | Espaço | — | Pausa |
 | F11 | Ecrã inteiro | Ecrã inteiro |
