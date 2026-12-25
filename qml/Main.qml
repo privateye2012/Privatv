@@ -359,7 +359,7 @@ ApplicationWindow {
 
     TvDialog { id: tvDialog; onChosen: (id, name, what) => win.sendTo(id, name, what) }
 
-    Toast { id: toastBox; above: (tabs.visible ? tabs.height : 0) + (castBar.visible ? castBar.height : 0) }
+    Toast { id: toastBox; high: win.playing; above: (tabs.visible ? tabs.height : 0) + (castBar.visible ? castBar.height : 0) }
     AlertCard { id: alertCard; held: win.fullScreen }
     Connections {
         target: Alerts

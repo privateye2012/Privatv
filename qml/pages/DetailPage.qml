@@ -247,6 +247,7 @@ FocusScope {
         id: bgTrailer
         anchors.fill: backdrop
         delay: 1800
+        covered: page.isSeries ? page.height - episodesPanel.y : height * 0.26      // (the episodes; the fade at the bottom)
         allowed: Settings.values.heroTrailer !== false && page.visible && !Theme.nav.playing
     }
     function findBackgroundTrailer() { bgTrailer.start(page.meta) }

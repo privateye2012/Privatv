@@ -296,6 +296,7 @@ FocusScope {
         id: trailer
         anchors.fill: parent
         delay: 600      // + the 400 ms before it
+        covered: page.height - heroArea.height - (page.cinema ? page.height * 0.3 : -Theme.px(70))
         keepWeb: !Theme.nav.playing && Qt.application.state === Qt.ApplicationActive
         allowed: Settings.values.heroTrailer !== false && !page.tv && page.visible && !Theme.nav.playing
                  // Android's player is on top of everything: only while the
@@ -310,16 +311,29 @@ FocusScope {
         // A bit wider than 16:9: what is over is cut at the top and bottom.
         width: Math.round(parent.width * 0.6); height: Math.round(Math.min(heroArea.height, width * 9 / 16))
     }
-    // Over the trailer: darker towards the bottom, so the rows read well.
+    // Over the trailer: darker towards the bottom, so the rows read well
+    // (and only down there while they are down there).
     Rectangle {
         anchors.fill: parent
         visible: page.fullTrailer
         gradient: Gradient {
             GradientStop { position: 0.0; color: "#000c0d13" }
-            GradientStop { position: 0.45; color: "#200c0d13" }
-            GradientStop { position: 0.7; color: "#b00c0d13" }
+            GradientStop { position: page.cinema ? 0.6 : 0.45; color: "#200c0d13"; Behavior on position { NumberAnimation { duration: Theme.slow } } }
+            GradientStop { position: page.cinema ? 0.9 : 0.7; color: "#b00c0d13"; Behavior on position { NumberAnimation { duration: Theme.slow } } }
             GradientStop { position: 1.0; color: "#f00c0d13" }
         }
+        // (The hero's own fade, below, carried on down to the bottom.)
+        Rectangle {
+            anchors { fill: parent; topMargin: heroArea.height }
+            gradient: SideFade {}
+        }
+    }
+    component SideFade: Gradient {
+        orientation: Gradient.Horizontal
+        GradientStop { position: 0.0; color: "#f80c0d13" }
+        GradientStop { position: 0.38; color: "#c00c0d13" }
+        GradientStop { position: 0.7; color: "#200c0d13" }
+        GradientStop { position: 1.0; color: "#000c0d13" }
     }
 
     Item {
@@ -379,13 +393,7 @@ FocusScope {
         // Fades so the text is readable and the picture melts into the page.
         Rectangle {
             anchors.fill: parent
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: "#f80c0d13" }
-                GradientStop { position: 0.38; color: "#c00c0d13" }
-                GradientStop { position: 0.7; color: "#200c0d13" }
-                GradientStop { position: 1.0; color: "#000c0d13" }
-            }
+            gradient: SideFade {}
         }
         Rectangle {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }

@@ -80,27 +80,6 @@ adb shell am start -n $P/.JimmyActivity > /dev/null; sleep 3; shot woken
 adb shell dumpsys SurfaceFlinger --list | grep -i "$P" || true
 adb shell dumpsys SurfaceFlinger | grep -iE "^GLES|vendor|renderer" | head -3
 
-# The subtitles' menu, over the film, and their automatic timing.
-adb shell am force-stop $P; curl -s http://127.0.0.1:8099/plain > /dev/null
-python3 - "$OUT" <<'J'
-import json, sys
-a = json.load(open(sys.argv[1] + "/addons.json"))
-a.append({"manifest": {"catalogs": [], "id": "t.s", "idPrefixes": ["tt"], "name": "Legendas", "resources": ["subtitles"], "types": ["movie", "series"],
-                       "version": "1.0.0"}, "transportUrl": "http://10.0.2.2:8099/s/manifest.json"})
-json.dump(a, open(sys.argv[1] + "/addons3.json", "w"))
-J
-adb push "$OUT/addons3.json" /data/local/tmp/addons3.json; adb shell chmod 644 /data/local/tmp/addons3.json
-adb shell "run-as $P cp /data/local/tmp/addons3.json $D/profiles/local/addons.json"
-adb shell am start -W -n $P/.JimmyActivity -a android.intent.action.VIEW -d jimmytv://ver/series/tt9000001 -e extraenvvars "$ENVS" > /dev/null
-sleep 17; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_UP; key KEYCODE_DPAD_CENTER; sleep 22; shot subs1
-key KEYCODE_MENU; sleep 2; shot subs2
-for i in 1 2 3; do key KEYCODE_DPAD_UP; done; for i in 1 2 3; do key KEYCODE_DPAD_RIGHT; done; sleep 1; shot subs3
-key KEYCODE_DPAD_CENTER; sleep 10; shot subs4
-{ grep -a "legenda" "$OUT/logcat.txt" | sed 's/.*legenda/SUBTITLE legenda/'
-  grep -aqE "legenda acertada: \+3\.[345]" "$OUT/logcat.txt" && echo "SUBTITLE TIMING: OK" || echo "NOT OK: the subtitles were not put right"; } | tee "$OUT/subs.log"
-adb shell am force-stop $P; adb shell "run-as $P cp /data/local/tmp/addons.json $D/profiles/local/addons.json"
-for f in subs1 subs2 subs3 subs4; do keep "$OUT/$f.jpg"; done
-
 # (Only a phone sends films to another TV: an Android TV has just the remote.)
 case "$NAME" in tv*)
     adb forward tcp:18080 tcp:8080; curl -sm 15 http://127.0.0.1:18080/tv > "$OUT/tv.html"
@@ -163,6 +142,27 @@ case "$NAME" in phone*)
     cat "$OUT/dlna.log"; for f in dlna1 dlna2 dlna3 dlna4 dlna5 dlna6; do keep "$OUT/$f.jpg"; done;;
 esac
 
+# The subtitles' menu, over the film, and their automatic timing.
+adb shell am force-stop $P; curl -s http://127.0.0.1:8099/plain > /dev/null
+python3 - "$OUT" <<'J'
+import json, sys
+a = json.load(open(sys.argv[1] + "/addons.json"))
+a.append({"manifest": {"catalogs": [], "id": "t.s", "idPrefixes": ["tt"], "name": "Legendas", "resources": ["subtitles"], "types": ["movie", "series"],
+                       "version": "1.0.0"}, "transportUrl": "http://10.0.2.2:8099/s/manifest.json"})
+json.dump(a, open(sys.argv[1] + "/addons3.json", "w"))
+J
+adb push "$OUT/addons3.json" /data/local/tmp/addons3.json; adb shell chmod 644 /data/local/tmp/addons3.json
+adb shell "run-as $P cp /data/local/tmp/addons3.json $D/profiles/local/addons.json"
+adb shell am start -W -n $P/.JimmyActivity -a android.intent.action.VIEW -d jimmytv://ver/series/tt9000001 -e extraenvvars "$ENVS" > /dev/null
+sleep 17; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_UP; key KEYCODE_DPAD_CENTER; sleep 22; shot subs1
+key KEYCODE_MENU; sleep 2; shot subs2
+for i in 1 2 3; do key KEYCODE_DPAD_UP; done; for i in 1 2 3; do key KEYCODE_DPAD_RIGHT; done; sleep 1; shot subs3
+key KEYCODE_DPAD_CENTER; sleep 10; shot subs4
+{ grep -a "legenda" "$OUT/logcat.txt" | sed 's/.*legenda/SUBTITLE legenda/'
+  grep -aqE "legenda acertada: \+3\.[345]" "$OUT/logcat.txt" && echo "SUBTITLE TIMING: OK" || echo "NOT OK: the subtitles were not put right"; } | tee "$OUT/subs.log"
+adb shell am force-stop $P; adb shell "run-as $P cp /data/local/tmp/addons.json $D/profiles/local/addons.json"
+for f in subs1 subs2 subs3 subs4; do keep "$OUT/$f.jpg"; done
+
 # Back twice on the first screen closes the app: once does not, and it opens
 # again as always.
 adb shell am force-stop $P; adb shell am start -W -n $P/.JimmyActivity -e extraenvvars "$ENVS" > /dev/null; sleep 14
@@ -196,5 +196,6 @@ echo "== app"; grep -iE "privatv|som para|libmpv|mpv\[|MediaCodec|AndroidRuntime
 convert "$OUT"/p*.jpg -resize 640x640 miff:- | montage - -tile 3x -geometry +4+4 -quality 80 "$OUT/sheet.jpg"
 for f in first detail film1 film2 return again1 again2 picture fill pause back woken leave1 leave2 leave3 sheet; do keep "$OUT/$f.jpg"; done
 gzip -9 "$OUT/logcat.txt"; keep "$OUT/logcat.txt.gz"
-# (The job says it too, not only its log.)
-! grep -hE "NOT ON SCREEN|NOT OK" "$OUT/verdict" "$OUT/cast.log" "$OUT/dlna.log" "$OUT/leave.log" "$OUT/subs.log" 2>/dev/null
+# (The job says it too, not only its log. A TV has not all these files.)
+if cat "$OUT"/{verdict,cast.log,dlna.log,leave.log,subs.log} 2>/dev/null | grep -E "NOT ON SCREEN|NOT OK"; then exit 1; fi
+exit 0

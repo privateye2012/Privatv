@@ -44,10 +44,14 @@ FocusScope {
     // (On the picture's edge they stay as they always were.)
     readonly property int subLift: subMargin > 34 ? Math.round(subMargin * Math.max(1, mpv.shape)) : 34
     onSubLiftChanged: placeSubs()
+    // A phone held upright: letters as when it lies down (their size goes by
+    // the height, and they would cover the film).
+    readonly property real subFit: height > width && width > 0 ? width / height : 1
+    onSubFitChanged: placeSubs()
     function placeSubs() {
         mpv.setProp("sub-margin-y", subLift)
         // Cut to fill the screen, mpv would write them smaller.
-        mpv.setProp("sub-scale", (Settings.values.subScale || 1) * (fit === "fill" ? Math.max(mpv.shape, 1 / mpv.shape) : 1))
+        mpv.setProp("sub-scale", (Settings.values.subScale || 1) * subFit * (fit === "fill" ? Math.max(mpv.shape, 1 / mpv.shape) : 1))
     }
     property bool menuOpen: false
     // The player's own sizes, bigger than the menus elsewhere: for fingers
@@ -1246,7 +1250,7 @@ FocusScope {
     FilmSubtitle {
         visible: page.ready && !page.gameHold
         text: mpv.subText
-        screen: page.height
+        screen: page.height * page.subFit
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom
                   margins: parent.width * 0.03; bottomMargin: page.subMargin / 720 * parent.height }
     }

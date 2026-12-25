@@ -1,7 +1,7 @@
 import QtQuick
 import PrivaTV
 
-// Short message at the bottom of the screen: plain text over a soft shade
+// Short message at the bottom of the screen (over a film, at the top): plain text over a soft shade
 // that fades into the picture, with a thin line under it (no box).
 Item {
     id: toast
@@ -13,19 +13,23 @@ Item {
 
     // (A phone's tabs stay in sight under it.)
     property real above: 0
-    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: above }
-    height: Theme.px(190)
+    // Over a film: at the top, away from the subtitles.
+    property bool high: false
+    anchors { left: parent.left; right: parent.right }
+    y: high ? 0 : parent.height - height - above
+    height: Theme.px(high ? 260 : 190)
     opacity: 0
     visible: opacity > 0
     z: 1000
     Behavior on opacity { NumberAnimation { duration: Theme.normal } }
 
-    // Darker at the bottom, gone at the top: the text reads on anything.
+    // Darker at the screen's edge, gone at the other: the text reads on anything.
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#00000000" }
-            GradientStop { position: 1.0; color: "#c0000000" }
+            GradientStop { position: 0.0; color: toast.high ? "#c0000000" : "#00000000" }
+            GradientStop { position: 0.6; color: toast.high ? "#90000000" : "#73000000" }
+            GradientStop { position: 1.0; color: toast.high ? "#00000000" : "#c0000000" }
         }
     }
     Text {
@@ -44,7 +48,7 @@ Item {
     }
     Rectangle {
         id: line
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.px(toast.above ? 24 : 56) }
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.px(toast.high ? 84 : toast.above ? 24 : 56) }
         width: Math.min(label.paintedWidth, Theme.px(120)); height: Theme.px(3); radius: height / 2
         color: Theme.accent2
     }

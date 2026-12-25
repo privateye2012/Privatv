@@ -29,6 +29,11 @@ Item {
     // Android TV: YouTube's own player, over this item (its left edge fades
     // into the page). Without it, no trailer there.
     property Item webArea: null
+    // How much of the bottom the page has something over: the subtitle goes
+    // above it, to the right (the page's text is on the left).
+    property real covered: 0
+    onCoveredChanged: if (loader.item) placeSubs(loader.item)
+    function placeSubs(mpv) { if (height > 0) mpv.setProp("sub-margin-y", Math.min(560, Math.round(covered / height * 720) + 14)) }
     readonly property bool web: Qt.platform.os === "android"
     property string webKey: ""
     Connections {
@@ -56,6 +61,8 @@ Item {
 
     function start(it) {
         if (it && it === current && busy) return
+        // The same title, from another place of the page: it carries on.
+        if (it && current && playing && allowed && it.id === current.id) { current = it; return }
         stop()
         current = it
         if (!allowed || !it || !it.id || Theme.phone || (web && !(webArea && WebTrailer.available))) return
@@ -179,6 +186,7 @@ Item {
         active: false
         onActiveChanged: if (!active) bt.playing = false
         sourceComponent: MpvObject {
+            id: film
             anchors.fill: parent
             opacity: bt.playing ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.slow } }
@@ -190,6 +198,9 @@ Item {
                 // The video decoder and the light ways of drawing, as for a film.
                 applySettings(Settings.values)
                 setProp("volume", 70)
+                setProp("sub-align-x", "right")
+                setProp("sub-margin-x", 150)
+                bt.placeSubs(film)
                 setProp("sid", loader.found.sub ? "auto" : "no")
                 playTrailer(loader.found)
                 setProp("pause", true)
