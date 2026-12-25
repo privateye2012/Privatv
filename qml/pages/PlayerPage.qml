@@ -1605,8 +1605,8 @@ FocusScope {
                     color: playPauseBtn.ink
                 }
                 MouseArea { id: ppMouse; anchors.fill: parent; hoverEnabled: true; onClicked: { if (page.menuOpen) { page.closeMenu(); return } mpv.togglePause(); page.showControls() } }
-                Keys.onReturnPressed: { mpv.togglePause(); page.showControls() }
-                Keys.onEnterPressed: { mpv.togglePause(); page.showControls() }
+                Keys.onReturnPressed: (event) => { if (!event.isAutoRepeat) mpv.togglePause(); page.showControls() }
+                Keys.onEnterPressed: (event) => { if (!event.isAutoRepeat) mpv.togglePause(); page.showControls() }
                 KeyNavigation.right: audioBtn
             }
             IconBtn {
@@ -2048,7 +2048,7 @@ FocusScope {
         toVideo()
     }
     onReadyChanged: {
-        if (ready) wasReady = true
+        if (ready) { wasReady = true; readyAt = Date.now() }
         if (ready && gameShown && errorText === "") {
             // The film waits (paused, still loading more) while the person
             // plays; OK starts it. Nobody playing: it starts by itself.
@@ -2057,7 +2057,22 @@ FocusScope {
             if (!page.gamePlayed) gameHoldTimer.restart()
         }
     }
+    // OK is also what jumps in the games. The film's "ready" is on screen a
+    // moment before OK means the film; and the jumps still coming after it
+    // began (or OK held down) are not for the film: they paused it at 0:00,
+    // as if all had stopped.
+    property double readyAt: 0
+    property double filmFrom: 0
+    property double okQuiet: 0
+    function filmWanted() { return (ready || gameHold) && Date.now() - readyAt > 900 }
+    function strayOk() {
+        var now = Date.now()
+        if (now > okQuiet) return false
+        okQuiet = Math.min(now + 800, filmFrom + 4000)
+        return true
+    }
     function startFilm() {
+        filmFrom = Date.now(); okQuiet = filmFrom + 1200
         gameHoldTimer.stop()
         gameHold = false; gameShown = false
         gameLeft = true
@@ -2505,7 +2520,7 @@ FocusScope {
                 z: 5
                 visible: page.touch && page.gameOn
                 bottomGap: Theme.px(110)      // above the film's line
-                onDown: (bit) => { if (bit === Games.OK && page.ready) page.startFilm(); else parts.press(bit) }
+                onDown: (bit) => { if (bit === Games.OK && page.filmWanted()) page.startFilm(); else parts.press(bit) }
                 onUp: (bit) => parts.release(bit)
             }
             // While the game is on: the film's line in one slim bar at the bottom.
@@ -3221,6 +3236,8 @@ FocusScope {
     Keys.onPressed: (event) => {
         const k = event.key
         page.autoCount = 0
+        if (!page.gameOn && (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space)
+            && (event.isAutoRepeat || page.strayOk())) { event.accepted = true; return }
         if (page.askStill) {
             if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space
                 || k === Qt.Key_MediaTogglePlayPause || k === Qt.Key_MediaPlay || k === Qt.Key_MediaNext) page.goNextEpisode()
@@ -3264,7 +3281,7 @@ FocusScope {
         }
         if (page.gameOn && page.loadGame !== "maze") {
             if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space) {
-                if (page.ready || page.gameHold) { page.startFilm(); event.accepted = true; return }
+                if (page.filmWanted()) { if (!event.isAutoRepeat) page.startFilm(); event.accepted = true; return }
             }
             var bit = page.gameBit(k)
             if (bit) { if (!event.isAutoRepeat) page.gameKey(bit, true); event.accepted = true; return }
@@ -3274,7 +3291,7 @@ FocusScope {
                 page.gameKey(page.gameBit(k), true); event.accepted = true; return
             }
             if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space) {
-                if (page.ready || page.gameHold) page.startFilm()
+                if (page.filmWanted() && !event.isAutoRepeat) page.startFilm()
                 event.accepted = true; return
             }
         }
