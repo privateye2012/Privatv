@@ -1,6 +1,7 @@
 #include <cmath>
 #include "mpvobject.h"
 #include "diagnostics.h"
+#include "subclean.h"
 #include "videolayer.h"
 
 #include <QCoreApplication>
@@ -289,6 +290,8 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
     mpv_observe_property(h, PropCacheState, "cache-buffering-state", MPV_FORMAT_INT64);
     mpv_observe_property(h, PropIdle, "idle-active", MPV_FORMAT_FLAG);
     mpv_observe_property(h, PropTrackList, "track-list", MPV_FORMAT_NODE);
+    mpv_observe_property(h, PropWidth, "dwidth", MPV_FORMAT_INT64);
+    mpv_observe_property(h, PropHeight, "dheight", MPV_FORMAT_INT64);
     mpv_observe_property(h, PropHwdec, "hwdec-current", MPV_FORMAT_STRING);
     mpv_observe_property(h, PropVoConfigured, "vo-configured", MPV_FORMAT_FLAG);
     // How far the video is already loaded (seconds, in film time).
@@ -327,8 +330,6 @@ void MpvObject::setOwnLayer(bool on)
     m_way = s_noDirect ? Layer : Direct;
     mpv_handle *h = m_mpv.get();
     setAsync("vo", QStringLiteral("null"));
-    mpv_observe_property(h, PropWidth, "dwidth", MPV_FORMAT_INT64);
-    mpv_observe_property(h, PropHeight, "dheight", MPV_FORMAT_INT64);
     mpv_observe_property(h, PropSubText, "sub-text", MPV_FORMAT_STRING);
     m_placeWait.setSingleShot(true);
     m_placeWait.setInterval(1500);
@@ -393,6 +394,20 @@ void MpvObject::geometryChange(const QRectF &now, const QRectF &before)
 {
     QQuickFramebufferObject::geometryChange(now, before);
     placeLayer();
+    measure();
+}
+
+void MpvObject::measure()
+{
+    // (Since 0.38 by the screen: nothing to make up for.)
+    static const bool byPicture = mpv_client_api_version() < MPV_MAKE_VERSION(2, 3);
+    double shape = 1;
+    if (byPicture && m_way != Direct && m_fit != QLatin1String("stretch") && !m_picture.isEmpty() && width() > 0 && height() > 0)
+        shape = (double(m_picture.width()) / m_picture.height()) / (width() / height());
+    if (qAbs(shape - m_shape) < 0.005)
+        return;
+    m_shape = shape;
+    emit shapeChanged();
 }
 
 // Where the picture goes: the TV's decoder fills the layer, so the layer
@@ -403,11 +418,37 @@ void MpvObject::placeLayer()
         return;
     QRectF r = mapRectToScene(QRectF(0, 0, width(), height()));
     if (m_way == Direct && !m_picture.isEmpty()) {
-        const QSizeF s = QSizeF(m_picture).scaled(r.size(), Qt::KeepAspectRatio);
+        const QSizeF s = QSizeF(m_picture).scaled(r.size(), m_fit == QLatin1String("fill") ? Qt::KeepAspectRatioByExpanding
+                                                            : m_fit == QLatin1String("stretch") ? Qt::IgnoreAspectRatio : Qt::KeepAspectRatio);
         r = QRectF(r.center() - QPointF(s.width() / 2, s.height() / 2), s);
     }
     const qreal d = window()->effectiveDevicePixelRatio();
     m_layer->place(QRectF(r.topLeft() * d, r.size() * d).toRect());
+}
+
+void MpvObject::setFit(const QString &fit)
+{
+    if (fit == m_fit)
+        return;
+    m_fit = fit;
+    setAsync("panscan", fit == QLatin1String("fill") ? QStringLiteral("1") : QStringLiteral("0"));
+    setAsync("keepaspect", fit == QLatin1String("stretch") ? QStringLiteral("no") : QStringLiteral("yes"));
+    placeLayer();
+    measure();
+    emit fitChanged();
+}
+
+void MpvObject::setSpeed(double speed)
+{
+    m_speed = qBound(0.25, speed, 4.0);
+    applyPassthrough();
+    setAsync("speed", QString::number(m_speed));
+}
+
+// Dolby and DTS go to the soundbar whole: faster or slower they cannot.
+void MpvObject::applyPassthrough()
+{
+    setAsync("audio-spdif", m_passthrough && qFuzzyCompare(m_speed, 1) ? QStringLiteral("ac3,eac3,dts,dts-hd,truehd") : QString());
 }
 
 void MpvObject::layerChanged()
@@ -435,6 +476,7 @@ void MpvObject::useWay(Way way)
     m_way = way;
     applyWay();
     placeLayer();
+    measure();
     emit wayChanged();
     emit subTextChanged();
     update();
@@ -640,10 +682,13 @@ void MpvObject::processEvents()
                     const int v = int(*static_cast<int64_t *>(p->data));
                     if (ev->reply_userdata == PropWidth) m_picture.setWidth(v); else m_picture.setHeight(v);
                     placeLayer();
+                    measure();
                 }
                 break;
             case PropSubText: {
-                const QString t = has ? QString::fromUtf8(*static_cast<char **>(p->data)).trimmed() : QString();
+                QString t = has ? QString::fromUtf8(*static_cast<char **>(p->data)).trimmed() : QString();
+                if (m_cleanSubs)
+                    t = SubClean::text(t);
                 if (t != m_subText) {
                     m_subText = t;
                     emit subTextChanged();
@@ -784,6 +829,14 @@ void MpvObject::applySettings(const QVariantMap &s)
         slang += QLatin1Char(',') + second;
     set("slang", slang);
     set("sid", s.value("autoSubs", true).toBool() ? "auto" : "no");
+    // Only when the film does not speak one's language. (The forced ones,
+    // for what is said in another, show all the same; mpv 0.37 calls it "no".)
+    set("subs-with-matching-audio", s.value("subForeign").toBool() ? "no" : "yes");
+    if (s.value("subForeign").toBool())
+        set("subs-with-matching-audio", "forced");
+    // (Those inside the video. The others come clean from AddonManager.)
+    m_cleanSubs = s.value("subClean").toBool();
+    set("sub-filter-sdh", m_cleanSubs ? "yes" : "no");
     set("sub-scale", QString::number(s.value("subScale", 1.0).toDouble()));
     set("sub-color", s.value("subColor", "#FFFFFF").toString());
     // Letter shape. "Upright" strips the italics (and other styling) that
@@ -802,7 +855,8 @@ void MpvObject::applySettings(const QVariantMap &s)
     set("sub-shadow-offset", strong ? "2.5" : "0");
     set("sub-back-color", "#A0000000");
     // Sound straight to a soundbar or receiver (Dolby, DTS) over HDMI.
-    set("audio-spdif", s.value("passthrough", false).toBool() ? "ac3,eac3,dts,dts-hd,truehd" : "");
+    m_passthrough = s.value("passthrough", false).toBool();
+    applyPassthrough();
     m_cacheSecs = QString::number(s.value("cacheSecs", 30).toInt());
     if (!m_live) {
         set("cache-secs", m_cacheSecs);

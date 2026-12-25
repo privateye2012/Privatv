@@ -7,6 +7,7 @@
 #include "lan.h"
 #include "paths.h"
 #include "settings.h"
+#include "subclean.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -542,7 +543,7 @@ private:
 
 // Any .srt/.vtt (UTF-8 or Latin-1) -> clean UTF-8 SRT or WebVTT, optionally
 // shifted (the web player restarts the video at the seek position).
-QByteArray convertSubtitle(const QByteArray &raw, bool vtt, double shiftSecs, double scale = 1)
+QByteArray convertSubtitle(const QByteArray &raw, bool vtt, double shiftSecs, double scale, bool clean)
 {
     QString text = QString::fromUtf8(raw);
     if (text.contains(QChar::ReplacementCharacter))
@@ -578,7 +579,9 @@ QByteArray convertSubtitle(const QByteArray &raw, bool vtt, double shiftSecs, do
         const qint64 a = qint64(ms(1) * scale) - shift, b = qint64(ms(5) * scale) - shift;
         if (b <= 0)
             continue;
-        const QString body = lines.mid(ti + 1).join(QLatin1Char('\n')).trimmed();
+        QString body = lines.mid(ti + 1).join(QLatin1Char('\n')).trimmed();
+        if (clean)
+            body = SubClean::text(body);
         if (body.isEmpty())
             continue;
         if (!vtt)
@@ -894,11 +897,11 @@ void TorrentEngine::onConnection(QTcpSocket *s)
             nr.setTransferTimeout(15000);
             QNetworkReply *reply = m_nam->get(nr);
             QPointer<QTcpSocket> sock(s);
-            connect(reply, &QNetworkReply::finished, this, [reply, sock, vtt, shift, scale, head] {
+            connect(reply, &QNetworkReply::finished, this, [this, reply, sock, vtt, shift, scale, head] {
                 reply->deleteLater();
                 if (!sock)
                     return;
-                const QByteArray body = convertSubtitle(reply->readAll(), vtt, shift, scale);
+                const QByteArray body = convertSubtitle(reply->readAll(), vtt, shift, scale, m_settings->value("subClean").toBool());
                 sock->write("HTTP/1.1 200 OK\r\nContent-Type: " + QByteArray(vtt ? "text/vtt" : "application/x-subrip")
                             + "; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: "
                             + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + (head ? QByteArray() : body));
@@ -1188,7 +1191,7 @@ void TorrentEngine::setTvSubtitles(const QString &url, double delay, double spee
     connect(reply, &QNetworkReply::finished, this, [this, reply, file, turn, delay, speed, done] {
         reply->deleteLater();
         if (turn == m_tvSubsTurn && reply->error() == QNetworkReply::NoError)
-            file->setSubtitles(convertSubtitle(reply->readAll(), false, 0), delay, speed > 0 ? speed : 1);
+            file->setSubtitles(convertSubtitle(reply->readAll(), false, 0, 1, m_settings->value("subClean").toBool()), delay, speed > 0 ? speed : 1);
         done();
     });
 }

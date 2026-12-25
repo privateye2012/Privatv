@@ -12,7 +12,7 @@ bool Settings::isDeviceKey(const QString &key)
     static const QSet<QString> device{"uiScale", "hwdec", "lowPower", "cacheSecs", "audioDevice",
                                       "streamingServer", "remoteEnabled", "remotePort", "remotePin",
                                       "animations", "navSounds", "guestChosen", "passthrough",
-                                      "heroTrailer", "friendSound", "filmPlace"};
+                                      "heroTrailer", "friendSound", "filmPlace", "matchRate"};
     return device.contains(key);
 }
 
@@ -153,6 +153,13 @@ QVariantMap Settings::defaults()
         {"subCommunity", true},
         {"subAutoSync", true},
         {"introAuto", false},
+        {"autoNext", true},             // the next episode begins by itself
+        {"stillAsk", 0},                // "still watching?" after this many episodes in a row (0 = never)
+        {"matchRate", false},           // Android TV: the screen at the film's own rate (24, 25...)
+        {"subPos", "low"},              // how high the subtitles are: low, mid, high
+        {"subClean", false},            // without "[porta a bater]" and "JOÃO:"
+        {"subForeign", false},          // by themselves only when the film speaks another language
+        {"hideSpoilers", false},        // episodes not seen yet: blurred picture, no synopsis
         // Alerts: which kinds, and where they show.
         {"alertEpisodes", true},        // a new episode of a series you follow
         {"alertQuality", true},         // a film in the quality you asked for

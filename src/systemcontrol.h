@@ -54,6 +54,9 @@ public:
     static bool canLeave();
     // Closes the app; only hidden, if something has to go on.
     Q_INVOKABLE void leave(bool hideOnly);
+    // Android TV: the screen at the film's rate (24, 25, 50...), so that it
+    // moves evenly; 0 = as it was.
+    Q_INVOKABLE void matchRate(double fps);
     int temperature() const { return m_temp; }
     bool hot() const { return m_temp >= 80; }
     QString speedState() const { return m_speedState; }

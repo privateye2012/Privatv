@@ -762,6 +762,7 @@ FocusScope {
                 readonly property bool lit: ListView.isCurrentItem && episodeList.activeFocus
                 readonly property var info: page.epInfo(modelData)
                 readonly property bool seen: (Library.revision, Library.isWatched(page.preview.id, modelData.id))
+                readonly property bool hidden: !seen && Theme.spoiler(page.preview.id, modelData.id)
                 scale: lit && !episodeList.onTick ? 1.05 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.fast } }
 
@@ -778,7 +779,7 @@ FocusScope {
                         source: Theme.seen(page, modelData.thumbnail || ep.info.still || "")
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
-                        sourceSize.width: 400
+                        sourceSize.width: ep.hidden ? 12 : 400
                         opacity: status === Image.Ready ? (ep.seen ? 0.45 : 1) : 0
                         Behavior on opacity { NumberAnimation { duration: Theme.normal } }
                     }
@@ -839,7 +840,7 @@ FocusScope {
                     textFormat: Text.PlainText
                     anchors { left: parent.left; right: parent.right; top: epTitle.bottom; topMargin: Theme.px(6) }
                     visible: !page.tight
-                    text: ep.info.overview || modelData.overview || modelData.description || ""
+                    text: ep.hidden ? I18n.s.spoilerHidden : ep.info.overview || modelData.overview || modelData.description || ""
                     color: Theme.dim
                     font.pixelSize: Theme.fs(18)
                     wrapMode: Text.WordWrap
@@ -1087,6 +1088,7 @@ FocusScope {
                         required property var modelData
                         readonly property var info: page.epInfo(modelData)
                         readonly property bool seen: (Library.revision, Library.isWatched(page.preview.id, modelData.id))
+                        readonly property bool hidden: !seen && Theme.spoiler(page.preview.id, modelData.id)
                         x: Theme.px(30); width: pcol.width - Theme.px(60)
                         height: Math.max(pthumb.height, ptext.implicitHeight)
                         Rectangle {
@@ -1100,7 +1102,7 @@ FocusScope {
                                 source: Theme.seen(page, pep.modelData.thumbnail || pep.info.still || "")
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
-                                sourceSize.width: 400
+                                sourceSize.width: pep.hidden ? 12 : 400
                                 opacity: status === Image.Ready ? (pep.seen ? 0.45 : 1) : 0
                             }
                             Text {
@@ -1144,7 +1146,7 @@ FocusScope {
                             Text {
                                 textFormat: Text.PlainText
                                 width: parent.width
-                                text: pep.info.overview || pep.modelData.overview || pep.modelData.description || ""
+                                text: pep.hidden ? I18n.s.spoilerHidden : pep.info.overview || pep.modelData.overview || pep.modelData.description || ""
                                 color: Theme.dim
                                 font.pixelSize: Theme.fontSmall
                                 wrapMode: Text.WordWrap

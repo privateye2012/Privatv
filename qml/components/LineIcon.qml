@@ -114,6 +114,14 @@ Canvas {
             c.moveTo(w * 0.1, h * 0.22); c.lineTo(w * 0.9, h * 0.22); c.lineTo(w * 0.9, h * 0.72)
             c.lineTo(w * 0.1, h * 0.72); c.closePath()
             c.moveTo(w * 0.34, h * 0.86); c.lineTo(w * 0.66, h * 0.86)
+        } else if (name === "picture") {
+            // The four corners of a screen, and the picture in it.
+            var k = [[0.1, 0.2, 1, 1], [0.9, 0.2, -1, 1], [0.1, 0.8, 1, -1], [0.9, 0.8, -1, -1]]
+            for (var e = 0; e < 4; ++e) {
+                c.moveTo(w * k[e][0], h * (k[e][1] + 0.16 * k[e][3])); c.lineTo(w * k[e][0], h * k[e][1])
+                c.lineTo(w * (k[e][0] + 0.2 * k[e][2]), h * k[e][1])
+            }
+            c.rect(w * 0.3, h * 0.38, w * 0.4, h * 0.24)
         } else if (name === "phone") {
             c.moveTo(w * 0.3, h * 0.1); c.lineTo(w * 0.7, h * 0.1); c.lineTo(w * 0.7, h * 0.9)
             c.lineTo(w * 0.3, h * 0.9); c.closePath()

@@ -355,8 +355,8 @@ FocusScope {
             }
         }
     }
-    Keys.onEscapePressed: (e) => { if (sheet) sheet = ""; else e.accepted = false }
-    Keys.onBackPressed: (e) => { if (sheet) sheet = ""; else e.accepted = false }
+    Keys.onEscapePressed: (e) => { if (page.sheet) page.sheet = ""; else e.accepted = false }
+    Keys.onBackPressed: (e) => { if (page.sheet) page.sheet = ""; else e.accepted = false }
 
     component Jump: Item {
         id: jmp

@@ -84,6 +84,7 @@ qt_add_executable(privatv
     src/sourcestats.h src/sourcestats.cpp
     src/localjimmy.h src/localjimmy.cpp
     src/aiassistant.h src/aiassistant.cpp
+    src/subclean.h
     src/subsync.h src/subsync.cpp
     src/addonshare.h src/addonshare.cpp
     src/gameart.h src/gameart.cpp

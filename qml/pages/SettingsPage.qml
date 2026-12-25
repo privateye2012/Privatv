@@ -475,6 +475,40 @@ FocusScope {
                 }
                 OptionRow {
                     objectName: "row"; width: col.width
+                    label: I18n.s.autoNextSet
+                    hint: I18n.s.autoNextSetHint
+                    options: page.onOff()
+                    value: Settings.values.autoNext !== false
+                    onChosen: (v) => Settings.set("autoNext", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    visible: Settings.values.autoNext !== false
+                    label: I18n.s.stillAskSet
+                    hint: I18n.s.stillAskSetHint
+                    options: [0, 2, 3, 4, 5, 8].map(function(x) { return { value: x, label: x === 0 ? I18n.s.off : I18n.s.stillAskAfter.arg(x) } })
+                    value: Settings.values.stillAsk || 0
+                    onChosen: (v) => Settings.set("stillAsk", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.spoilersSet
+                    hint: I18n.s.spoilersSetHint
+                    options: page.onOff()
+                    value: Settings.values.hideSpoilers === true
+                    onChosen: (v) => Settings.set("hideSpoilers", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    visible: System.filmLayer
+                    label: I18n.s.matchRateSet
+                    hint: I18n.s.matchRateSetHint
+                    options: page.onOff()
+                    value: Settings.values.matchRate === true
+                    onChosen: (v) => Settings.set("matchRate", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
                     label: I18n.s.passthrough
                     hint: I18n.s.passthroughHint
                     options: page.onOff()
@@ -565,6 +599,21 @@ FocusScope {
                 }
                 OptionRow {
                     objectName: "row"; width: col.width
+                    label: I18n.s.subPosSet
+                    options: [{ value: "low", label: I18n.s.subPosLow }, { value: "mid", label: I18n.s.subPosMid }, { value: "high", label: I18n.s.subPosHigh }]
+                    value: Settings.values.subPos || "low"
+                    onChosen: (v) => Settings.set("subPos", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.subCleanSet
+                    hint: I18n.s.subCleanSetHint
+                    options: page.onOff()
+                    value: Settings.values.subClean === true
+                    onChosen: (v) => Settings.set("subClean", v)
+                }
+                OptionRow {
+                    objectName: "row"; width: col.width
                     label: I18n.s.subCommunitySetting
                     hint: I18n.s.subCommunityHint
                     options: page.onOff()
@@ -622,9 +671,11 @@ FocusScope {
                 OptionRow {
                     objectName: "row"; width: col.width
                     label: I18n.s.autoSubs
-                    options: page.onOff()
-                    value: Settings.values.autoSubs
-                    onChosen: (v) => Settings.set("autoSubs", v)
+                    hint: I18n.s.autoSubsHint
+                    options: [{ value: "yes", label: I18n.s.autoSubsAlways }, { value: "foreign", label: I18n.s.autoSubsForeign },
+                              { value: "no", label: I18n.s.off }]
+                    value: !Settings.values.autoSubs ? "no" : Settings.values.subForeign === true ? "foreign" : "yes"
+                    onChosen: (v) => { Settings.set("autoSubs", v !== "no"); Settings.set("subForeign", v === "foreign") }
                 }
             }
             Column {

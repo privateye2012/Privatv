@@ -54,6 +54,9 @@ adb push "$OUT/addons.json" /data/local/tmp/addons.json
 adb shell chmod 644 /data/local/tmp/addons.json
 adb shell "run-as $P cp /data/local/tmp/addons.json $D/profiles/local/addons.json && run-as $P head -c 60 $D/profiles/local/addons.json" || exit 1
 
+# (With the screen at the film's rate, that only a TV has: see "filme a".)
+adb shell "run-as $P sed -i 's/^.General./&\\nmatchRate=true/' $D/device.ini; run-as $P grep -c matchRate $D/device.ini"
+
 adb shell am start -W -n $P/.JimmyActivity -a android.intent.action.VIEW -d jimmytv://ver/series/tt9000001 -e extraenvvars "$ENVS"
 sleep 18; shot detail; mem "the series"
 echo "$(t) s: OK (play)"; key KEYCODE_DPAD_CENTER
@@ -64,6 +67,9 @@ key KEYCODE_HOME; sleep 4; adb shell am start -n $P/.JimmyActivity > /dev/null; 
 shot return             # (paused, on a TV: the picture is there all the same)
 case "$NAME" in tv*) key KEYCODE_MEDIA_PLAY_PAUSE;; esac
 sleep 4; shot again1; sleep 3; shot again2
+# The player's "Imagem": the film made to fill the screen.
+key KEYCODE_DPAD_DOWN; for i in 1 2 3 4; do key KEYCODE_DPAD_RIGHT; done; key KEYCODE_DPAD_CENTER; sleep 2; shot picture
+key KEYCODE_DPAD_RIGHT; key KEYCODE_DPAD_CENTER; sleep 1; key KEYCODE_BACK; sleep 5; shot fill
 echo "$(t) s: pausa"; key KEYCODE_MEDIA_PLAY_PAUSE; sleep 3; shot pause
 key KEYCODE_BACK; sleep 1; key KEYCODE_BACK; sleep 4; shot back; mem "out of the film"
 key KEYCODE_HOME; sleep 9; mem "hidden"; A=$(ticks); sleep 6; echo "HIDDEN: $(( $(ticks) - A )) hundredths of a second of processor in 6 s"
@@ -150,7 +156,7 @@ python3 - "$OUT" <<'P' | tee "$OUT/verdict"
 import sys
 from PIL import Image, ImageChops
 o = sys.argv[1]
-for what, one, two in (("FILM", "film1", "film2"), ("BACK FROM HOME", "return", ""), ("AFTER HOME", "again1", "again2")):
+for what, one, two in (("FILM", "film1", "film2"), ("BACK FROM HOME", "return", ""), ("AFTER HOME", "again1", "again2"), ("FILLED", "fill", "")):
     a, b = (Image.open(f"{o}/{i}.png").convert("RGB").resize((192, 108)) for i in (one, two or one))
     diff = sum(sum(p) for p in ImageChops.difference(a, b).getdata()) / (192 * 108 * 3)
     # (The top left, away from what the controls darken.)
@@ -158,12 +164,13 @@ for what, one, two in (("FILM", "film1", "film2"), ("BACK FROM HOME", "return", 
     print("%s %s: moves %.1f, colours %.2f" % (what, "OK" if (diff > 2 or not two) and loud > 0.2 else "NOT ON SCREEN", diff, loud))
 P
 kill $SERVER
+grep -a "filme a " "$OUT/logcat.txt" | sed 's/.*filme a /RATE /'
 grep -a "vídeo: " "$OUT/logcat.txt" | sed 's/.*vídeo: /WAY /'     # how the film was shown
 adb shell run-as $P cat cache/freeze.log 2>/dev/null
 echo "== server"; tail -40 "$OUT/server.log"
 echo "== app"; grep -iE "privatv|som para|libmpv|mpv\[|MediaCodec|AndroidRuntime|DEBUG  |ANR|EGL|qt\." "$OUT/logcat.txt" | grep -v "chatty" | cut -c1-260 | tail -400
 convert "$OUT"/p*.jpg -resize 640x640 miff:- | montage - -tile 3x -geometry +4+4 -quality 80 "$OUT/sheet.jpg"
-for f in first detail film1 film2 return again1 again2 pause back woken leave1 leave2 leave3 sheet; do keep "$OUT/$f.jpg"; done
+for f in first detail film1 film2 return again1 again2 picture fill pause back woken leave1 leave2 leave3 sheet; do keep "$OUT/$f.jpg"; done
 gzip -9 "$OUT/logcat.txt"; keep "$OUT/logcat.txt.gz"
 # (The job says it too, not only its log.)
 ! grep -hE "NOT ON SCREEN|NOT OK" "$OUT/verdict" "$OUT/cast.log" "$OUT/dlna.log" "$OUT/leave.log" 2>/dev/null

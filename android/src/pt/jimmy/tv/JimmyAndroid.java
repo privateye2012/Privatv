@@ -151,6 +151,60 @@ public class JimmyAndroid {
         a.runOnUiThread(new Runnable() { @Override public void run() { a.moveTaskToBack(true); } });
     }
 
+    // An Android TV's screen at the film's own rate, if it has one that fits
+    // (24 pictures a second do not divide into 60: some stay longer than
+    // others). 0: as the TV was. The TV goes dark for a moment to change.
+    @SuppressWarnings("deprecation")
+    public static void matchRate(Context c, final float fps) {
+        if (!(c instanceof Activity)) return;
+        final Activity a = (Activity) c;
+        a.runOnUiThread(new Runnable() {
+            public void run() {
+                try {
+                    int id = 0;
+                    if (fps > 0) {
+                        Display d = a.getWindowManager().getDefaultDisplay();
+                        Display.Mode now = d.getMode();
+                        Display.Mode[] all = d.getSupportedModes();
+                        int[] ids = new int[all.length];
+                        float[] rates = new float[all.length];
+                        int n = 0;
+                        for (Display.Mode m : all) {
+                            if (m.getPhysicalWidth() != now.getPhysicalWidth() || m.getPhysicalHeight() != now.getPhysicalHeight()) continue;
+                            ids[n] = m.getModeId();
+                            rates[n++] = m.getRefreshRate();
+                        }
+                        id = bestRate(ids, rates, n, now.getModeId(), fps);
+                        android.util.Log.i("Jimmy", "filme a " + fps + ", ecra a " + now.getRefreshRate() + " de " + n + " modos: " + id);
+                    }
+                    WindowManager.LayoutParams p = a.getWindow().getAttributes();
+                    if (p.preferredDisplayModeId == id) return;
+                    p.preferredDisplayModeId = id;
+                    a.getWindow().setAttributes(p);
+                } catch (Throwable t) {
+                    android.util.Log.w("Jimmy", "matchRate: " + t);
+                }
+            }
+        });
+    }
+    // The mode that shows each picture of the film for the same time: the one
+    // the screen is in if it does, otherwise the closest and, of those, the
+    // fastest (the menus move better). 0 when there is none.
+    static int bestRate(int[] ids, float[] rates, int n, int now, float fps) {
+        int best = 0;
+        float bestOff = 0, bestRate = 0;
+        for (int i = 0; i < n; ++i) {
+            int times = Math.round(rates[i] / fps);
+            if (times < 1) continue;
+            float off = Math.abs(rates[i] / fps / times - 1);
+            if (off > 0.0015f) continue;
+            if (ids[i] == now) return now;
+            if (off < 0.0002f) off = 0;
+            if (best == 0 || off < bestOff || (off == bestOff && rates[i] > bestRate)) { best = ids[i]; bestOff = off; bestRate = rates[i]; }
+        }
+        return best;
+    }
+
     // What this device's own decoders take and what its screen shows, in
     // words: "hevc hevc10 uhd av1 hdr screen=2160" (SystemControl::video).
     // Android's decoders in software do not count: they are as slow as mpv's.

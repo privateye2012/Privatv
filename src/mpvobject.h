@@ -45,6 +45,14 @@ class MpvObject : public QQuickFramebufferObject
     // The subtitle to show now, when the layer can only hold the picture
     // (the page draws it). Empty when mpv draws them.
     Q_PROPERTY(QString subText READ subText NOTIFY subTextChanged)
+    // How the picture fills its place: "fit" (whole, with black bars), "fill"
+    // (cut until there are none) or "stretch".
+    Q_PROPERTY(QString fit READ fit WRITE setFit NOTIFY fitChanged)
+    // How many times wider than its place the picture is made (1 = just as
+    // wide; less, with bars at its sides). The box's mpv measures the
+    // subtitles by the picture, and not by the screen. (1 too when that is not
+    // so, or when it does not draw them.)
+    Q_PROPERTY(double shape READ shape NOTIFY shapeChanged)
 
 public:
     static bool layerSupported();
@@ -52,6 +60,9 @@ public:
     void setOwnLayer(bool on);
     bool layered() const { return m_way != InApp; }
     QString subText() const { return m_way == Direct ? m_subText : QString(); }
+    QString fit() const { return m_fit; }
+    void setFit(const QString &fit);
+    double shape() const { return m_shape; }
     explicit MpvObject(QQuickItem *parent = nullptr);
     ~MpvObject() override;
 
@@ -72,6 +83,8 @@ public:
     Q_INVOKABLE void applySettings(const QVariantMap &s);
     // Clearer voices: "off", "clear" or "night" (also quiets loud scenes).
     Q_INVOKABLE void setVoice(const QString &mode);
+    // 1 = as it was made.
+    Q_INVOKABLE void setSpeed(double speed);
     // Live TV: start at the newest part of the stream (not a few segments
     // behind) and keep only a short buffer, so it stays live.
     Q_INVOKABLE void setLive(bool live);
@@ -121,6 +134,8 @@ signals:
     void playbackError(const QString &message);
     void wayChanged();
     void subTextChanged();
+    void fitChanged();
+    void shapeChanged();
     // mpv itself no longer answers: only a new player helps.
     void stuck();
 
@@ -152,6 +167,13 @@ private:
     QString m_hwdec;                // as in the settings
     QSize m_picture;                // the film's shape
     QString m_subText;
+    QString m_fit = QStringLiteral("fit");
+    double m_shape = 1;
+    void measure();
+    bool m_cleanSubs = false;
+    bool m_passthrough = false;     // the sound goes to the soundbar as it is
+    double m_speed = 1;
+    void applyPassthrough();
     QString m_waitingUrl;           // for the layer
     double m_waitingStart = 0;
     QTimer m_layerWait, m_watch, m_pictureCheck;

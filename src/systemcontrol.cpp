@@ -543,6 +543,16 @@ void SystemControl::leave(bool hideOnly)
     QCoreApplication::quit();
 }
 
+void SystemControl::matchRate(double fps)
+{
+#ifdef Q_OS_ANDROID
+    const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    QJniObject::callStaticMethod<void>("pt/jimmy/tv/JimmyAndroid", "matchRate", "(Landroid/content/Context;F)V", ctx.object(), jfloat(fps));
+#else
+    Q_UNUSED(fps);
+#endif
+}
+
 bool SystemControl::sendsToTv()
 {
 #ifdef Q_OS_ANDROID

@@ -53,6 +53,12 @@ QtObject {
     function seen(where, url) {
         return Memory.level === 0 || (Memory.level === 1 && where.visible) ? url : ""
     }
+    // An episode not seen yet, for who does not want to know what happens in
+    // it (Definições › Esconder spoilers). Its picture is then asked for a
+    // dozen dots wide, which shows as a blur and costs nothing.
+    function spoiler(id, videoId) {
+        return Settings.values.hideSpoilers === true && !(Library.revision, Library.isWatched(id, videoId))
+    }
     function backdropOf(item) {
         if (!item) return ""
         if (item.background) return item.background

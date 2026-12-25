@@ -232,9 +232,15 @@ Ao mudar de qualidade dentro do filme, **o filme continua** enquanto o JIMMY pro
 
 **Temporizador** (botão ☾ na barra do filme): para o filme daqui a 15–120 min ou no fim do episódio/filme, guarda o ponto e volta ao menu.
 
+**Imagem** (botão ao lado de Qualidade): o **formato** (Normal, **Encher** o ecrã sem barras pretas, ou Esticar), a **velocidade** (0,75× a 2×, com a voz no mesmo tom) e o que está a dar: resolução, HDR, imagens por segundo, som, fonte e se é o chip ou o processador a descodificar. Fica para os episódios que vierem a seguir. Por baixo do relógio vê-se a que horas acaba.
+
 **Rede só para o filme**: enquanto vês, a box pára tudo o que gasta internet em fundo (atualizações, sincronização da conta, procura de TVs, torrents antigos) e retoma no fim.
 
-**A seguir**: nos últimos 40 segundos de um episódio aparece no canto um cartão com o próximo (imagem, T1E6 e o nome) e uma contagem de 15 s. OK passa já; Voltar deixa-te ver os créditos. No fim, o próximo começa sozinho, sem sair do leitor, e o episódio que acabou fica com ✓. Enquanto o cartão está no ecrã, a box já procura as fontes do próximo e começa a ligar ao melhor torrent, por isso ele arranca quase de imediato.
+**A seguir**: nos últimos 40 segundos de um episódio aparece no canto um cartão com o próximo (imagem, T1E6 e o nome) e uma contagem de 15 s. OK passa já; Voltar deixa-te ver os créditos. No fim, o próximo começa sozinho, sem sair do leitor, e o episódio que acabou fica com ✓. Enquanto o cartão está no ecrã, a box já procura as fontes do próximo e começa a ligar ao melhor torrent, por isso ele arranca quase de imediato. Em Definições → Reprodutor podes desligar **Passar sozinho ao episódio seguinte** (o cartão aparece na mesma, mas só avança com OK) e ligar **Perguntar se ainda estás a ver** ao fim de 2 a 8 episódios sem ninguém tocar no comando.
+
+**Esconder spoilers** (Definições → Reprodutor): nas séries, a imagem dos episódios que ainda não viste aparece desfocada e a sinopse escondida.
+
+**Movimento mais certo** (só na Android TV, Definições → Reprodutor): o ecrã passa para os 24, 25 ou 50 Hz do filme, se a TV os tiver, e volta ao normal no fim. Vem desligado: o ecrã fica preto um ou dois segundos ao começar e ao sair.
 
 **Séries**: as temporadas estão na horizontal («3 temporadas · Temporada 1 · Temporada 2…») e por baixo os episódios em cartões, com imagem, nome e resumo em português (TMDB), duração de cada episódio e barra do que já viste. A página abre na temporada e no episódio onde ficaste (ou no primeiro que ainda não viste). Em cada episódio, ↓ chega ao **✓** para o marcar como visto.
 
@@ -254,7 +260,7 @@ No leitor há dois botões separados, **Áudio** e **Legendas** (ao fechar o men
 - **Acertar automaticamente (pela voz)**: em até 15 segundos a box ouve o áudio à volta do ponto em que estás (vês o tempo a passar), e quando acerta fecha sozinha e volta ao filme. Se não tiver a certeza, diz que não conseguiu e deixa-te nos botões −1 s / +1 s. Ela ouve o áudio, vê onde há vozes e encaixa as falas da legenda. Também corrige legendas feitas para outra velocidade (23,976 / 24 / 25 fps), que se vão atrasando ao longo do filme. Funciona com as legendas das extensões; as que vêm dentro do vídeo acertam-se à mão.
 - **−1 s, −0,1, +0,1, +1 s** para acertar à mão, e **0** para repor. Se a legenda aparece antes da voz, carrega em +; se aparece depois, carrega em −.
 
-**Letra**: em Definições → Reprodutor, **Letra das legendas: Sempre direita** tira o itálico que muitas legendas trazem em todas as linhas (é a predefinição; «Como vem no ficheiro» mantém-no). Também escolhes o **tipo de letra** (Normal, Clássica, Máquina de escrever) e **negrito**. Quando a barra do leitor aparece, as legendas sobem para não ficarem por cima dela.
+**Letra**: em Definições → Reprodutor, **Letra das legendas: Sempre direita** tira o itálico que muitas legendas trazem em todas as linhas (é a predefinição; «Como vem no ficheiro» mantém-no). Também escolhes o **tipo de letra** (Normal, Clássica, Máquina de escrever) e **negrito**. Quando a barra do leitor aparece, as legendas sobem para não ficarem por cima dela. A **altura** delas também se escolhe, e **Legendas só com as falas** tira as descrições para quem não ouve («[porta a bater]», «(risos)», «JOÃO:»). Em **Ativar legendas automaticamente**, «Se for preciso» só as liga quando o filme não fala a tua língua.
 
 **Acertos da comunidade**: quando mudas de legenda, o acerto volta a 0 (cada legenda tem o seu). Se acertaste uma legenda (à mão ou pela voz), em Legendas aparece **⇪ Partilhar com a comunidade**: o acerto fica guardado para essa legenda **naquele ficheiro de vídeo** (o mesmo torrent, ou o mesmo nome de ficheiro), e quem escolher a mesma legenda com o mesmo vídeo recebe-o sozinho («Acerto da comunidade aplicado: +1,3 s (3 pessoas)»). Cada pessoa tem um voto e usa-se o valor do meio, por isso um acerto errado não estraga os outros. O teu próprio acerto tem sempre prioridade; se quiseres o da comunidade, há o botão **Usar**. Para partilhar é preciso sessão iniciada; para receber, não. Pode desligar-se em Definições → Acertos de legendas da comunidade.
 

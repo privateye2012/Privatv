@@ -2,6 +2,7 @@
 #include "filmnet.h"
 #include "paths.h"
 #include "settings.h"
+#include "subclean.h"
 #include "tmdb.h"
 
 #include <QCryptographicHash>
@@ -1334,10 +1335,11 @@ void AddonManager::fetchSubtitle(const QString &url, const QJSValue &callback)
     }
     const QString base = dir + QLatin1Char('/')
         + QString::fromLatin1(QCryptographicHash::hash(url.toUtf8(), QCryptographicHash::Sha1).toHex().left(20));
+    const auto give = [this, cb](const QString &file) { call(cb, {m_settings->value("subClean").toBool() ? onlySpeech(file) : file}); };
     for (const char *ext : {".srt", ".vtt", ".ass", ".ssa", ".sub"}) {
         const QString have = base + QLatin1String(ext);
         if (QFileInfo(have).size() > 0) {
-            call(cb, {have});
+            give(have);
             return;
         }
     }
@@ -1345,7 +1347,7 @@ void AddonManager::fetchSubtitle(const QString &url, const QJSValue &callback)
     req.setTransferTimeout(15000);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     QNetworkReply *reply = m_nam->get(req);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, cb, base, u] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, cb, give, base, u] {
         reply->deleteLater();
         QByteArray data = reply->readAll();
         if (reply->error() != QNetworkReply::NoError || data.trimmed().isEmpty() || data.size() > 8 * 1024 * 1024) {
@@ -1387,8 +1389,24 @@ void AddonManager::fetchSubtitle(const QString &url, const QJSValue &callback)
             return;
         }
         f.close();
-        call(cb, {f.fileName()});
+        give(f.fileName());
     });
+}
+
+// The same subtitle without the sounds and names told in it, in a file next
+// to it (the .ass ones mpv cleans by itself).
+QString AddonManager::onlySpeech(const QString &file)
+{
+    if (!file.endsWith(QLatin1String(".srt")) && !file.endsWith(QLatin1String(".vtt")))
+        return file;
+    const QString clean = file.chopped(4) + QStringLiteral("-c") + file.right(4);
+    if (QFileInfo(clean).size() > 0)
+        return clean;
+    QFile in(file), out(clean);
+    if (!in.open(QIODevice::ReadOnly) || !out.open(QIODevice::WriteOnly | QIODevice::Truncate)
+        || out.write(SubClean::file(QString::fromUtf8(in.readAll())).toUtf8()) <= 1)
+        return file;
+    return clean;
 }
 
 void AddonManager::loadSubtitles(const QString &type, const QString &videoId, std::function<void(QVariantList)> cb,

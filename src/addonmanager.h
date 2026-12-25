@@ -143,6 +143,7 @@ private:
     void load();
     void save() const;
 
+    static QString onlySpeech(const QString &file);
     Settings *m_settings;
     Tmdb *m_tmdb;
     QNetworkAccessManager *m_nam;
