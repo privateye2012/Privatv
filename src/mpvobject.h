@@ -94,6 +94,9 @@ public:
     Q_INVOKABLE void setProp(const QString &name, const QVariant &value);
     // Calls back with the property's value (undefined if there is none).
     Q_INVOKABLE void ask(const QString &name, const QJSValue &callback);
+    // Seconds since the film was opened, moved, paused or resumed: right
+    // after that it stops to load, and it is no fault of the source.
+    Q_INVOKABLE double sinceJump() const;
 
     std::shared_ptr<mpv_handle> handle() const { return m_mpv; }
     std::shared_ptr<std::atomic<bool>> stuckFlag() const { return m_stuck; }
@@ -166,6 +169,13 @@ private:
     std::shared_ptr<std::atomic<bool>> m_wanted = std::make_shared<std::atomic<bool>>(false);  // a picture to draw
     QSizeF m_placeSize;             // of the place it is drawn in
     double m_position = 0;
+    double m_toldPosition = 0;      // by mpv, of whichever film it has open
+    quint64 m_loads = 0;            // films ordered so far
+    bool m_ordered = false;         // mpv has not answered the last order yet
+    qint64 m_entry = 0;             // the number it gave to the last one
+    qint64 m_opening = 0;           // and of the one it is opening
+    bool wanted(qint64 entry) const { return !m_ordered && entry >= m_entry; }
+    QElapsedTimer m_sinceJump;
     double m_lastPosition = 0, m_lastDuration = 0;     // (kept when the film ends)
     double m_saidPosition = 0;      // the last one told to the screen
     QElapsedTimer m_saidAt;

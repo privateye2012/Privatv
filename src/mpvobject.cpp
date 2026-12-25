@@ -52,6 +52,7 @@ enum ObservedProp : uint64_t {
     ToldPicture,
     AskChosen,
     AskFirst = 1000,        // and on: MpvObject::ask()
+    LoadReply = 1ull << 40, // and on: MpvObject::start()
 };
 
 QVariant nodeToVariant(const mpv_node *n)
@@ -571,7 +572,11 @@ void MpvObject::processEvents()
             const bool has = p->format != MPV_FORMAT_NONE && p->data;
             switch (ev->reply_userdata) {
             case PropTimePos:
-                m_position = has ? *static_cast<double *>(p->data) : 0;
+                m_toldPosition = has ? *static_cast<double *>(p->data) : 0;
+                // (The film before this one may still be saying where it is.)
+                if (!m_loaded)
+                    break;
+                m_position = m_toldPosition;
                 if (has)
                     m_lastPosition = m_position;
                 if (std::abs(m_position - m_saidPosition) > 1)
@@ -656,13 +661,36 @@ void MpvObject::processEvents()
 #endif
                 break;
             case PropVoConfigured:
-                setVideoReady(has && *static_cast<int *>(p->data));
+                setVideoReady(m_loaded && has && *static_cast<int *>(p->data));
                 break;
             }
             break;
         }
+        case MPV_EVENT_COMMAND_REPLY:
+            if (ev->reply_userdata == LoadReply + m_loads) {
+                m_entry = 0;
+                if (ev->error >= 0) {
+                    const QVariantMap r = nodeToVariant(&static_cast<mpv_event_command *>(ev->data)->result).toMap();
+                    m_entry = r.value(QStringLiteral("playlist_entry_id")).toLongLong();
+                }
+                m_ordered = false;
+                if (ev->error < 0)
+                    emit playbackError(QString::fromUtf8(mpv_error_string(ev->error)));
+            }
+            break;
+        case MPV_EVENT_START_FILE:
+            m_opening = static_cast<mpv_event_start_file *>(ev->data)->playlist_entry_id;
+            m_toldPosition = 0;
+            break;
         case MPV_EVENT_FILE_LOADED:
+            if (!wanted(m_opening))
+                break;
             m_loaded = true;
+            m_sinceJump.start();
+            if (m_toldPosition > 0) {
+                m_position = m_lastPosition = m_toldPosition;
+                sayPosition();
+            }
             if (m_way == Direct)
                 m_pictureCheck.start();
             emit fileLoaded();
@@ -673,6 +701,7 @@ void MpvObject::processEvents()
             break;
         }
         case MPV_EVENT_PLAYBACK_RESTART: {
+            m_sinceJump.start();
             // The window may already be set up from the previous file (no
             // change to observe): the first frame is the sign it is up.
             if (!m_videoReady)
@@ -694,7 +723,7 @@ void MpvObject::processEvents()
                 if (has && qstrcmp(*static_cast<char **>(p->data), "no") == 0)
                     QMetaObject::invokeMethod(this, &MpvObject::noPicture, Qt::QueuedConnection);
             } else if (ev->reply_userdata == AskPicture) {
-                if (has && *static_cast<int *>(p->data))
+                if (m_loaded && has && *static_cast<int *>(p->data))
                     setVideoReady(true);
             } else {
                 QJSValue cb = m_asked.take(ev->reply_userdata);
@@ -707,6 +736,8 @@ void MpvObject::processEvents()
         }
         case MPV_EVENT_END_FILE: {
             auto *e = static_cast<mpv_event_end_file *>(ev->data);
+            if (!wanted(e->playlist_entry_id))
+                break;
             if (e->reason == MPV_END_FILE_REASON_EOF)
                 qInfo("fim do vídeo aos %.0f s de %.0f", m_lastPosition, m_lastDuration);
             if (e->reason == MPV_END_FILE_REASON_EOF)
@@ -888,6 +919,8 @@ void MpvObject::play(const QString &url, double startSeconds)
     // A new file (another quality, the next episode): no picture until
     // it shows its first frame, so the loading screen (and the game) comes up.
     setVideoReady(false);
+    m_loaded = false;
+    m_ordered = true;
     // (The layer takes a moment to be there, the first time.)
     if (m_way != InApp && !m_layer->surface()) {
         m_waitingUrl = url;
@@ -918,11 +951,22 @@ void MpvObject::start(const QString &url, double startSeconds)
     }
     m_loaded = false;
     m_lastPosition = m_lastDuration = 0;
+    if (m_position != 0) {
+        m_position = 0;
+        sayPosition();
+    }
     setAsync("start", startSeconds > 1 ? QString::number(startSeconds, 'f', 1) : QStringLiteral("none"));
     // Subtitle timing fixes belong to one video only.
     setAsync("sub-delay", QStringLiteral("0"));
     setAsync("sub-speed", QStringLiteral("1"));
-    command({"loadfile", url, "replace"});
+    // What mpv still has to say about the film before this one (it ended, it
+    // failed, it is open) must not be taken for this one's: until mpv has
+    // answered this order, and then by the number it gives each film.
+    m_ordered = true;
+    const QByteArray address = url.toUtf8();
+    const char *load[] = {"loadfile", address.constData(), "replace", nullptr};
+    mpv_command_async(m_mpv.get(), LoadReply + ++m_loads, load);
+    m_sinceJump.start();
     setAsync("pause", QStringLiteral("no"));
 }
 
@@ -949,6 +993,7 @@ bool MpvObject::isAndroidVideo() const { return androidVideo(); }
 // decoder, and the app would stand still with it).
 void MpvObject::setPaused(bool paused)
 {
+    m_sinceJump.start();
     command({"set", "pause", paused ? "yes" : "no"});
 }
 
@@ -1015,18 +1060,23 @@ bool MpvObject::unstick()
     return false;
 }
 
+double MpvObject::sinceJump() const { return m_sinceJump.isValid() ? m_sinceJump.elapsed() / 1000.0 : 1e6; }
+
 void MpvObject::togglePause()
 {
+    m_sinceJump.start();
     command({"cycle", "pause"});
 }
 
 void MpvObject::seekRelative(double seconds)
 {
+    m_sinceJump.start();
     command({"seek", QString::number(seconds), "relative"});
 }
 
 void MpvObject::seekAbsolute(double seconds)
 {
+    m_sinceJump.start();
     command({"seek", QString::number(seconds), "absolute"});
 }
 

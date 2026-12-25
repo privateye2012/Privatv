@@ -193,13 +193,22 @@ As intros vêm da comunidade: no leitor, **Marcar intro** (na fila de botões) c
 
 ## Ver: sem escolher fontes
 
-Num filme ou série há uma só ação, **▶ Ver** (por baixo diz o que vai dar: duração, «a melhor fonte, escolhida sozinha», ou o episódio e os minutos que faltam, com um anel do que já viste) (ou **Continuar · T2E5 · faltam 23 min**). O JIMMY procura as fontes de todas as extensões e começa logo a **melhor**; se essa não arrancar (torrent sem ligações, link morto, erro), passa sozinho à seguinte, e assim até uma funcionar. A fonte que usaste da última vez começa primeiro. Quem quiser escolher à mão, nos filmes há ao lado «Escolher a fonte à mão ›», que mostra a linha de fontes.
+Num filme ou série há uma só ação, **▶ Ver** (por baixo diz o que vai dar: duração, ou o episódio e os minutos que faltam, com um anel do que já viste) (ou **Continuar · T2E5 · faltam 23 min**). O JIMMY procura as fontes de todas as extensões e começa logo a **melhor**, seja 4K, 1080p ou 720p. Se uma extensão for mais lenta e as outras ainda só tiverem fontes fracas, espera por ela uns segundos. A fonte com que viste da última vez começa primeiro.
 
-As fontes são ordenadas por **720p**, **1080p**, **4K** (no fim as sem informação), e dentro de cada uma pelo **tipo de gravação** (BluRay e WEB-DL primeiro), pelas com mais **seeders** e pelo tamanho razoável. As **gravadas no cinema** (CAM, TS, telesync, screener...) vão sempre para o fim, mesmo que digam 1080p, e nunca começam se houver outra: se em 720p só houver CAM, começa uma boa em 1080p. Aparecem marcadas a vermelho com **⚠ Gravado no cinema**; as de 4K/HEVC/10-bit têm **⚠ Pesado**.
+**A melhor é a que tem melhor média**, não a de uma qualidade certa. Contam:
+- a **imagem** neste ecrã (4K vale mais numa TV 4K) e o **tipo de gravação** (BluRay e WEB-DL valem mais);
+- se **começa logo**: ligação direta, ou torrent com muitos seeders;
+- se a **ligação aguenta**: o tamanho a dividir pela duração, comparado com a velocidade a que os filmes têm chegado aqui;
+- se **este aparelho a consegue mostrar**: HEVC, 10-bit, 4K, AV1 e HDR, vistos no próprio Android (na box Linux, mais fraca, 4K e HEVC perdem pontos);
+- como se tem portado a **extensão** de onde vem, e se a voz é só noutra língua (ITA, GERMAN...) que não escolheste.
 
-Ao mudar de qualidade dentro do filme, enquanto a nova carrega aparece o jogo do Jimmy (e o filme continua no mesmo ponto).
+As **gravadas no cinema** (CAM, TS, telesync, screener...) vão sempre para o fim, mesmo que digam 1080p. O nome do filme, o tamanho («720 MB») e o fim do ficheiro (`.ts`) não contam para a qualidade.
 
-**Qualidade**: em Definições → Reprodutor → **Qualidade predefinida** escolhes com que qualidade tudo abre (Automática, 4K, 1080p, 720p, SD); se não houver essa, usa a mais próxima abaixo. Dentro do filme, o botão **Qualidade** muda só para esse filme, no mesmo ponto. Se a ligação não aguenta (o vídeo pára várias vezes, ou mais de 20 s seguidos), o JIMMY desce sozinho para a qualidade abaixo, sem perder o ponto.
+**Se uma não abre**, passa à seguinte melhor, e as da extensão que falhou descem na lista. Se está só a demorar, a próxima é preparada entretanto e entra quando estiver pronta. Um vídeo de segundos no lugar do filme (o que os serviços pagos mandam quando a conta acabou ou ainda estão a descarregar) não conta como filme. Se nenhuma abrir, diz isso e **OK** tenta de novo.
+
+Ao mudar de qualidade dentro do filme, **o filme continua** enquanto o JIMMY procura uma fonte que responda; só então muda, no mesmo ponto. Se nenhuma responder, fica a que estava e aparece um aviso.
+
+**Qualidade**: em Definições → Reprodutor → **Qualidade predefinida** escolhes com que qualidade tudo abre (Automática, 4K, 1080p, 720p, SD); se não houver essa, começa a melhor das outras. Dentro do filme, o botão **Qualidade** muda só para esse filme. Se a ligação não aguenta (o vídeo pára várias vezes, ou mais de 20 s seguidos), o JIMMY passa sozinho para uma fonte mais leve, sem perder o ponto. Parar um instante depois de andar no filme é normal e não conta.
 
 **Legendas**: no menu Legendas os botões estão em cima (Tamanho, **Acertar**, Automático) e a lista por baixo; legendas de outras línguas que venham dentro do vídeo ficam em «Outras línguas». **Acertar** é como no Stremio: o filme continua e aparece em cima `−  +0,3 s  +`; ← → mexem 0,1 s, ↑ ↓ 1 s, **OK** guarda, Voltar cancela.
 

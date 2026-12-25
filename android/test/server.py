@@ -50,8 +50,14 @@ class H(BaseHTTPRequestHandler):
             except OSError:
                 pass
         elif u.path.startswith("/stream/"):
-            s.out(json.dumps({"streams": [{"name": "720p", "title": "Exemplo 720p WEB 1.2 GB",
-                                           "url": HERE + ("/other/%s.mkv" if NOW[0] else "/film/%s") % u.path[-12:-5]}]}).encode())
+            # (First two that are better by their names and have no film: the
+            # app has to go on to the good one by itself.)
+            good = {"name": "720p", "title": "Exemplo 720p WEB 1.2 GB", "url": HERE + ("/other/%s.mkv" if NOW[0] else "/film/%s") % u.path[-12:-5]}
+            dead = [{"name": "1080p", "title": "Exemplo.1080p.BluRay.x264 2.1 GB", "url": HERE + "/gone/a.mkv"},
+                    {"name": "1080p", "title": "Exemplo.1080p.WEB-DL.x264 1.9 GB", "url": HERE + "/page/b.mkv"}]
+            s.out(json.dumps({"streams": [good] + ([] if NOW[0] else dead)}).encode())
+        elif u.path.startswith("/page/"):
+            s.out(b"<html><body>limite atingido</body></html>", "text/html")
         elif u.path.startswith("/subtitles/"):
             s.out(json.dumps({"subtitles": [{"id": "1", "lang": "por", "url": HERE + "/a.srt"}]}).encode())
         elif u.path == "/a.srt":

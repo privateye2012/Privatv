@@ -96,12 +96,15 @@ Item {
     }
     property var last: null
     function findSources() {
-        var gen = srcGen, series = meta.type === "series"
+        var gen = srcGen
+        // (From here to the TV it goes over the same Wi-Fi once more.)
+        var how = { episode: meta.type === "series", minutes: Sources.minutes(meta.runtime), net: SourceStats.net() || System.speedMbps,
+                    power: web ? Sources.browserPower : Sources.tvPower, langs: Settings.values.audioLang }
         last = Library.lastSource(meta.id || "")
         Addons.loadStreams(meta.type, videoId, function(group) {
             if (gen !== tv.srcGen) return
             tv.candidates = tv.order(tv.candidates.concat(group.streams.map(function(s) {
-                return Sources.make(group, s, series, SourceStats.rate(group.addonName, s.key || ""))
+                return Sources.make(group, s, how, SourceStats.rate(group.addonName, s.key || ""))
             })))
             if (!tv.current && !earlyTimer.running && Sources.excellent(tv.candidates[0], Settings.values.quality, "")) earlyTimer.start()
         }, function() {
@@ -210,7 +213,7 @@ Item {
     function prove() {
         proved = true; fails = 0; back = null
         SourceStats.started(current.addonName, current.key || "", (startedAt - since) / 1000)
-        if (meta.id) Library.rememberSource(meta.id, { videoId: videoId, url: current.url, name: current.name, title: current.title, addonName: current.addonName, binge: current.binge })
+        if (meta.id) Library.rememberSource(meta.id, { videoId: videoId, url: current.url, name: current.name, title: current.title, addonName: current.addonName, binge: current.binge, key: current.key })
         if (web) return
         var other = !!ways[Sources.keyOf(current)]
         SourceStats.tvTook(target, inside, Sources.blame(looks), other)

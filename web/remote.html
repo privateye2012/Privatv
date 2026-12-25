@@ -753,9 +753,11 @@ const slimMeta = m => { const o = {}; ["id", "type", "name", "poster", "backgrou
 
 // On this phone: the best source is picked here, no list to read.
 function bestStream(list) {
-  const q = s => { const t = ((s.name || "") + " " + (s.title || "") + " " + (s.description || "")).toLowerCase();
+  const q = s => { const all = ((s.name || "") + " " + (s.title || "") + " " + (s.description || "")).toLowerCase();
+    // ("720 MB" is not 720p, nor ".ts" a recording in the cinema.)
+    const t = all.replace(/\d+([.,]\d+)?\s*[gmk]i?b\b/g, " ").replace(/\.(ts|mkv|mp4)(?=\s|$)/g, " ");
     if (/\b(cam|camrip|hdcam|ts|telesync|tc|hdts)\b/.test(t)) return -50;
-    let v = /2160|4k|uhd/.test(t) ? 5 : /1080/.test(t) ? 30 : /720/.test(t) ? 32 : 10;
+    let v = /1080[pi]?(?!\d)/.test(t) ? 34 : /720p?(?!\d)/.test(t) ? 30 : /2160|4k|uhd/.test(t) ? 5 : 10;
     if (/remux/.test(t)) v -= 8; if (/bluray|blu-ray|web-?dl|webrip/.test(t)) v += 4; if (/hevc|x265|h\.?265/.test(t)) v -= 6;
     const seeds = +((t.match(/👤\s*(\d+)/) || [])[1] || 0); const r = s.rate || {}; return v + Math.min(10, Math.log2(seeds + 1)) + (r.bonus || 0) / 3 - (r.failed ? 60 : 0) - (r.poor || (seeds < 3 && /👤/.test(t)) ? 15 : 0); };
   return list.slice().sort((a, b) => q(b) - q(a))[0];

@@ -44,13 +44,33 @@ FocusScope {
     Connections {
         target: Addons
         function onAddonsChanged() {
-            if (!page.discover) return
+            // The lists are made again: the remote stays on the one it was
+            // on (or in its place, if it is gone).
+            var i = list.currentIndex, on = page.installed[i]
+            page.installed = Addons.addons
+            if (!page.discover) {
+                for (var k = 0; on && k < page.installed.length; ++k)
+                    if (page.installed[k].transportUrl === on.transportUrl) i = k
+                page.stayAt(i)
+                return
+            }
             Addons.browse(function(l) {
-                var i = list.currentIndex
                 page.catalog = l
-                list.currentIndex = Math.min(i, l.length - 1)
+                page.stayAt(i)
             })
         }
+    }
+    property var installed: []
+    function stayAt(i) {
+        list.currentIndex = Math.max(0, Math.min(i, list.count - 1))
+        list.positionViewAtIndex(list.currentIndex, ListView.Contain)
+    }
+    // And on the same button: ▼ pressed twice moves the same one twice.
+    property string act: "up"
+    function change(url, what) {
+        act = what === "down" ? "down" : "up"
+        if (what === "remove") Addons.remove(url)
+        else Addons.move(url, what === "up" ? -1 : 1)
     }
     function installFromCatalog(item) {
         installing = true
@@ -60,7 +80,7 @@ FocusScope {
         })
     }
 
-    Component.onCompleted: list.forceActiveFocus()
+    Component.onCompleted: { installed = Addons.addons; list.forceActiveFocus() }
 
     function install() {
         var u = urlField.text.trim()
@@ -336,7 +356,7 @@ FocusScope {
     ListView {
         id: list
         anchors { top: filters.visible ? filters.bottom : tabs.bottom; topMargin: Theme.px(24); left: parent.left; leftMargin: Theme.px(Theme.phone ? 30 : 60); right: parent.right; rightMargin: Theme.px(Theme.phone ? 30 : 60); bottom: parent.bottom }
-        model: page.discover ? page.shown : Addons.addons
+        model: page.discover ? page.shown : page.installed
         clip: true
         spacing: Theme.px(12)
         keyNavigationEnabled: true
@@ -415,15 +435,16 @@ FocusScope {
                     id: upBtn
                     visible: !page.discover && !Theme.phone
                     text: "▲"
-                    focus: !page.discover
-                    onClicked: Addons.move(modelData.transportUrl, -1)
+                    focus: !page.discover && page.act !== "down"
+                    onClicked: page.change(modelData.transportUrl, "up")
                     KeyNavigation.right: downBtn
                 }
                 TvButton {
                     id: downBtn
                     visible: !page.discover && !Theme.phone
                     text: "▼"
-                    onClicked: Addons.move(modelData.transportUrl, 1)
+                    focus: !page.discover && page.act === "down"
+                    onClicked: page.change(modelData.transportUrl, "down")
                     KeyNavigation.left: upBtn
                     KeyNavigation.right: removeBtn.visible ? removeBtn : null
                 }
@@ -431,7 +452,7 @@ FocusScope {
                     id: removeBtn
                     visible: !page.discover && !modelData.protected
                     text: I18n.s.remove
-                    onClicked: Addons.remove(modelData.transportUrl)
+                    onClicked: page.change(modelData.transportUrl, "remove")
                     KeyNavigation.left: downBtn
                 }
             }

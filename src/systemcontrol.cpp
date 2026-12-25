@@ -487,6 +487,41 @@ void SystemControl::speedTest()
 
 bool SystemControl::filmLayer() { return MpvObject::layerSupported(); }
 
+QVariantMap SystemControl::video()
+{
+    static const QVariantMap known = [] {
+        // In words: "hevc hevc10 uhd av1 hdr weak screen=2160".
+        QString said = qEnvironmentVariable("PRIVATV_VIDEO");      // to try others on a PC
+        if (said.isEmpty()) {
+#if defined(Q_OS_ANDROID)
+            const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+            said = QJniObject::callStaticObjectMethod("pt/jimmy/tv/JimmyAndroid", "video", "(Landroid/content/Context;)Ljava/lang/String;",
+                                                      ctx.object()).toString();
+            if (said.isEmpty())
+                said = QStringLiteral("hevc hevc10 uhd");       // (not told: as most of today)
+#elif defined(Q_PROCESSOR_ARM)
+            // The box: a slow processor, and its decoder's pictures are
+            // copied one by one (too much for 4K).
+            said = qEnvironmentVariableIsSet("PRIVATV_V4L2REQUEST") ? QStringLiteral("weak hevc") : QStringLiteral("weak");
+#else
+            said = QStringLiteral("hevc hevc10 uhd av1");
+#endif
+        }
+        QVariantMap out{{"screen", 1080}};
+        for (const char *what : {"hevc", "hevc10", "uhd", "av1", "hdr", "weak"})
+            out.insert(QLatin1String(what), false);
+        for (const QString &w : said.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+            if (w.startsWith(QLatin1String("screen=")))
+                out["screen"] = w.mid(7).toInt();
+            else
+                out[w] = true;
+        }
+        qInfo("vídeo neste aparelho: %s", qPrintable(said));
+        return out;
+    }();
+    return known;
+}
+
 bool SystemControl::sendsToTv()
 {
 #ifdef Q_OS_ANDROID

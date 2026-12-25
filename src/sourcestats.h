@@ -19,7 +19,8 @@ public:
     ~SourceStats() override;
 
     // {bonus: points for the add-on's record (-30..15), poor: it hardly ever
-    // works, failed: this very source did not start in the last hours}.
+    // works, failed: this very source did not start in the last hours, slow:
+    // it did, or would have, but too slowly}.
     Q_INVOKABLE QVariantMap rate(const QString &addon, const QString &key) const;
     // How long to wait for a direct link of this add-on before trying the
     // next source: about three times what it usually takes here (12-25 s,
@@ -31,8 +32,16 @@ public:
     // It did not. Counted only when another one starts soon after: when
     // nothing works it is the internet, not the add-ons.
     Q_INVOKABLE void failed(const QString &addon, const QString &key);
-    // Too slow for the film: it kept stopping to load.
-    Q_INVOKABLE void stalled(const QString &addon, const QString &key);
+    // Too slow for the film: it kept stopping to load. `mbps`: what it takes.
+    Q_INVOKABLE void stalled(const QString &addon, const QString &key, double mbps);
+    // Left before it started, because another was ready sooner.
+    Q_INVOKABLE void late(const QString &addon, const QString &key);
+
+    // Mbps that films arrive at here (0: not known yet), from the best
+    // moments of the last ones. atLeast: it could be more (there was no
+    // need for it to come any faster).
+    Q_INVOKABLE double net() const { return m_net; }
+    Q_INVOKABLE void arrived(double mbps, bool atLeast);
 
     // What each TV's own player takes (DLNA): makers do not say it, and it
     // is found out by sending. {way: how to give it films (see
@@ -66,7 +75,8 @@ private:
     void save() const;
     static QString print(const QString &key);
     QHash<QString, Addon> m_addons;
-    QHash<QString, qint64> m_failed;            // fingerprint -> when
+    QHash<QString, qint64> m_failed, m_slow;    // fingerprint -> when
+    double m_net = 0;
     QHash<QString, Tv> m_tvs;                   // by fingerprint
     QList<Miss> m_misses;                       // not counted yet
     QTimer m_save;

@@ -9,6 +9,7 @@
 #include <QJsonObject>
 
 static constexpr qint64 kFailedFor = 12ll * 3600 * 1000;
+static constexpr qint64 kSlowFor = 6ll * 3600 * 1000;
 static constexpr qint64 kTvFor = 30ll * 24 * 3600 * 1000;  // (TVs are updated)
 static constexpr double kFade = 0.96;       // the last fifty or so count
 
@@ -49,6 +50,11 @@ void SourceStats::load()
     for (auto it = failed.begin(); it != failed.end(); ++it)
         if (now() - qint64(it.value().toDouble()) < kFailedFor)
             m_failed.insert(it.key(), qint64(it.value().toDouble()));
+    const QJsonObject slow = o["slow"].toObject();
+    for (auto it = slow.begin(); it != slow.end(); ++it)
+        if (now() - qint64(it.value().toDouble()) < kSlowFor)
+            m_slow.insert(it.key(), qint64(it.value().toDouble()));
+    m_net = qBound(0.0, o["net"].toDouble(), 2000.0);
     const QJsonObject tvs = o["tvs"].toObject();
     for (auto it = tvs.begin(); it != tvs.end(); ++it) {
         const QJsonObject t = it.value().toObject();
@@ -64,12 +70,15 @@ void SourceStats::load()
 
 void SourceStats::save() const
 {
-    QJsonObject addons, failed;
+    QJsonObject addons, failed, slow;
     for (auto it = m_addons.begin(); it != m_addons.end(); ++it)
         addons.insert(it.key(), QJsonObject{{"ok", it->ok}, {"bad", it->bad}, {"stalls", it->stalls}, {"secs", it->secs}});
     for (auto it = m_failed.begin(); it != m_failed.end(); ++it)
         if (now() - it.value() < kFailedFor)
             failed.insert(it.key(), double(it.value()));
+    for (auto it = m_slow.begin(); it != m_slow.end(); ++it)
+        if (now() - it.value() < kSlowFor)
+            slow.insert(it.key(), double(it.value()));
     QJsonObject tvs;
     for (auto it = m_tvs.begin(); it != m_tvs.end(); ++it) {
         QJsonObject bad;
@@ -79,7 +88,7 @@ void SourceStats::save() const
         tvs.insert(it.key(), QJsonObject{{"way", it->way}, {"inside", it->inside}, {"notInside", double(it->notInside)}, {"bad", bad},
                                          {"good", QJsonArray::fromStringList(it->good)}});
     }
-    Paths::write(file(), QJsonDocument(QJsonObject{{"addons", addons}, {"failed", failed}, {"tvs", tvs}}).toJson(QJsonDocument::Compact));
+    Paths::write(file(), QJsonDocument(QJsonObject{{"addons", addons}, {"failed", failed}, {"slow", slow}, {"net", m_net}, {"tvs", tvs}}).toJson(QJsonDocument::Compact));
 }
 
 QVariantMap SourceStats::tv(const QString &id) const
@@ -130,9 +139,11 @@ void SourceStats::setTvWay(const QString &id, const QString &way)
 
 QVariantMap SourceStats::rate(const QString &addon, const QString &key) const
 {
-    QVariantMap out{{"bonus", 0.0}, {"poor", false}, {"failed", false}};
+    QVariantMap out{{"bonus", 0.0}, {"poor", false}, {"failed", false}, {"slow", false}};
     const auto f = m_failed.constFind(print(key));
     out["failed"] = !key.isEmpty() && f != m_failed.constEnd() && now() - f.value() < kFailedFor;
+    const auto s = m_slow.constFind(print(key));
+    out["slow"] = !key.isEmpty() && s != m_slow.constEnd() && now() - s.value() < kSlowFor;
     const auto it = m_addons.constFind(addon);
     if (it == m_addons.constEnd())
         return out;
@@ -194,12 +205,32 @@ void SourceStats::failed(const QString &addon, const QString &key)
         m_misses.removeFirst();
 }
 
-void SourceStats::stalled(const QString &addon, const QString &key)
+void SourceStats::stalled(const QString &addon, const QString &key, double mbps)
 {
     if (addon.isEmpty())
         return;
     m_addons[addon].stalls += 1;
-    if (!key.isEmpty())
-        m_failed.insert(print(key), now());
+    // (That much did not get here, whatever the best moments were.)
+    if (mbps > 1)
+        m_net = m_net > 0 ? qMin(m_net, mbps) : mbps;
+    late(addon, key);
+}
+
+void SourceStats::late(const QString &addon, const QString &key)
+{
+    if (addon.isEmpty() || key.isEmpty())
+        return;
+    if (m_slow.size() > 400)
+        m_slow.clear();
+    m_slow.insert(print(key), now());
+    m_save.start();
+}
+
+void SourceStats::arrived(double mbps, bool atLeast)
+{
+    if (!(mbps > 0.5) || (atLeast && mbps <= qMax(25.0, m_net)))
+        return;
+    // Quickly up (it can do it), slowly down (that place may be the slow one).
+    m_net = m_net <= 0 ? mbps : mbps > m_net ? (m_net + mbps) / 2 : m_net * 0.85 + mbps * 0.15;
     m_save.start();
 }

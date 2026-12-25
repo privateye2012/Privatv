@@ -1,4 +1,5 @@
 #include "addonmanager.h"
+#include "filmnet.h"
 #include "paths.h"
 #include "settings.h"
 #include "tmdb.h"
@@ -1234,6 +1235,54 @@ void AddonManager::loadStreams(const QString &type, const QString &videoId, std:
     }
     if (*pending == 0)
         QTimer::singleShot(0, this, finish);
+}
+
+void AddonManager::checkLink(const QString &url, const QStringList &headers, const QJSValue &callback)
+{
+    QJSValue cb = callback;
+    if (!QUrl(url).scheme().startsWith(QLatin1String("http"))) {
+        QTimer::singleShot(0, this, [this, cb] { call(cb, {true}); });      // (only by opening it)
+        return;
+    }
+    QNetworkRequest req = FilmNet::request(QUrl(url), headers, "bytes=0-4095");
+    req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+    req.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
+    QNetworkReply *reply = m_nam->get(req);
+    reply->setReadBufferSize(64 * 1024);        // (some send it whole)
+    auto told = std::make_shared<bool>(false);
+    auto tell = [this, reply, cb, told](bool good) {
+        if (std::exchange(*told, true))
+            return;
+        reply->deleteLater();
+        if (!reply->isFinished())
+            reply->abort();
+        call(cb, {good});
+    };
+    auto look = [reply, tell](bool over) {
+        const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (over && reply->error() == QNetworkReply::InsecureRedirectError)
+            return tell(true);              // (the player follows it; only not from here)
+        if (code < 200 || code >= 300)
+            return over ? tell(false) : void();
+        const QByteArray start = reply->peek(4096);
+        if (start.size() < 512 && !over)
+            return;
+        // A page that says what went wrong is no film; and a film is not
+        // that small (they send a few seconds that say it).
+        const QString type = reply->header(QNetworkRequest::ContentTypeHeader).toString().toLower();
+        const QByteArray range = reply->rawHeader("Content-Range");
+        const qint64 whole = code == 206 && range.contains('/') ? range.mid(range.lastIndexOf('/') + 1).toLongLong()
+                           : code == 200 ? reply->header(QNetworkRequest::ContentLengthHeader).toLongLong() : 0;
+        const QByteArray text = start.left(512).trimmed().toLower();
+        if (text.startsWith("#extm3u") || text.contains("<mpd"))      // (a list of pieces: small, and a film)
+            return tell(true);
+        const bool page = type.startsWith(QLatin1String("text/html")) || type.contains(QLatin1String("json"))
+                          || text.startsWith("<!doctype") || text.startsWith("<html") || text.startsWith('{');
+        tell(!start.isEmpty() && !page && !(whole > 0 && whole < 4 * 1024 * 1024));
+    };
+    connect(reply, &QNetworkReply::readyRead, this, [look] { look(false); });
+    connect(reply, &QNetworkReply::finished, this, [look] { look(true); });
+    QTimer::singleShot(9000, reply, [tell] { tell(false); });
 }
 
 void AddonManager::loadSubtitles(const QString &type, const QString &videoId, const QJSValue &callback)

@@ -4,7 +4,8 @@ import PrivaTV.Core
 import "Sources.js" as Sources
 
 // The sources of a movie (or episode) as a row of cards: ← → to choose,
-// OK to play. Light sources for the box come first; 4K / HEVC are marked.
+// OK to play. In the order in which the app itself would try them: the best
+// first, whatever its quality; what this device cannot decode is marked.
 FocusScope {
     id: row
     property var meta: ({})
@@ -26,9 +27,6 @@ FocusScope {
     height: vertical ? heading.height + (filters.visible ? filters.height : 0) + lv.contentHeight + lv.topMargin + Theme.px(10)
                      : Theme.px(262)
 
-    // Quality, size and seeders of a source, and its score (Sources.js).
-    function describe(s) { return Sources.describe(s, meta.type === "series", SourceStats.rate(s.addonName, s.key || "")) }
-
     // The source used last time for this title/episode (Continuar a ver):
     // the row lands on it, so it is clear which one was playing.
     property var last: ({})
@@ -37,12 +35,15 @@ FocusScope {
         if (!last.url) return false
         // Same link and same card (some add-ons share one link between
         // several entries), or the same card with a refreshed link.
-        return s.name === last.name && s.addonName === last.addonName && (s.url === last.url || s.title === last.title)
+        return last.key && s.key ? s.key === last.key
+             : s.name === last.name && s.addonName === last.addonName && (s.url === last.url || s.title === last.title)
     }
 
     property int generation: 0
     function load() {
         var gen = ++generation
+        var how = { episode: meta && meta.type === "series", minutes: Sources.minutes(meta ? meta.runtime : ""), power: System.video,
+                    net: SourceStats.net() || System.speedMbps, langs: Settings.values.audioLang }
         sources = []
         done = false
         var l = meta && meta.id ? Library.lastSource(meta.id) : ({})
@@ -52,17 +53,9 @@ FocusScope {
         Addons.loadStreams(meta.type, videoId, function(group) {
             if (gen !== row.generation) return
             var list = row.sources.slice()
-            for (var i = 0; i < group.streams.length; ++i) {
-                var s = group.streams[i]
-                var src = { addonName: group.addonName, name: s.name || "", title: s.title || "",
-                            url: s.url, kind: s.kind, headers: s.headers || [],
-                            key: s.key || "", size: s.size || 0, file: s.file || "", binge: s.binge || "" }
-                src.q = describe(src)
-                list.push(src)
-            }
-            // 720p first (lightest good picture for the box), then 1080p, then
-            // 4K; unknown and low quality last. Inside each: seeders and size.
-            Sources.sort(list)
+            for (var i = 0; i < group.streams.length; ++i)
+                list.push(Sources.make(group, group.streams[i], how, SourceStats.rate(group.addonName, group.streams[i].key || "")))
+            list = Sources.sort(list)
             // Keep the one under focus where it is while more arrive.
             var cur = list.length && lv.currentIndex >= 0 && row.shown[lv.currentIndex] ? row.shown[lv.currentIndex].url : ""
             row.sources = list
@@ -77,6 +70,12 @@ FocusScope {
     }
     onVideoIdChanged: Qt.callLater(load)
     Component.onCompleted: Qt.callLater(load)
+    // An add-on installed (or taken out) meanwhile: its sources too.
+    Connections {
+        target: Addons
+        function onAddonsChanged() { refresh.restart() }
+    }
+    Timer { id: refresh; interval: 500; onTriggered: row.load() }
 
     // Warm up the source under focus (the best one at first): when OK is
     // pressed the torrent already has its metadata and first megabytes.
@@ -93,8 +92,8 @@ FocusScope {
         var s = shown[i]
         if (!s) return
         if (meta && meta.id)
-            Library.rememberSource(meta.id, { videoId: videoId, url: s.url, name: s.name, title: s.title, addonName: s.addonName, binge: s.binge })
-        last = { videoId: videoId, url: s.url, name: s.name, title: s.title, addonName: s.addonName }
+            Library.rememberSource(meta.id, { videoId: videoId, url: s.url, name: s.name, title: s.title, addonName: s.addonName, binge: s.binge, key: s.key })
+        last = { videoId: videoId, url: s.url, name: s.name, title: s.title, addonName: s.addonName, key: s.key }
         Theme.nav.play({
             url: s.url,
             headers: s.headers,
@@ -218,8 +217,7 @@ FocusScope {
                     Text {
                         textFormat: Text.PlainText
                         anchors.baseline: parent.children[0].baseline
-                        visible: !card.q.cam && (card.q.res === "720p" || card.q.res === "1080p" || card.q.res === "4K")
-                                 && (index === 0 || row.shown[index - 1].q.res !== card.q.res)
+                        visible: index === 0 && !card.q.cam && !card.q.failed && !card.q.weak
                         text: "★ " + I18n.s.sourceBest
                         color: card.sel ? Theme.accent : Theme.accent2
                         font.pixelSize: Theme.fs(17); font.bold: true

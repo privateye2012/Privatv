@@ -10,6 +10,7 @@
 #include <QScreen>
 #include <QCursor>
 #include <QMouseEvent>
+#include <QThreadPool>
 #include <QTimer>
 #include <QDir>
 #include <QStorageInfo>
@@ -234,6 +235,9 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Dlna", dlna);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "SourceStats", sources);
     auto *system = new SystemControl(&app);
+    // Asking the device what it decodes takes a moment: before "Ver", and not
+    // where the screen would wait for it.
+    QTimer::singleShot(3000, &app, [] { QThreadPool::globalInstance()->start([] { SystemControl::video(); }); });
     QObject::connect(system, &SystemControl::temperatureChanged, torrents, [system, torrents] { torrents->setHot(system->hot()); });
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "System", system);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Updater", new Updater(settings, &app));

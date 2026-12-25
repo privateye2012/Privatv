@@ -81,6 +81,9 @@ public:
                                  const QJSValue &onGroup, const QJSValue &onDone);
     // None of them worked: ask the add-ons again next time.
     Q_INVOKABLE void forgetStreams(const QString &type, const QString &videoId) { m_streams.remove(type + QLatin1Char('|') + videoId); }
+    // Whether a direct link has a film to give right now, without fetching
+    // it: calls back with true or false in some seconds at most.
+    Q_INVOKABLE void checkLink(const QString &url, const QStringList &headers, const QJSValue &callback);
     Q_INVOKABLE void loadSubtitles(const QString &type, const QString &videoId, const QJSValue &callback);
     // The same, telling the add-ons the file's name and size (as Stremio
     // does): OpenSubtitles then also finds subtitles made for that release.

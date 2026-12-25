@@ -20,6 +20,10 @@ class SystemControl : public QObject
     Q_PROPERTY(bool sendsToTv READ sendsToTv CONSTANT)
     // An Android TV: a film is on a layer of its own, under the app's.
     Q_PROPERTY(bool filmLayer READ filmLayer CONSTANT)
+    // What the device's own decoder takes, and what its screen shows: {hevc,
+    // hevc10, uhd, av1, hdr, screen: lines, weak: a slow box}. The choice of
+    // sources (Sources.js) counts on it.
+    Q_PROPERTY(QVariantMap video READ video CONSTANT)
     Q_PROPERTY(bool wifiAvailable READ wifiAvailable CONSTANT)
     Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY wifiChanged)
     Q_PROPERTY(bool wifiBusy READ wifiBusy NOTIFY wifiChanged)
@@ -43,6 +47,7 @@ public:
     static bool touchScreen();
     static bool sendsToTv();
     static bool filmLayer();
+    static QVariantMap video();
     int temperature() const { return m_temp; }
     bool hot() const { return m_temp >= 80; }
     QString speedState() const { return m_speedState; }

@@ -129,70 +129,136 @@ FocusScope {
     property string quality: Settings.values.quality || "auto"
     // (a choice made in the player overrides this for the current film only)
 
+    // Of this search: since when, the ones that did not open, how many times
+    // each add-on failed, and the ones left behind for being slow (tried
+    // once more, with more patience, if nothing else opens).
+    property real searchSince: 0
+    property var dead: ({})
+    property var misses: ({})
+    property var late: ({})
+    property bool secondRound: false
+    function newSearch() {
+        searchSince = Date.now()
+        tried = ({}); dead = ({}); misses = ({}); late = ({})
+        triedCount = 0
+        secondRound = false
+        fallback = null
+        hunt = null
+        spare = null; spareReady = false
+    }
+
     function findSources() {
         var gen = ++srcGen
-        candidates = []; current = null; tried = ({}); triedCount = 0; sourcesDone = false
-        spare = null
+        candidates = []; current = null; sourcesDone = false; waitingMore = false
+        newSearch()
+        earlyTimer.stop(); pickTimer.stop()
         var last = Library.lastSource(meta.id || "")
         binge = last && last.videoId !== videoId && last.binge ? last.binge : ""
         // Already found while the previous episode was ending.
         if (preNext && preNext.videoId === videoId && preNext.done && preNext.list.length) {
-            candidates = Sources.forQuality(preNext.list, quality, binge)
+            candidates = inOrder(preNext.list)
             preNext = null
             sourcesDone = true
             startNext()
             return
         }
-        var series = meta.type === "series"
         if (!last || last.videoId !== videoId) last = null
         Addons.loadStreams(meta.type, videoId, function(group) {
             if (gen !== page.srcGen) return
-            var list = page.candidates.slice()
+            var list = page.candidates.slice(), again = null
             for (var i = 0; i < group.streams.length; ++i) {
-                var s = group.streams[i]
-                var src = page.sourceFrom(group, s, series)
+                var src = page.sourceFrom(group, group.streams[i])
                 list.push(src)
-                // The source used last time for this episode: straight away.
-                if (!page.current && last && src.url === last.url && !src.q.failed) { page.candidates = Sources.forQuality(list, page.quality, page.binge); page.playSource(src); }
+                // The source it was seen with: straight away. (Unless another
+                // quality was chosen in the settings since, or it went badly.)
+                if (last && (last.key ? src.key === last.key : src.url === last.url) && !src.q.failed && !src.q.slow && !src.q.cam
+                    && (page.quality === "auto" || src.q.res === page.quality)) again = src
             }
-            page.candidates = Sources.forQuality(list, page.quality, page.binge)
-            if (!page.current && page.waitingMore) page.startNext()
+            page.candidates = page.inOrder(list)
+            if (page.current) return
+            if (again) page.playSource(again)
+            else if (page.waitingMore) page.startNext()
             // A very good one already: only a moment more for a better one.
-            else if (!page.current && !earlyTimer.running && Sources.excellent(page.candidates[0], page.quality, page.binge)) earlyTimer.start()
+            else if (!earlyTimer.running && Sources.excellent(page.candidates[0], page.quality, page.binge)) earlyTimer.start()
+            // (The others had their time, and this is the first good one.)
+            else if (page.pickRounds > 0 && Sources.good(page.candidates[0], page.quality)) page.startNext()
         }, function() {
             if (gen !== page.srcGen) return
             page.sourcesDone = true
             if (!page.current) page.startNext()
         })
+        pickRounds = 0
         pickTimer.restart()
     }
-    // Sources keep arriving for a few seconds: start with the best so far.
+    function inOrder(list) { return Sources.forQuality(list, quality, binge, misses) }
+    // Sources keep arriving for some seconds: the best so far starts, if it
+    // is a good one; if not, the slower add-ons have a little longer.
+    property int pickRounds: 0
     Timer {
         id: pickTimer
         interval: 4500
-        onTriggered: if (page.auto && !page.current && page.candidates.length) page.startNext()
+        onTriggered: {
+            if (!page.auto || page.current) return
+            page.pickRounds += 1
+            if (page.pickRounds < 2 && !Sources.good(page.candidates[0], page.quality)) { restart(); return }
+            if (page.candidates.length) page.startNext()
+        }
     }
     Timer {
         id: earlyTimer
-        interval: 1100
+        interval: 1500
         onTriggered: if (page.auto && !page.current && page.candidates.length) page.startNext()
     }
     property bool waitingMore: false
     function isTried(s) { return !!tried[Sources.keyOf(s)] }
+    function nextOne() {
+        for (var i = 0; i < candidates.length; ++i) if (!isTried(candidates[i])) return candidates[i]
+        return null
+    }
     function startNext() {
-        for (var i = 0; i < candidates.length; ++i)
-            if (!isTried(candidates[i])) { playSource(candidates[i]); return }
+        var spent = (Date.now() - searchSince) / 1000
+        // Nobody waits for ever: when so many did not open it is something
+        // else (the network, an account), and it is better to say so.
+        var enough = !fallback && ((triedCount >= 5 && spent > 90) || triedCount >= 20)
+        var next = enough ? null : nextOne()
+        if (next) { playSource(next); return }
         // (None of these is playing: the next add-on to answer starts.)
-        if (!sourcesDone) { waitingMore = true; current = null; return }
+        if (!sourcesDone && !enough) { waitingMore = true; current = null; return }
         waitingMore = false
+        // The slow ones once more: now there is time for them.
+        if (!secondRound && !enough && Object.keys(late).length) {
+            secondRound = true
+            var t = tried
+            for (var k in late) delete t[k]
+            tried = t
+            startNext()
+            return
+        }
+        giveUp()
+    }
+    function giveUp() {
+        mpv.stop()
         errorText = candidates.length ? I18n.s.autoNoneWorked : I18n.s.noStreams
         Addons.forgetStreams(meta.type || "", videoId)
         showControls()
     }
+    // After "none opened": everything from the beginning. (One chosen by
+    // hand that does not open: the app chooses.)
+    readonly property bool canRetry: errorText !== "" && !isLive && !isTrailer && !!meta.id && !!videoId
+    function retryAll() {
+        if (!canRetry) return
+        errorText = ""
+        keepPlace()
+        auto = true
+        chosen = null
+        retried = false
+        toVideo()
+        findSources()
+    }
     function playSource(src) {
         waitingMore = false
         var t = tried; t[Sources.keyOf(src)] = true; tried = t
-        if (spare && Sources.keyOf(spare) === Sources.keyOf(src)) spare = null
+        spare = null; spareReady = false
         triedCount += 1
         current = src
         url = src.url
@@ -200,8 +266,10 @@ FocusScope {
         torrent = src.kind === "torrent"
         torrentStats = ({})
         sourceSince = Date.now()
-        if (meta.id)
-            Library.rememberSource(meta.id, { videoId: videoId, url: src.url, name: src.name, title: src.title, addonName: src.addonName, binge: src.binge })
+        stalls = []
+        // (For Definições → Sobre → Diagnóstico.)
+        console.info("fonte " + triedCount + " de " + candidates.length + ": " + (src.q.res || "?") + " " + src.q.rip + ", " + Math.round(src.q.score)
+                     + " pontos, " + src.kind + ", " + src.addonName + (quality !== "auto" ? ", pedida em " + quality : ""))
         load(src.url, src.headers)
     }
     // Where the next one is to begin: where the film was, or where the one
@@ -211,13 +279,43 @@ FocusScope {
         if (started && mpv.position > 5) resumeAt = mpv.position
         else if (!started && resumeAt <= 0 && askedAt > 0) resumeAt = askedAt
     }
-    function tryNext() {
+    // The one now does not serve: it did not open, or no picture came of it.
+    // why: "ready": it may yet open, but another one is ready; "slow": it
+    // took too long.
+    function tryNext(why) {
         if (!auto) return false
-        if (current && !started) SourceStats.failed(current.addonName, current.key)
-        var left = candidates.some(function(c) { return !isTried(c) })
-        if (!left && sourcesDone) return false
         keepPlace()
-        Theme.nav.toast(I18n.s.autoTryingNext)
+        if (current && (!started || !mpv.videoReady)) {
+            var k = Sources.keyOf(current), m = misses
+            console.info("fonte que não serviu (" + (why || (started ? "sem imagem" : "não abriu")) + ") ao fim de " + Math.round((Date.now() - sourceSince) / 1000) + " s")
+            if (why === "ready") SourceStats.late(current.addonName, current.key)
+            else SourceStats.failed(current.addonName, current.key)
+            if (why) late[k] = true
+            else { dead[k] = true; delete late[k] }
+            m[current.addonName] = (m[current.addonName] || 0) + 1
+            misses = m
+            // Another quality was asked for, and it does not open: back to
+            // the one that was playing.
+            if (fallback) {
+                var back = fallback
+                fallback = null
+                quality = back.quality
+                candidates = inOrder(candidates)
+                Theme.nav.toast(I18n.s.qualityNotNow.replace("%1", current.q.res || "?"))
+                playSource(back.src)
+                return true
+            }
+            candidates = inOrder(candidates)
+        } else if (current) {
+            // (It was playing, and broke: a new search.)
+            var gone = dead
+            gone[Sources.keyOf(current)] = true
+            newSearch()
+            dead = gone
+            for (var g in gone) tried[g] = true
+            Theme.nav.toast(I18n.s.autoTryingNext)
+        }
+        if (!nextOne() && sourcesDone && (secondRound || !Object.keys(late).length)) return false
         startNext()
         return true
     }
@@ -228,52 +326,104 @@ FocusScope {
         onTriggered: {
             var secs = (Date.now() - page.sourceSince) / 1000
             var st = page.torrentStats || {}
+            var wait = page.secondRound || !page.hasOther() ? 40 : SourceStats.patience(page.current.addonName)
             var stuck = page.torrent
                 ? (secs > 25 && !st.hasMetadata) || (secs > 35 && !(st.peers > 0)) || secs > 75
-                : secs > (page.current && page.hasOther() ? SourceStats.patience(page.current.addonName) : 30)
+                : secs > wait
             // Slow to start: the next one gets ready meanwhile, and takes
             // over as soon as it is while this one still has nothing.
-            if (!stuck && secs > 6) {
+            if (!stuck && secs > 4 && !page.secondRound) {
                 if (!page.spare) page.readySpare()
-                else if (page.torrent && secs > 12 && !st.hasMetadata) {
-                    var other = Torrents.stats(page.spare.url) || {}
-                    stuck = !!other.hasMetadata && other.peers > 0
+                else {
+                    var other = page.spare.kind === "torrent" ? Torrents.stats(page.spare.url) || {} : null
+                    if (other ? other.hasMetadata && other.peers > 0 : page.spareReady)
+                        stuck = page.torrent ? (secs > 12 && !st.hasMetadata) || secs > 30 : secs > Math.max(8, wait * 0.55)
                 }
+                if (stuck) { page.tryNext("ready"); return }
             }
-            if (stuck) page.tryNext()
+            if (stuck && !page.tryNext(page.torrent || page.secondRound ? "" : "slow")) page.giveUp()
         }
     }
-    // The next source to try, when it is a torrent (a direct link needs no
-    // preparing): it looks for people to download from while it waits.
+    // The next source to try gets ready while it waits: a torrent looks for
+    // people to download from; a direct link is asked whether it is there.
     property var spare: null
+    property bool spareReady: false
     function hasOther() { return candidates.some(function(c) { return !isTried(c) && !c.q.cam && !c.q.failed && !c.q.weak }) }
     function readySpare() {
-        var next = candidates.filter(function(c) { return !isTried(c) })[0]
-        if (!next || next.kind !== "torrent" || next.q.cam) return
+        var next = nextOne()
+        if (!next || next.q.cam) return
         spare = next
-        Torrents.warmSpare(next.url)
+        spareReady = false
+        if (next.kind === "torrent") { Torrents.warmSpare(next.url); return }
+        Addons.checkLink(next.url, next.headers, function(good) {
+            if (page.spare !== next) return
+            if (good) { page.spareReady = true; return }
+            // Not there: the one after it.
+            page.setAside(next)
+            page.spare = null
+        })
     }
-    // It opened: remembered for the next choices (and the spare is let go).
+    // Asked, and it has no film to give.
+    function setAside(src) {
+        SourceStats.failed(src.addonName, src.key)
+        dead[Sources.keyOf(src)] = true
+        var t = tried; t[Sources.keyOf(src)] = true; tried = t
+    }
+    // It opened: remembered for the next choices and for next time (and the
+    // spare is let go).
     function sourceStarted() {
         var from = current || chosen
         if (from && from.addonName) SourceStats.started(from.addonName, from.key || "", (Date.now() - sourceSince) / 1000)
-        spare = null
+        if (current && meta.id)
+            Library.rememberSource(meta.id, { videoId: videoId, url: current.url, name: current.name, title: current.title,
+                                              addonName: current.addonName, binge: current.binge, key: current.key })
+        spare = null; spareReady = false
         Torrents.dropSpare()
+        speedTimer.measures = 0
     }
-    // Stalling a lot (3 stops in 3 minutes, or one of more than 20 s):
-    // go down a quality (4K → 1080p → 720p) from the same point.
+    // Opened, but it is a few seconds that say that something is wrong (an
+    // account that ended, "downloading"...) in the film's place.
+    function isClip(length) { return !isLive && !isTrailer && !!meta.id && Sources.tooShort(length, meta.runtime) }
+    // What arrives here, from the film's first seconds: it comes as fast as
+    // it can, to have some of it ahead. (Once it has, only as fast as it is
+    // seen: that says nothing of what the connection could do.)
+    Timer {
+        id: speedTimer
+        property int measures: -1
+        property real best: 0
+        property real busy: 0           // while it was still short of it
+        property int busyFor: 0
+        interval: 1000; repeat: true
+        running: page.started && !page.torrent && !page.isLive && !page.isTrailer && measures >= 0 && measures < 12
+        onTriggered: {
+            if (!measures) { best = 0; busy = 0; busyFor = 0 }
+            measures += 1
+            var over = measures >= 12
+            var hungry = mpv.cachedUntil - mpv.position < (Settings.values.cacheSecs || 30) * 0.6
+            mpv.ask("cache-speed", function(v) {
+                var mbps = v > 0 ? v * 8 / 1e6 : 0
+                speedTimer.best = Math.max(speedTimer.best, mbps)
+                if (hungry) { speedTimer.busy = Math.max(speedTimer.busy, mbps); speedTimer.busyFor += 1 }
+                if (over) SourceStats.arrived(speedTimer.busyFor >= 3 ? speedTimer.busy : speedTimer.best, speedTimer.busyFor < 3)
+            })
+        }
+    }
+    // Stalling a lot (3 stops in 3 minutes, or one of more than 20 s): a
+    // lighter one, from the same point. (To stop right after moving in the
+    // film or opening it is natural, and does not count.)
     property var stalls: []
     property bool wasBuffering: false
     property real stallSince: 0
     Connections {
         target: mpv
+        function onVideoReadyChanged() { if (mpv.videoReady) page.fallback = null }
         function onBufferingChanged() {
             var b = mpv.buffering
             if (b === page.wasBuffering) return
             page.wasBuffering = b
             var now = Date.now()
             page.stallSince = now
-            if (!b || !page.auto || !page.ready || page.gameOn) return
+            if (!b || !page.auto || !page.ready || page.gameOn || mpv.sinceJump() < 10) return
             page.stalls = page.stalls.filter(function(t) { return now - t < 180000 }).concat([now])
             if (page.stalls.length >= 3) page.stepDown()
         }
@@ -283,41 +433,94 @@ FocusScope {
         running: page.auto && mpv.buffering && page.ready && !page.gameOn && !mpv.paused
         // (Waiting for OK in the game is no stall: the time counts from here.)
         onRunningChanged: if (running) page.stallSince = Date.now()
-        onTriggered: if (Date.now() - page.stallSince > 20000) page.stepDown()
+        onTriggered: if (Date.now() - page.stallSince > 20000 && mpv.sinceJump() > 20) page.stepDown()
     }
     function stepDown() {
-        if (!current) return false
-        var rank = { "4K": 3, "1080p": 2, "": 1.5, "720p": 1, "SD": 0 }
-        var cur = rank[current.q.res]
-        for (var i = 0; i < candidates.length; ++i) {
-            var c = candidates[i]
-            if (isTried(c) || c.q.cam || c.q.failed || !(rank[c.q.res] < cur)) continue
-            // The best one of the next quality down (candidates are in order).
-            var next = c.q.res
-            var pick = candidates.filter(function(x) { return x.q.res === next && !isTried(x) && !x.q.cam && !x.q.failed })[0]
-            SourceStats.stalled(current.addonName, current.key)
-            stalls = []
-            stallSince = Date.now()
-            if (started && mpv.position > 5) resumeAt = mpv.position
-            saveProgress()
-            Theme.nav.toast(I18n.s.qualityDown.replace("%1", current.q.res || "?").replace("%2", next || "?"))
-            playSource(pick)
-            return true
-        }
-        return false
+        if (!current || hunt) return
+        stalls = []
+        stallSince = Date.now()
+        SourceStats.stalled(current.addonName, current.key, current.q.need)
+        look(Sources.lighter(candidates, current, quality), "stall", "")
     }
 
-    // The person picked a quality in the player.
-    function setQuality(q) {
-        quality = q   // only for this film; the default is in Settings
-        candidates = Sources.forQuality(candidates, q, binge)
-        closeMenu()
-        if (q === "auto" || (current && current.q.res === q)) return
-        if (started && mpv.position > 5) resumeAt = mpv.position
+    // Another source while this one plays: the film only changes to one that
+    // is there, and goes on as it is when none answers.
+    // {list: still to ask, now, why: "stall" or "quality", quality, since}
+    property var hunt: null
+    property var fallback: null             // {src, quality}: to go back to
+    function look(list, why, q) {
+        list = list.filter(function(c) { return !page.dead[Sources.keyOf(c)] && !c.q.cam && (!page.current || Sources.keyOf(c) !== Sources.keyOf(page.current)) })
+        hunt = { list: list.slice(0, 6), now: null, why: why, quality: q, since: 0, begun: Date.now() }
+        lookNext()
+    }
+    function lookNext() {
+        var h = hunt
+        if (!h) return
+        h.now = Date.now() - h.begun < 40000 ? h.list.shift() || null : null
+        h.since = Date.now()
+        hunt = h
+        if (!h.now) {
+            hunt = null
+            if (h.why !== "quality") return
+            if (h.quality === "auto") { quality = "auto"; candidates = inOrder(candidates) }      // (this one is the best)
+            else Theme.nav.toast(I18n.s.qualityNotNow.replace("%1", h.quality === "SD" ? I18n.s.qualitySD : h.quality))
+            return
+        }
+        if (h.now.kind === "torrent") { Torrents.warmSpare(h.now.url); return }
+        var src = h.now
+        Addons.checkLink(src.url, src.headers, function(good) {
+            if (page.hunt !== h || h.now !== src || page.leaving) return
+            if (good) { page.changeTo(src); return }
+            page.dead[Sources.keyOf(src)] = true
+            page.lookNext()
+        })
+    }
+    Timer {
+        interval: 1000; repeat: true
+        running: page.hunt !== null
+        onTriggered: {
+            var h = page.hunt
+            if (!h || !h.now || h.now.kind !== "torrent") return
+            var st = Torrents.stats(h.now.url) || {}
+            if (st.hasMetadata && st.peers > 0) page.changeTo(h.now)
+            else if (Date.now() - h.since > 15000) { Torrents.dropSpare(); page.lookNext() }
+        }
+    }
+    function changeTo(src) {
+        var h = hunt, from = current
+        hunt = null
+        keepPlace()
         saveProgress()
-        tried = ({})
-        triedCount = 0
-        startNext()
+        fallback = from ? { src: from, quality: h.why === "quality" ? h.before : quality } : null
+        if (h.why === "quality") { quality = h.quality; candidates = inOrder(candidates) }
+        else Theme.nav.toast(from && from.q.res !== src.q.res ? I18n.s.qualityDown.replace("%1", from.q.res || "?").replace("%2", src.q.res || "?")
+                                                             : I18n.s.autoTryingNext)
+        playSource(src)
+    }
+
+    // The person picked a quality in the player (only for this film; the
+    // default is in Settings).
+    function setQuality(q) {
+        closeMenu()
+        if (q === quality && !hunt && (q === "auto" || (current && current.q.res === q))) return
+        var before = hunt && hunt.why === "quality" ? hunt.before : quality
+        hunt = null
+        // Nothing playing yet, or this is what is playing: only the order.
+        if (!started || (q !== "auto" && current && current.q.res === q)) {
+            quality = q
+            candidates = inOrder(candidates)
+            if (!started && current && q !== "auto" && current.q.res !== q && candidates.some(function(c) { return c.q.res === q && !page.isTried(c) })) { keepPlace(); startNext() }
+            return
+        }
+        var list = Sources.forQuality(candidates, q, binge, misses).filter(function(c) { return q === "auto" || c.q.res === q })
+        if (q === "auto") {
+            // Only for a better one than this.
+            var at = current ? list.map(Sources.keyOf).indexOf(Sources.keyOf(current)) : -1
+            if (at >= 0) list = list.slice(0, at)
+            if (!list.length) { quality = q; candidates = inOrder(candidates); return }
+        } else Theme.nav.toast(I18n.s.qualityLooking.replace("%1", q === "SD" ? I18n.s.qualitySD : q))
+        look(list, "quality", q)
+        if (hunt) hunt.before = before
     }
 
     function load(u, hdrs) {
@@ -345,6 +548,7 @@ FocusScope {
     function saveProgress() {
         // (Left for the next episode: already saved as seen.)
         if (leaving || isLive || isTrailer || !meta.id || mpv.duration <= 0 || meta.type === "tv") return      // (a channel has no "where I was")
+        if (isClip(mpv.duration)) return
         Library.saveProgress(meta, videoId, videoTitle, mpv.position, mpv.duration)
     }
 
@@ -890,8 +1094,13 @@ FocusScope {
         ownLayer: Settings.values.filmPlace !== "app"
         onStuck: page.renew()
         onFileLoaded: {
-            if (!page.started) page.sourceStarted()
+            var fresh = !page.started
             page.started = true
+            if (fresh) ask("duration", (v) => {
+                if (!page.started || page.leaving) return
+                if (page.auto && page.isClip(v)) { page.started = false; page.playbackFailed(""); return }
+                page.sourceStarted()
+            })
             page.holdAway()
             page.retried = false
             ask("volume", (v) => page.volume = Number(v) || 100)
@@ -901,6 +1110,8 @@ FocusScope {
         onEndOfFile: (at, length) => {
             if (page.isLive || page.leaving) return
             if (page.cutShort(at, length)) return
+            // (It was not the film: nothing was seen.)
+            if (page.isClip(length)) { mpv.stop(); Theme.nav.goBack(); return }
             if (page.nextEpisode && !page.upNextDismissed) { page.autoNextEpisode(); return }
             if (page.sleepMode === -1) page.sleepMode = 0
             // Played to the end: counts as watched (✓ on the poster).
@@ -910,23 +1121,28 @@ FocusScope {
             mpv.stop()
             Theme.nav.goBack()
         }
-        onPlaybackError: (message) => {
-            if (page.leaving) return
-            if (page.tryNext()) return
-            // A link that would not open at all (a network hiccup), and there
-            // is no other: once more after a moment, from the same place,
-            // before giving up.
-            if (!page.started && !page.retried) {
-                page.retried = true
-                page.sourceSince = Date.now()
-                page.keepPlace()
-                retryTimer.restart()
-                return
-            }
-            if (!page.started && page.chosen) SourceStats.failed(page.chosen.addonName, page.chosen.key || "")
-            page.errorText = I18n.s.playbackError + (message ? " (" + message + ")" : "")
-            page.showControls()
+        onPlaybackError: (message) => page.playbackFailed(message)
+    }
+    function playbackFailed(message) {
+        if (leaving) return
+        // In the middle of the film: the same one again, from there (the
+        // network failed for a moment), before looking for another.
+        if (auto && started && mpv.duration > 0 && cutShort(mpv.position, mpv.duration)) return
+        if (tryNext()) return
+        // A link that would not open at all (a network hiccup), and there
+        // is no other: once more after a moment, from the same place,
+        // before giving up.
+        if (!started && !retried) {
+            retried = true
+            sourceSince = Date.now()
+            keepPlace()
+            retryTimer.restart()
+            return
         }
+        if (!started && chosen) SourceStats.failed(chosen.addonName, chosen.key || "")
+        if (auto && !started) { giveUp(); return }
+        errorText = I18n.s.playbackError + (message ? " (" + message + ")" : "")
+        showControls()
     }
 
     // The layer holds only the picture: the subtitles are drawn here.
@@ -1843,8 +2059,10 @@ FocusScope {
             sub: su.indexOf("http") === 0 ? { url: su, lang: t.lang || "", delay: subDelay, speed: subSpeed } : null
         })
     }
-    function sourceFrom(group, s, series) {
-        return Sources.make(group, s, series, SourceStats.rate(group.addonName, s.key || ""))
+    function sourceFrom(group, s) {
+        return Sources.make(group, s, { episode: meta.type === "series", minutes: Sources.minutes(meta.runtime), power: System.video,
+                                        net: SourceStats.net() || System.speedMbps, langs: Settings.values.audioLang },
+                            SourceStats.rate(group.addonName, s.key || ""))
     }
     function prefetchNext() {
         var n = nextEpisode
@@ -1853,7 +2071,7 @@ FocusScope {
         preNext = p
         Addons.loadStreams(meta.type, n.id, function(group) {
             for (var i = 0; i < group.streams.length; ++i)
-                p.list.push(page.sourceFrom(group, group.streams[i], true))
+                p.list.push(page.sourceFrom(group, group.streams[i]))
         }, function() {
             p.done = true
             var best = Sources.forQuality(p.list, page.quality, page.current ? page.current.binge : "")[0]
@@ -2254,6 +2472,13 @@ FocusScope {
                         color: page.errorText !== "" ? Theme.danger : "white"
                         font.pixelSize: Theme.fontNormal
                     }
+                }
+                // None opened: OK (or a tap) tries again from the beginning.
+                TvButton {
+                    visible: page.canRetry
+                    primary: true
+                    text: (page.touch ? "" : "OK  ·  ") + I18n.s.retry
+                    onClicked: page.retryAll()
                 }
             }
         }
@@ -2702,6 +2927,11 @@ FocusScope {
             if (k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Backspace || k === Qt.Key_Menu || k === Qt.Key_M || k === Qt.Key_Left) {
                 page.closeMenu()
             }
+            event.accepted = true
+            return
+        }
+        if (page.canRetry && (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select)) {
+            page.retryAll()
             event.accepted = true
             return
         }

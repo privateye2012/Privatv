@@ -6,7 +6,12 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.hardware.display.DisplayManager;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.net.Uri;
+import android.os.Build;
+import android.view.Display;
 import android.view.WindowManager;
 import java.io.File;
 import com.google.mlkit.vision.barcode.common.Barcode;
@@ -137,6 +142,63 @@ public class JimmyAndroid {
         } catch (Exception e) {
             return true;
         }
+    }
+
+    // What this device's own decoders take and what its screen shows, in
+    // words: "hevc hevc10 uhd av1 hdr screen=2160" (SystemControl::video).
+    // Android's decoders in software do not count: they are as slow as mpv's.
+    public static String video(Context c) {
+        boolean hevc = false, hevc10 = false, uhd = false, av1 = false;
+        StringBuilder out = new StringBuilder();
+        try {
+            for (MediaCodecInfo i : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+                if (i.isEncoder() || !hardware(i)) continue;
+                for (String type : i.getSupportedTypes()) {
+                    boolean isHevc = type.equalsIgnoreCase("video/hevc"), isAv1 = type.equalsIgnoreCase("video/av01");
+                    if (!isHevc && !isAv1) continue;
+                    try {
+                        MediaCodecInfo.CodecCapabilities can = i.getCapabilitiesForType(type);
+                        if (!can.getVideoCapabilities().isSizeSupported(1920, 1080)) continue;
+                        if (isAv1) { av1 = true; continue; }
+                        hevc = true;
+                        if (can.getVideoCapabilities().isSizeSupported(3840, 2160)) uhd = true;
+                        for (MediaCodecInfo.CodecProfileLevel p : can.profileLevels)
+                            if (p.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
+                                || p.profile == 0x1000 /* HDR10 */ || p.profile == 0x2000 /* HDR10+ */) hevc10 = true;
+                    } catch (Throwable t) {
+                        // (Some makers' decoders fail to say what they do.)
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            // Not told: as an ordinary device of today.
+            hevc = hevc10 = uhd = true;
+        }
+        if (hevc) out.append("hevc ");
+        if (hevc10) out.append("hevc10 ");
+        if (uhd) out.append("uhd ");
+        if (av1) out.append("av1 ");
+        int lines = 1080;
+        try {
+            Display d = ((DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE)).getDisplay(Display.DEFAULT_DISPLAY);
+            lines = 0;
+            // A 4K TV draws the menus in 1080p, and says 4K among its modes.
+            for (Display.Mode m : d.getSupportedModes())
+                lines = Math.max(lines, Math.min(m.getPhysicalWidth(), m.getPhysicalHeight()));
+            Display.HdrCapabilities hdr = d.getHdrCapabilities();
+            if (hdr != null)
+                for (int kind : hdr.getSupportedHdrTypes())
+                    if (kind == Display.HdrCapabilities.HDR_TYPE_HDR10) { out.append("hdr "); break; }
+        } catch (Throwable t) {
+            if (lines <= 0) lines = 1080;
+        }
+        return out.append("screen=").append(lines).toString();
+    }
+    private static boolean hardware(MediaCodecInfo i) {
+        if (Build.VERSION.SDK_INT >= 29) return i.isHardwareAccelerated();
+        String n = i.getName().toLowerCase(java.util.Locale.ROOT);
+        return !(n.startsWith("omx.google.") || n.startsWith("c2.android.") || n.startsWith("c2.google.") || n.contains(".sw.")
+                 || n.contains("ffmpeg") || !(n.startsWith("omx.") || n.startsWith("c2.")));
     }
 
     public static void scanQr(final Context c) {
