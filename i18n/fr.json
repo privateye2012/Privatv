@@ -303,7 +303,6 @@
  "jimmyHint": "Ex. : « comédies des années 90 », « qui a réalisé Titanic ? », « films avec Tom Hanks ». Tu peux aussi parler dans le micro du téléphone.",
  "jimmyThinking": "Jimmy choisit… (quelques secondes)",
  "jimmySuggests": "Jimmy suggère",
- "subSyncCancel": "Synchronisation… (OK annule)",
  "subSyncListening": "Écoute des voix…",
  "subSyncMatching": "Ajustement des sous-titres…",
  "subSyncFailed": "Je n'ai pas réussi seul. Utilise −1 s et +1 s (et −0,1 / +0,1 pour affiner).",

@@ -299,7 +299,7 @@ FocusScope {
                 visible: page.replay !== null
                 anchors.horizontalCenter: parent.horizontalCenter
                 readonly property bool ok: (host.frame, host.s && page.replay && host.s.score === Number(page.replay.score))
-                text: ok ? "✓  " + I18n.s.gameVerified : "✗  " + I18n.s.gameNotVerified
+                text: ok ? "✓  " + I18n.s.gameVerified : "×  " + I18n.s.gameNotVerified
                 color: ok ? "#4ade80" : "#f87171"; font.pixelSize: Theme.fs(32); font.bold: true
             }
             Text {

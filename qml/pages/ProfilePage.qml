@@ -515,7 +515,7 @@ FocusScope {
                 id: closeAllBtn
                 visible: alertList.inboxCount > 1
                 anchors { right: parent.right; top: parent.top }
-                text: "✕  " + I18n.s.notifCloseAll
+                text: "×  " + I18n.s.notifCloseAll
                 onClicked: {
                     Alerts.clear()
                     Theme.nav.toast(I18n.s.notifAllClosed)
@@ -629,7 +629,7 @@ FocusScope {
                     spacing: Theme.px(40)
                     opacity: row.lit ? 1 : 0.55
                     Repeater {
-                        model: [I18n.s.notifOpen, row.wait ? I18n.s.notifCancel : "✕  " + I18n.s.notifClose]
+                        model: [I18n.s.notifOpen, row.wait ? I18n.s.notifCancel : "×  " + I18n.s.notifClose]
                         Item {
                             required property string modelData
                             required property int index

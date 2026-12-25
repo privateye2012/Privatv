@@ -2811,14 +2811,13 @@ FocusScope {
             // Taps on the menu's empty space stay in the menu (they would reach
             // the video behind it and close it).
             MouseArea { anchors.fill: parent; onWheel: (w) => w.accepted = true }
-            // ✕ for fingers (on a TV, Back closes it).
-            Text {
-                textFormat: Text.PlainText
+            // A cross for fingers (on a TV, Back closes it).
+            LineIcon {
+                name: "close"
                 visible: page.touch
                 anchors { right: parent.right; top: parent.top; margins: page.mp(26) }
-                text: "✕"
+                width: page.mLarge; height: width
                 color: closeMouse.pressed ? "white" : Theme.dim
-                font.pixelSize: page.mLarge
                 MouseArea { id: closeMouse; anchors.fill: parent; anchors.margins: -page.mp(20); onClicked: page.closeMenu() }
             }
 
@@ -3030,7 +3029,7 @@ FocusScope {
                                opacity: enabled ? 1 : 0.4
                                onClicked: page.startManualSync()
                                KeyNavigation.left: sizePlus; KeyNavigation.right: syncAuto; KeyNavigation.down: syncBox.below }
-                    TvButton { unit: page.mu; id: syncAuto; text: SubSync.running ? I18n.s.subSyncCancel : I18n.s.subSyncAutoShort
+                    TvButton { unit: page.mu; id: syncAuto; text: SubSync.running ? I18n.s.cancel : I18n.s.subSyncAutoShort
                                enabled: syncBox.usable; opacity: enabled ? 1 : 0.4
                                onClicked: page.autoSync()
                                KeyNavigation.left: syncManual; KeyNavigation.down: syncBox.below }
