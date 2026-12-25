@@ -5,12 +5,10 @@
 #include <QObject>
 #include <QSet>
 #include <QStringList>
+#include <QThread>
 #include <QVariantMap>
 #include <memory>
 
-#include <libtorrent/torrent_handle.hpp>
-
-namespace libtorrent { class session; }
 class QNetworkAccessManager;
 class QTcpServer;
 class QTcpSocket;
@@ -69,7 +67,8 @@ public:
     };
     TvReads tvReads() const { return m_tvReads; }
 
-    // Peers, speed and progress for the player's loading screen.
+    // Peers, speed and progress for the player's loading screen: as they
+    // were the last time it was asked (nothing waits for libtorrent).
     Q_INVOKABLE QVariantMap stats(const QString &url) const;
     // Start a source before it is played (the best one on a movie's page):
     // get its metadata and the first and last megabytes, so OK starts fast.
@@ -83,18 +82,6 @@ public:
     Q_INVOKABLE void warmSpare(const QString &url);
     Q_INVOKABLE void dropSpare();
 
-    // Used by the streaming connections.
-    struct Torrent {
-        libtorrent::torrent_handle handle;
-        int streams = 0;
-        qint64 lastUse = 0;
-        qint64 keepUntil = 0;       // not dropped before this (next episode)
-        bool prioritised = false;
-    };
-    std::shared_ptr<Torrent> torrent(const QString &infoHash, const QStringList &trackers,
-                                     const QStringList &peers = {});
-    void release(const QString &infoHash);
-    QNetworkAccessManager *nam() const { return m_nam; }
     QByteArray token() const { return m_token; }
 
 signals:
@@ -102,21 +89,17 @@ signals:
 
 public:
     // A hot box: fewer peer connections (less CPU), until it cools down.
-    void setHot(bool hot) { if (hot != m_hot) { m_hot = hot; applyPlaybackLimits(); } }
+    void setHot(bool hot);
 
 private:
-    bool m_hot = false;
-    void applyPlaybackLimits();
     void onConnection(QTcpSocket *s);
-    void ensureSession();
-    void housekeeping();
+    void handOver(QTcpSocket *s, std::function<void(QTcpSocket *)> then);
 
     Settings *m_settings;
     QTcpServer *m_server = nullptr;
     QNetworkAccessManager *m_nam = nullptr;
-    std::unique_ptr<libtorrent::session> m_session;
-    QHash<QString, std::shared_ptr<Torrent>> m_torrents;
-    QString m_dir;
+    class TorrentCore *m_core;  // the torrents, on their own thread
+    QThread m_thread;
     QByteArray m_token;
     QString m_spare;
     QSet<QString> m_given;      // see allow()

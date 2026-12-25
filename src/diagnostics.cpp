@@ -1,4 +1,5 @@
 #include "diagnostics.h"
+#include "stallwatch.h"
 
 #include <QDateTime>
 #include <QGuiApplication>
@@ -41,8 +42,6 @@ QMutex g_mutex;
 QStringList g_lines;
 QtMessageHandler g_previous = nullptr;
 QPointer<Diagnostics> g_instance;
-std::atomic<qint64> g_beat{0};          // the app's last sign of life (ms)
-std::atomic<bool> g_awake{true};        // not in the background, where Android stops the app
 std::atomic<qint64> g_drawing{0};       // drawing a video frame since (0: no)
 QElapsedTimer g_clock;
 
@@ -215,32 +214,18 @@ void Diagnostics::watchForFreezes()
         old.remove();
     }
     g_clock.start();
-    auto *beat = new QTimer(qApp);
-    QObject::connect(beat, &QTimer::timeout, qApp, [] { g_beat = g_clock.elapsed(); });
-    beat->start(500);
-    QObject::connect(qGuiApp, &QGuiApplication::applicationStateChanged, qApp, [](Qt::ApplicationState s) {
-        g_beat = g_clock.elapsed();
-        g_awake = s == Qt::ApplicationActive;
+    QObject::connect(qGuiApp, &QGuiApplication::applicationStateChanged, qApp,
+                     [](Qt::ApplicationState s) { StallWatch::setAwake(s == Qt::ApplicationActive); });
+    StallWatch::start([file](const QString &what, bool over) {
+        const qint64 draw = g_drawing;
+        const QString line = QDateTime::currentDateTime().toString(QStringLiteral("dd/MM HH:mm:ss ")) + what
+            + (draw > 0 ? QStringLiteral(" (a desenhar o vídeo há %1 ms)").arg(g_clock.elapsed() - draw) : QString());
+        // (In a file only what may be the last thing it says, and long stops.)
+        QFile f(file);
+        if ((!over || f.size() < 40000) && f.open(QIODevice::WriteOnly | QIODevice::Append))
+            f.write(line.toUtf8() + '\n');
+        qWarning("%s", qPrintable(line));
     });
-    auto quit = std::make_shared<std::atomic<bool>>(false);
-    QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [quit] { *quit = true; });
-    std::thread([file, quit] {
-        qint64 told = -1;
-        while (!*quit) {
-            std::this_thread::sleep_for(std::chrono::seconds(1));
-            const qint64 now = g_clock.elapsed(), beat = g_beat, draw = g_drawing;
-            if (now - beat < 4000 || beat == told || !g_awake)
-                continue;
-            told = beat;
-            const QString line = QDateTime::currentDateTime().toString(QStringLiteral("dd/MM HH:mm:ss "))
-                + QStringLiteral("a app parou de responder")
-                + (draw > 0 ? QStringLiteral(" a desenhar o vídeo há %1 ms").arg(now - draw) : QStringLiteral(" (sem desenhar vídeo)"));
-            QFile f(file);
-            if (f.open(QIODevice::WriteOnly | QIODevice::Append))
-                f.write(line.toUtf8() + '\n');
-            qWarning("%s", qPrintable(line));
-        }
-    }).detach();
 }
 
 Diagnostics::Diagnostics(QObject *parent) : QObject(parent), m_nam(new QNetworkAccessManager(this))

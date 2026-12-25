@@ -46,27 +46,42 @@ FocusScope {
                     net: SourceStats.net() || System.speedMbps, langs: Settings.values.audioLang }
         sources = []
         done = false
+        settle.stop()
         var l = meta && meta.id ? Library.lastSource(meta.id) : ({})
         last = l && l.videoId === videoId ? l : ({})
         lastApplied = false
         if (!meta || !meta.type || !videoId) return
+        pool = []
         Addons.loadStreams(meta.type, videoId, function(group) {
             if (gen !== row.generation) return
-            var list = row.sources.slice()
             for (var i = 0; i < group.streams.length; ++i)
-                list.push(Sources.make(group, group.streams[i], how, SourceStats.rate(group.addonName, group.streams[i].key || "")))
-            list = Sources.sort(list)
-            // Keep the one under focus where it is while more arrive.
-            var cur = list.length && lv.currentIndex >= 0 && row.shown[lv.currentIndex] ? row.shown[lv.currentIndex].url : ""
-            row.sources = list
-            var landed = false
-            if (!row.lastApplied && row.last.url)
-                for (var k = 0; k < list.length; ++k) if (row.isLast(list[k])) {
-                    lv.currentIndex = k; lv.positionViewAtIndex(k, ListView.Center)
-                    row.lastApplied = landed = true; break
-                }
-            if (!landed && cur) for (var j = 0; j < list.length; ++j) if (list[j].url === cur) { lv.currentIndex = j; break }
-        }, function() { if (gen === row.generation) { row.done = true; warmTimer.restart() } })
+                row.pool.push(Sources.make(group, group.streams[i], how, SourceStats.rate(group.addonName, group.streams[i].key || "")))
+            // (Shown a few times a second at most: each time the cards are
+            // made again.)
+            if (!group.more && !settle.running) settle.start()
+        }, function() {
+            if (gen !== row.generation) return
+            settle.stop()
+            row.settled()
+            row.done = true
+            warmTimer.restart()
+        })
+    }
+    property var pool: []
+    Timer { id: settle; interval: row.sources.length ? 350 : 60; onTriggered: row.settled() }
+    function settled() {
+        var list = Sources.sort(pool)
+        pool = list.slice()
+        // Keep the one under focus where it is while more arrive.
+        var cur = list.length && lv.currentIndex >= 0 && row.shown[lv.currentIndex] ? row.shown[lv.currentIndex].url : ""
+        row.sources = list
+        var landed = false
+        if (!row.lastApplied && row.last.url)
+            for (var k = 0; k < list.length; ++k) if (row.isLast(list[k])) {
+                lv.currentIndex = k; lv.positionViewAtIndex(k, ListView.Center)
+                row.lastApplied = landed = true; break
+            }
+        if (!landed && cur) for (var j = 0; j < list.length; ++j) if (list[j].url === cur) { lv.currentIndex = j; break }
     }
     onVideoIdChanged: Qt.callLater(load)
     Component.onCompleted: Qt.callLater(load)

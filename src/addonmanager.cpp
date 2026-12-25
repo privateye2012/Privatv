@@ -21,6 +21,8 @@
 #include <QNetworkReply>
 #include <QUrl>
 #include <QSaveFile>
+#include <atomic>
+#include <cstdio>
 #include <algorithm>
 #include <mutex>
 #include <memory>
@@ -1069,7 +1071,7 @@ static QString torrentName(QString hash)
     return QString::fromLatin1(out.toHex());
 }
 
-QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonName) const
+QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonName, const QString &server)
 {
     QString url, kind, key;
     if (s["url"].toString().startsWith(QLatin1String("magnet:"))) {
@@ -1082,7 +1084,7 @@ QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonNam
         for (const QString &tr : q.allQueryItemValues("tr", QUrl::FullyDecoded))
             from.append(QStringLiteral("tracker:") + tr);
         t["sources"] = from;
-        return toStream(t, addonName);
+        return toStream(t, addonName, server);
     }
     if (s.contains("url")) {
         url = s["url"].toString();
@@ -1096,9 +1098,6 @@ QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonNam
         const QString hash = torrentName(s["infoHash"].toString());
         if (hash.isEmpty())
             return {};
-        QString server = m_settings->value("streamingServer").toString().trimmed();
-        while (server.endsWith(QLatin1Char('/')))
-            server.chop(1);
         if (server.isEmpty())
             return {};
         // -1: no file given, the engine picks the biggest video file.
@@ -1151,9 +1150,47 @@ QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonNam
 void AddonManager::loadStreams(const QString &type, const QString &videoId, const QJSValue &onGroup,
                                const QJSValue &onDone)
 {
-    QJSValue g = onGroup, d = onDone;
-    loadStreams(type, videoId, std::function<void(QVariantMap)>([this, g](QVariantMap m) { call(g, {m}); }),
-                std::function<void()>([this, d] { call(d, {}); }));
+    auto p = std::make_shared<Pieces>();
+    p->give = onGroup;
+    p->end = onDone;
+    loadStreams(type, videoId, std::function<void(QVariantMap)>([this, p](QVariantMap m) {
+        // Each one is looked at by the page (what it is, how good it is),
+        // and an add-on may bring hundreds: together they stop a TV for a
+        // second. `more`: others of the same add-on come right behind.
+        const QVariantList all = m["streams"].toList();
+        for (qsizetype i = 0; i < all.size(); i += 14)
+            p->left.append(QVariantMap{{"addonName", m["addonName"]}, {"streams", all.mid(i, 14)}, {"more", i + 14 < all.size()}});
+        if (!p->busy)
+            givePieces(p);
+    }), std::function<void()>([this, p] {
+        p->done = true;
+        if (!p->busy)
+            givePieces(p);
+    }));
+}
+
+void AddonManager::givePieces(const std::shared_ptr<Pieces> &p)
+{
+    p->busy = !p->left.isEmpty();
+    if (p->busy) {
+        call(p->give, {p->left.takeFirst()});
+        QTimer::singleShot(p->left.isEmpty() ? 0 : 6, this, [this, p] { givePieces(p); });
+    } else if (p->done) {
+        call(p->end, {});
+    }
+}
+
+void AddonManager::aside(std::function<QVariant()> work, std::function<void(const QVariant &)> then)
+{
+    const int n = m_nextReading++;
+    m_asideThen.insert(n, std::move(then));
+    m_side.start([this, n, work = std::move(work)] {
+        const QVariant got = work();
+        QMetaObject::invokeMethod(this, [this, n, got] {
+            if (const auto then = m_asideThen.take(n))
+                then(got);
+        }, Qt::QueuedConnection);
+    });
 }
 
 void AddonManager::loadStreams(const QString &type, const QString &videoId, std::function<void(QVariantMap)> groupCb,
@@ -1201,25 +1238,33 @@ void AddonManager::loadStreams(const QString &type, const QString &videoId, std:
         const QString addonName = a.manifest["name"].toString();
         const QString url = resourceUrl(a, "stream", type, videoId);
         auto arrived = [this, job, addonName, pending, troubles, finish](const QJsonObject &o, const QString &error) {
-            QVariantList streams;
-            for (const QJsonValue &v : o["streams"].toArray()) {
-                const QJsonObject s = toStream(v.toObject(), addonName);
-                if (!s.isEmpty())
-                    streams.append(s.toVariantMap());
-                if (streams.size() >= 400)
-                    break;
-            }
             if (!error.isEmpty())
                 ++*troubles;
-            if (!streams.isEmpty()) {
-                const QVariantMap group{{"addonName", addonName}, {"streams", streams}};
-                job->groups.append(group);
-                const auto waiting = job->waiting;
-                for (const auto &w : waiting)
-                    w.first(group);
-            }
-            if (--*pending == 0)
-                finish();
+            QString server = m_settings->value("streamingServer").toString().trimmed();
+            while (server.endsWith(QLatin1Char('/')))
+                server.chop(1);
+            aside([list = o["streams"].toArray(), addonName, server]() -> QVariant {
+                QVariantList streams;
+                for (const QJsonValue &v : list) {
+                    const QJsonObject s = toStream(v.toObject(), addonName, server);
+                    if (!s.isEmpty())
+                        streams.append(s.toVariantMap());
+                    if (streams.size() >= 400)
+                        break;
+                }
+                return streams;
+            }, [job, addonName, pending, finish](const QVariant &got) {
+                const QVariantList streams = got.toList();
+                if (!streams.isEmpty()) {
+                    const QVariantMap group{{"addonName", addonName}, {"streams", streams}};
+                    job->groups.append(group);
+                    const auto waiting = job->waiting;
+                    for (const auto &w : waiting)
+                        w.first(group);
+                }
+                if (--*pending == 0)
+                    finish();
+            });
         };
         QElapsedTimer clock;
         clock.start();
@@ -1304,13 +1349,27 @@ void AddonManager::loadSubtitlesFor(const QString &type, const QString &videoId,
         parts << QStringLiteral("filename=") + QString::fromUtf8(QUrl::toPercentEncoding(name));
     QJSValue cb = callback;
     const QString extra = parts.join(QLatin1Char('&'));
-    loadSubtitles(type, videoId, std::function<void(QVariantList)>([this, cb, type, videoId, extra](QVariantList l) {
+    // There are hundreds, in every language: the page gets the ones it may
+    // choose from.
+    const auto give = [this, cb](const QVariantList &all) {
+        QString both = m_settings->value("subLang").toString() + QLatin1Char(',') + m_settings->value("subLang2").toString();
+        const QStringList wanted = both.remove(QLatin1Char(' ')).split(QLatin1Char(','), Qt::SkipEmptyParts);
+        QHash<QString, int> had;
+        QVariantList some;
+        for (const QVariant &v : all) {
+            const QString lang = v.toMap().value("lang").toString();
+            if (had[lang]++ < (wanted.contains(lang) ? 40 : 6))
+                some.append(v);
+        }
+        call(cb, {QVariant(some)});
+    };
+    loadSubtitles(type, videoId, std::function<void(QVariantList)>([this, give, type, videoId, extra](QVariantList l) {
         if (!l.isEmpty() || extra.isEmpty()) {
-            call(cb, {QVariant(l)});
+            give(l);
             return;
         }
         // Nothing with the file's details: ask again without them.
-        loadSubtitles(type, videoId, std::function<void(QVariantList)>([this, cb](QVariantList l2) { call(cb, {QVariant(l2)}); }));
+        loadSubtitles(type, videoId, std::function<void(QVariantList)>(give));
     }), extra);
 }
 
@@ -1323,74 +1382,97 @@ void AddonManager::fetchSubtitle(const QString &url, const QJSValue &callback)
         return;
     }
     const QString dir = Paths::cacheDir() + QStringLiteral("/subs");
-    QDir().mkpath(dir);
-    // Once a run: files older than a month go.
-    static bool pruned = false;
-    if (!pruned) {
-        pruned = true;
-        const QDateTime old = QDateTime::currentDateTime().addDays(-30);
-        for (const QFileInfo &fi : QDir(dir).entryInfoList(QDir::Files))
-            if (fi.lastModified() < old)
-                QFile::remove(fi.absoluteFilePath());
-    }
     const QString base = dir + QLatin1Char('/')
         + QString::fromLatin1(QCryptographicHash::hash(url.toUtf8(), QCryptographicHash::Sha1).toHex().left(20));
-    const auto give = [this, cb](const QString &file) { call(cb, {m_settings->value("subClean").toBool() ? onlySpeech(file) : file}); };
-    for (const char *ext : {".srt", ".vtt", ".ass", ".ssa", ".sub"}) {
-        const QString have = base + QLatin1String(ext);
-        if (QFileInfo(have).size() > 0) {
-            give(have);
+    // (Reading, cleaning and writing them is done on the side: they are ten
+    // or so, right when the film opens.)
+    const bool clean = m_settings->value("subClean").toBool();
+    aside([dir, base, clean]() -> QVariant {
+        QDir().mkpath(dir);
+        // Once a run: files older than a month go.
+        static std::atomic<bool> pruned{false};
+        if (!pruned.exchange(true)) {
+            const QDateTime old = QDateTime::currentDateTime().addDays(-30);
+            for (const QFileInfo &fi : QDir(dir).entryInfoList(QDir::Files))
+                if (fi.lastModified() < old)
+                    QFile::remove(fi.absoluteFilePath());
+        }
+        for (const char *ext : {".srt", ".vtt", ".ass", ".ssa", ".sub"}) {
+            const QString have = base + QLatin1String(ext);
+            if (QFileInfo(have).size() > 0)
+                return clean ? onlySpeech(have) : have;
+        }
+        return QString();
+    }, [this, cb, u, base, clean](const QVariant &had) {
+        if (!had.toString().isEmpty()) {
+            call(cb, {had.toString()});
             return;
         }
-    }
-    QNetworkRequest req(u);
-    req.setTransferTimeout(15000);
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    QNetworkReply *reply = m_nam->get(req);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, cb, give, base, u] {
-        reply->deleteLater();
-        QByteArray data = reply->readAll();
-        if (reply->error() != QNetworkReply::NoError || data.trimmed().isEmpty() || data.size() > 8 * 1024 * 1024) {
-            qWarning("PrivaTV: subtitle download failed (%s): %s", qPrintable(u.host()),
-                     qPrintable(reply->errorString()));
-            call(cb, {QString()});
-            return;
-        }
-        // Letters: anything that is not UTF-8 is taken as Windows-1252
-        // (what most Portuguese .srt files without UTF-8 are in).
-        if (data.startsWith("\xEF\xBB\xBF"))
-            data.remove(0, 3);
-        QStringDecoder utf8(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
-        QString text = utf8.decode(data);
-        if (utf8.hasError()) {
-            QStringDecoder latin(QStringDecoder::Latin1);
-            text = latin.decode(data);
-            static const char16_t cp1252[32] = {
-                0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-                0x2039, 0x0152, 0x8D, 0x017D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-                0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178};
-            for (QChar &c : text)
-                if (c.unicode() >= 0x80 && c.unicode() < 0xA0)
-                    c = QChar(cp1252[c.unicode() - 0x80]);
-        }
-        // Which format: the address, else what the file starts with.
-        const QString path = u.path().toLower();
-        const QString head = text.left(400).trimmed();
-        QString ext = QStringLiteral(".srt");
-        if (path.endsWith(QLatin1String(".vtt")) || head.startsWith(QLatin1String("WEBVTT")))
-            ext = QStringLiteral(".vtt");
-        else if (head.startsWith(QLatin1String("[Script Info]"), Qt::CaseInsensitive))
-            ext = path.endsWith(QLatin1String(".ssa")) ? QStringLiteral(".ssa") : QStringLiteral(".ass");
-        else if (head.startsWith(QLatin1Char('{')))
-            ext = QStringLiteral(".sub");
-        QFile f(base + ext);
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(text.toUtf8()) < 0) {
-            call(cb, {QString()});
-            return;
-        }
-        f.close();
-        give(f.fileName());
+        QNetworkRequest req(u);
+        req.setTransferTimeout(15000);
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        QNetworkReply *reply = m_nam->get(req);
+        connect(reply, &QNetworkReply::finished, this, [this, reply, cb, base, clean, u] {
+            reply->deleteLater();
+            const QByteArray data = reply->readAll();
+            if (reply->error() != QNetworkReply::NoError || data.trimmed().isEmpty() || data.size() > 8 * 1024 * 1024) {
+                qWarning("PrivaTV: subtitle download failed (%s): %s", qPrintable(u.host()),
+                         qPrintable(reply->errorString()));
+                call(cb, {QString()});
+                return;
+            }
+            aside([data, base, clean, path = u.path().toLower()]() -> QVariant {
+                const QString file = keepSubtitle(data, base, path);
+                return clean && !file.isEmpty() ? onlySpeech(file) : file;
+            }, [this, cb](const QVariant &file) { call(cb, {file.toString()}); });
+        });
     });
+}
+
+// Written whole or not at all (another one may be reading it).
+static bool put(const QString &file, const QByteArray &text)
+{
+    static std::atomic<int> n{0};
+    const QString part = file + QStringLiteral(".part%1").arg(++n);
+    QFile f(part);
+    const bool ok = f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(text) == text.size() && f.flush();
+    f.close();
+    if (ok && std::rename(QFile::encodeName(part).constData(), QFile::encodeName(file).constData()) == 0)
+        return true;
+    QFile::remove(part);
+    return false;
+}
+
+// A subtitle that arrived, in a file (its name) with its letters right.
+QString AddonManager::keepSubtitle(QByteArray data, const QString &base, const QString &path)
+{
+    // Letters: anything that is not UTF-8 is taken as Windows-1252
+    // (what most Portuguese .srt files without UTF-8 are in).
+    if (data.startsWith("\xEF\xBB\xBF"))
+        data.remove(0, 3);
+    QStringDecoder utf8(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
+    QString text = utf8.decode(data);
+    if (utf8.hasError()) {
+        QStringDecoder latin(QStringDecoder::Latin1);
+        text = latin.decode(data);
+        static const char16_t cp1252[32] = {
+            0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
+            0x2039, 0x0152, 0x8D, 0x017D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
+            0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178};
+        for (QChar &c : text)
+            if (c.unicode() >= 0x80 && c.unicode() < 0xA0)
+                c = QChar(cp1252[c.unicode() - 0x80]);
+    }
+    // Which format: the address, else what the file starts with.
+    const QString head = text.left(400).trimmed();
+    QString ext = QStringLiteral(".srt");
+    if (path.endsWith(QLatin1String(".vtt")) || head.startsWith(QLatin1String("WEBVTT")))
+        ext = QStringLiteral(".vtt");
+    else if (head.startsWith(QLatin1String("[Script Info]"), Qt::CaseInsensitive))
+        ext = path.endsWith(QLatin1String(".ssa")) ? QStringLiteral(".ssa") : QStringLiteral(".ass");
+    else if (head.startsWith(QLatin1Char('{')))
+        ext = QStringLiteral(".sub");
+    return put(base + ext, text.toUtf8()) ? base + ext : QString();
 }
 
 // The same subtitle without the sounds and names told in it, in a file next
@@ -1402,11 +1484,11 @@ QString AddonManager::onlySpeech(const QString &file)
     const QString clean = file.chopped(4) + QStringLiteral("-c") + file.right(4);
     if (QFileInfo(clean).size() > 0)
         return clean;
-    QFile in(file), out(clean);
-    if (!in.open(QIODevice::ReadOnly) || !out.open(QIODevice::WriteOnly | QIODevice::Truncate)
-        || out.write(SubClean::file(QString::fromUtf8(in.readAll())).toUtf8()) <= 1)
+    QFile in(file);
+    if (!in.open(QIODevice::ReadOnly))
         return file;
-    return clean;
+    const QByteArray text = SubClean::file(QString::fromUtf8(in.readAll())).toUtf8();
+    return text.size() > 1 && put(clean, text) ? clean : file;
 }
 
 void AddonManager::loadSubtitles(const QString &type, const QString &videoId, std::function<void(QVariantList)> cb,
@@ -1415,6 +1497,7 @@ void AddonManager::loadSubtitles(const QString &type, const QString &videoId, st
     struct State {
         int pending = 0;
         QVariantList subs;
+        QSet<QString> had;
     };
     auto st = std::make_shared<State>();
     for (const Addon &a : m_addons) {
@@ -1424,12 +1507,11 @@ void AddonManager::loadSubtitles(const QString &type, const QString &videoId, st
         getJson(resourceUrl(a, "subtitles", type, videoId, extra), [=](QJsonObject o, QString) {
             for (const QJsonValue &v : o["subtitles"].toArray()) {
                 const QJsonObject s = v.toObject();
-                bool dup = false;
-                for (const QVariant &have : std::as_const(st->subs))
-                    dup = dup || have.toMap().value("url") == s["url"].toString();
-                if (!s["url"].toString().isEmpty() && !dup)
-                    st->subs.append(QVariantMap{{"url", s["url"].toString()}, {"lang", s["lang"].toString()},
-                                                {"id", s["id"].toString()}});
+                const QString address = s["url"].toString();
+                if (address.isEmpty() || st->had.contains(address))
+                    continue;
+                st->had.insert(address);
+                st->subs.append(QVariantMap{{"url", address}, {"lang", s["lang"].toString()}, {"id", s["id"].toString()}});
             }
             if (--st->pending == 0)
                 cb(st->subs);

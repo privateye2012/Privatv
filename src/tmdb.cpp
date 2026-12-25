@@ -9,6 +9,8 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QProcess>
+#include <QThreadPool>
+#include <QMutex>
 #include <QRegularExpression>
 #include <QSet>
 #include <QStandardPaths>
@@ -142,26 +144,27 @@ Tmdb::Tmdb(Settings *settings, QNetworkAccessManager *nam, QObject *parent)
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(3000);
     connect(&m_saveTimer, &QTimer::timeout, this, [this] {
-        QJsonObject root;
-        for (auto it = m_cache.begin(); it != m_cache.end(); ++it) {
-            const Entry &e = it.value();
-            root.insert(it.key(), QJsonObject{{"t", e.title}, {"o", e.overview}, {"p", e.poster},
-                                              {"b", e.background}, {"i", double(e.tmdbId)},
-                                              {"tv", e.isTv}, {"m", e.miss}});
-        }
-        QFile f(Paths::cacheDir() + QStringLiteral("/tmdb-cache.json"));
-        if (f.open(QIODevice::WriteOnly))
-            f.write(QJsonDocument(root).toJson(QJsonDocument::Compact));
+        // (Hundreds of texts: made and written away from the screen's thread.)
+        QThreadPool::globalInstance()->start([cache = m_cache, known = m_wiki, videos = m_trailers] {
+            static QMutex one;
+            QMutexLocker l(&one);
+            QJsonObject root;
+            for (auto it = cache.cbegin(); it != cache.cend(); ++it) {
+                const Entry &e = it.value();
+                root.insert(it.key(), QJsonObject{{"t", e.title}, {"o", e.overview}, {"p", e.poster},
+                                                  {"b", e.background}, {"i", double(e.tmdbId)},
+                                                  {"tv", e.isTv}, {"m", e.miss}});
+            }
+            Paths::write(Paths::cacheDir() + QStringLiteral("/tmdb-cache.json"), QJsonDocument(root).toJson(QJsonDocument::Compact));
 
-        QJsonObject wiki, trailers;
-        for (auto it = m_wiki.begin(); it != m_wiki.end(); ++it)
-            wiki.insert(it.key(), QJsonObject{{"t", it->text}, {"l", it->label}});
-        for (auto it = m_trailers.begin(); it != m_trailers.end(); ++it)
-            trailers.insert(it.key(), QJsonObject::fromVariantMap(it.value()));
-        QFile g(Paths::cacheDir() + QStringLiteral("/language-cache.json"));
-        if (g.open(QIODevice::WriteOnly))
-            g.write(QJsonDocument(QJsonObject{{"wiki", wiki}, {"trailers", trailers}})
-                        .toJson(QJsonDocument::Compact));
+            QJsonObject wiki, trailers;
+            for (auto it = known.cbegin(); it != known.cend(); ++it)
+                wiki.insert(it.key(), QJsonObject{{"t", it->text}, {"l", it->label}});
+            for (auto it = videos.cbegin(); it != videos.cend(); ++it)
+                trailers.insert(it.key(), QJsonObject::fromVariantMap(it.value()));
+            Paths::write(Paths::cacheDir() + QStringLiteral("/language-cache.json"),
+                         QJsonDocument(QJsonObject{{"wiki", wiki}, {"trailers", trailers}}).toJson(QJsonDocument::Compact));
+        });
     });
     loadCache();
     connect(m_settings, &Settings::valueChanged, this, [this](const QString &key) {

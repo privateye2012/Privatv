@@ -79,6 +79,8 @@ qt_add_executable(privatv
     src/systemcontrol.h src/systemcontrol.cpp
     src/updater.h src/updater.cpp
     src/webtrailer.h src/webtrailer.cpp
+    src/trailerfinder.h src/trailerfinder.cpp
+    src/ink.h src/ink.cpp
     src/tvhome.h src/tvhome.cpp
     src/castfacts.cpp
     src/sourcestats.h src/sourcestats.cpp
@@ -96,7 +98,7 @@ qt_add_executable(privatv
     src/platform.h
     third_party/qrcodegen/qrcodegen.hpp third_party/qrcodegen/qrcodegen.cpp
     src/netfactory.h
-    src/diagnostics.h src/diagnostics.cpp
+    src/diagnostics.h src/diagnostics.cpp src/stallwatch.cpp src/stallwatch.h src/listen.cpp src/listen.h
 )
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)

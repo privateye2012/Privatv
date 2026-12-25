@@ -11,6 +11,8 @@
 #include <QOpenGLContext>
 #include <QStandardPaths>
 #include <QOpenGLFramebufferObject>
+#include <QOpenGLFunctions>
+#include <QQuickOpenGLUtils>
 #include <QPointer>
 #include <QSet>
 #include <QQuickWindow>
@@ -84,6 +86,26 @@ QVariant nodeToVariant(const mpv_node *n)
     }
 }
 
+// The tracks, with only what is used of the thirty things mpv says of each:
+// the pages look at them many times.
+QVariantList tracksOf(const mpv_node *n)
+{
+    static const QSet<QByteArray> used{"id", "type", "title", "lang", "selected", "external", "external-filename", "codec", "albumart", "image",
+                                       "demux-w", "demux-h", "demux-fps", "demux-channel-count", "dolby-vision-profile"};
+    QVariantList out;
+    if (n->format != MPV_FORMAT_NODE_ARRAY)
+        return out;
+    for (int i = 0; i < n->u.list->num; ++i) {
+        const mpv_node &t = n->u.list->values[i];
+        QVariantMap m;
+        for (int k = 0; t.format == MPV_FORMAT_NODE_MAP && k < t.u.list->num; ++k)
+            if (used.contains(QByteArray::fromRawData(t.u.list->keys[k], qsizetype(qstrlen(t.u.list->keys[k])))))
+                m.insert(QString::fromUtf8(t.u.list->keys[k]), nodeToVariant(&t.u.list->values[k]));
+        out.append(m);
+    }
+    return out;
+}
+
 void *getProcAddress(void *, const char *name)
 {
     QOpenGLContext *ctx = QOpenGLContext::currentContext();
@@ -152,6 +174,12 @@ public:
         QQuickWindow *win = m_item ? m_item->window() : nullptr;
         if (win)
             win->beginExternalCommands();
+        // mpv counts on OpenGL as it is at the start. What Qt drew last may
+        // leave it mixing colours: with dark words last (the chosen line of a
+        // menu) the film came out nearly black.
+        QQuickOpenGLUtils::resetOpenGLState();
+        if (QOpenGLContext *gl = QOpenGLContext::currentContext())
+            gl->functions()->glDisable(GL_CULL_FACE);
         QOpenGLFramebufferObject *fbo = framebufferObject();
         mpv_opengl_fbo mpfbo{static_cast<int>(fbo->handle()), fbo->width(), fbo->height(), 0};
         int flipY = 0;
@@ -233,6 +261,14 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
     mpv_set_option_string(h, "cache-pause-wait", "2");
     // YouTube is only for trailers: do not ask yt-dlp about other links.
     mpv_set_option_string(h, "script-opts", "ytdl_hook-try_ytdl_first=no");
+    // mpv's own little programs (each one a thread, started with every film)
+    // that this app has no use for. (Those a version does not have: ignored.)
+    for (const char *o : {"load-stats-overlay", "load-osd-console", "load-console", "load-auto-profiles", "load-select",
+                          "load-positioning", "load-commands", "load-context-menu"})
+        mpv_set_option_string(h, o, "no");
+#ifdef Q_OS_ANDROID
+    mpv_set_option_string(h, "ytdl", "no");      // (there is no yt-dlp there)
+#endif
     mpv_set_option_string(h, "video-timing-offset", "0");
     // PRIVATV_MPV_AO=null: play without sound (machines with no audio device).
     if (qEnvironmentVariableIsSet("PRIVATV_MPV_AO"))
@@ -308,6 +344,9 @@ MpvObject::MpvObject(QQuickItem *parent) : QQuickFramebufferObject(parent)
             sayPosition();
     });
     m_saidAt.start();
+    m_tracksLate.setInterval(60);
+    m_tracksLate.setSingleShot(true);
+    connect(&m_tracksLate, &QTimer::timeout, this, &MpvObject::tracksChanged);
     m_watch.setInterval(1000);
     connect(&m_watch, &QTimer::timeout, this, &MpvObject::watch);
     m_watch.start();
@@ -659,8 +698,10 @@ void MpvObject::processEvents()
                 emit idleChanged();
                 break;
             case PropTrackList:
-                m_tracks = has ? nodeToVariant(static_cast<mpv_node *>(p->data)).toList() : QVariantList();
-                emit tracksChanged();
+                m_tracks = has ? tracksOf(static_cast<mpv_node *>(p->data)) : QVariantList();
+                // (Ten subtitles that come together are told once.)
+                if (!m_tracksLate.isActive())
+                    m_tracksLate.start();
                 if (m_way == Direct)
                     m_pictureCheck.start();
                 // Subtitles that are pictures (Blu-ray, DVD): only mpv can
@@ -738,6 +779,10 @@ void MpvObject::processEvents()
             }
             if (m_way == Direct)
                 m_pictureCheck.start();
+            if (m_tracksLate.isActive()) {
+                m_tracksLate.stop();
+                emit tracksChanged();
+            }
             emit fileLoaded();
             break;
         case MPV_EVENT_LOG_MESSAGE: {
@@ -950,9 +995,6 @@ static bool playable(const QString &url)
 {
     static const QSet<QString> ok{"http", "https", "rtmp", "rtmps", "rtmpe", "rtmpt", "rtsp", "rtsps", "rtp",
                                   "udp", "srt", "mms", "mmsh", "mmst", "ftp", "ftps"};
-    // (The trailer behind the menus goes straight to yt-dlp.)
-    if (url.startsWith(QLatin1String("ytdl://https://www.youtube.com/")))
-        return true;
     return ok.contains(url.section(QStringLiteral("://"), 0, 0).toLower()) && url.contains(QStringLiteral("://"));
 }
 
@@ -963,6 +1005,33 @@ void MpvObject::play(const QString &url, double startSeconds)
         QMetaObject::invokeMethod(this, [this] { emit playbackError(QString()); }, Qt::QueuedConnection);
         return;
     }
+    open(url, startSeconds);
+}
+
+// YouTube has the video and the sound apart: mpv is given both as one film.
+void MpvObject::playTrailer(const QVariantMap &t)
+{
+    QString all;
+    for (const char *part : {"video", "audio"}) {
+        const QString u = t.value(QLatin1String(part)).toString();
+        if (u.isEmpty())
+            continue;
+        if (!playable(u))
+            return play(QString());
+        all += (all.isEmpty() ? QStringLiteral("edl://") : QStringLiteral(";!new_stream;"))
+             + QStringLiteral("!no_clip;!no_chapters;%%1%%2").arg(u.toUtf8().size()).arg(u);
+    }
+    if (all.isEmpty())
+        return play(QString());
+    setAsync("ytdl", QStringLiteral("no"));
+    const QString agent = t.value(QStringLiteral("agent")).toString();
+    if (!agent.isEmpty())
+        setAsync("user-agent", agent);
+    open(all, 0);
+}
+
+void MpvObject::open(const QString &url, double startSeconds)
+{
     // Another film: what did not suit the last one may suit this one.
     m_soundTried = false;
     if (std::exchange(m_softTried, false))

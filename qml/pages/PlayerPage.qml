@@ -22,6 +22,8 @@ FocusScope {
     property bool isTrailer: false
     property bool torrent: false        // torrent source: show peers while it starts
     property var torrentStats: ({})
+    // (Kept here: each look at mpv.tracks makes the whole list again.)
+    readonly property var tracks: mpv.tracks
     // The picture is up (or, for sound only, playback has clearly begun).
     readonly property bool ready: mpv.videoReady || (started && mpv.position > 2)
     property bool trailerSubs: false    // original trailer: add YouTube's subtitles
@@ -173,18 +175,23 @@ FocusScope {
             return
         }
         if (!last || last.videoId !== videoId) last = null
+        var pool = [], how = howSeen()
         Addons.loadStreams(meta.type, videoId, function(group) {
             if (gen !== page.srcGen) return
-            var list = page.candidates.slice(), again = null
+            var again = null
             for (var i = 0; i < group.streams.length; ++i) {
-                var src = page.sourceFrom(group, group.streams[i])
-                list.push(src)
+                var src = page.sourceFrom(group, group.streams[i], how)
+                pool.push(src)
                 // The source it was seen with: straight away. (Unless another
                 // quality was chosen in the settings since, or it went badly.)
                 if (last && (last.key ? src.key === last.key : src.url === last.url) && !src.q.failed && !src.q.slow && !src.q.cam
                     && (page.quality === "auto" || src.q.res === page.quality)) again = src
             }
-            page.candidates = page.inOrder(list)
+            // They come a few at a time: put in order once each add-on's are
+            // all here.
+            if (group.more && !again) return
+            page.candidates = page.inOrder(pool)
+            pool = page.candidates.slice()
             if (page.current) return
             if (again) page.playSource(again)
             else if (page.waitingMore) page.startNext()
@@ -720,7 +727,7 @@ FocusScope {
     }
     readonly property var videoFacts: {
         function num(v, d) { return Number(v).toFixed(d).replace(/\.?0+$/, "").replace(".", I18n.s.decimal) }
-        function on(type) { return mpv.tracks.filter(function(t) { return t.type === type && t.selected })[0] || {} }
+        function on(type) { return tracks.filter(function(t) { return t.type === type && t.selected })[0] || {} }
         var v = on("video"), a = on("audio"), t = told, out = []
         var w = t["video-params/w"] || v["demux-w"], h = t["video-params/h"] || v["demux-h"], g = t["video-params/gamma"]
         var fps = t["container-fps"] || v["demux-fps"], rate = t["video-bitrate"]
@@ -833,7 +840,8 @@ FocusScope {
     property bool communityApplied: false
     property bool shareDone: false
     property bool communityApply: false
-    function currentSub() { return mpv.tracks.filter(function(t) { return t.type === "sub" && t.selected })[0] }
+    readonly property var subNow: tracks.filter(function(t) { return t.type === "sub" && t.selected })[0]
+    function currentSub() { return subNow }
     // Subtitles from add-ons play from a downloaded copy: its address.
     property var subUrls: ({})
     property int subGen: 0
@@ -841,7 +849,7 @@ FocusScope {
         var f = t && t.external ? String(t["external-filename"] || "") : ""
         return subUrls[f] || f
     }
-    readonly property bool canShareFix: !!videoKey && subUrlOf(syncBox.current) !== "" && Accounts.loginAvailable
+    readonly property bool canShareFix: !!videoKey && subUrlOf(subNow) !== "" && Accounts.loginAvailable
                                         && (Math.abs(subDelay) >= 0.05 || Math.abs(subSpeed - 1) > 0.0001) && !communityApplied
     // A different subtitle: its timing starts from zero (or the community's).
     function subPicked() {
@@ -905,10 +913,6 @@ FocusScope {
         })
     }
     property string menuMode: "subs"     // which panel: "audio", "subs", "quality", "picture" or "sleep"
-    function menuFirst(mode) {
-        return mode === "subs" ? subList : mode === "quality" ? qualityList : mode === "sleep" ? sleepList
-             : mode === "picture" ? fitRow.current : audioList
-    }
     // The button the menu was opened from: the focus goes back there, so
     // ←/→/↓ keep working (and OK opens the menu again).
     property Item menuFrom: null
@@ -916,9 +920,11 @@ FocusScope {
         menuFrom = mode === "audio" ? audioBtn : mode === "quality" ? qualityBtn : mode === "sleep" ? sleepBtn
                  : mode === "picture" ? pictureBtn : subsBtn
         menuMode = mode
+        syncMsg = ""
         menuOpen = true
+        menuMade = true
         showControls()
-        menuFirst(mode).forceActiveFocus()
+        menuBox.item.take()
     }
     function closeMenu() {
         menuOpen = false
@@ -941,7 +947,7 @@ FocusScope {
     property bool manualSync: false
     property real manualFrom: 0
     function startManualSync() {
-        if (!syncBox.usable) return
+        if (!subNow) return
         manualFrom = subDelay
         menuOpen = false
         controlsVisible = false
@@ -965,26 +971,36 @@ FocusScope {
     Timer { id: autoSyncTimer; interval: 8000; onTriggered: page.autoSyncNow() }
     function autoSyncSoon() {
         if (Settings.values.subAutoSync === false || isLive || isTrailer) return
+        autoSyncTries = 0
         autoSyncTimer.restart()
     }
     function autoSyncNow() {
-        var t = syncBox.current
+        var t = subNow
         if (!page.visible || SubSync.running || !t || !t.external || !t["external-filename"]) return
         // Someone (you) already moved it: leave it.
         if (Math.abs(subDelay) >= 0.05 || Math.abs(subSpeed - 1) > 0.0001) return
+        // It hears a minute and a half of the film, fetched besides what is
+        // playing: only when the film has plenty in store, and not of the
+        // heaviest ones (from the menu it is always done).
+        if (gameOn || !ready || mpv.buffering || (current && current.q.need > 25)) { autoSyncLater(); return }
+        if (mpv.cachedUntil < Math.min(mpv.duration - 5, mpv.position + (Settings.values.cacheSecs || 30) * 0.6)) { autoSyncLater(); return }
         syncQuiet = true
+        listenTo(t)
+    }
+    property int autoSyncTries: 0
+    function autoSyncLater() { if (++autoSyncTries < 12) autoSyncTimer.restart() }
+    function listenTo(t) {
         syncStart = Date.now(); syncElapsed = 0
-        mpv.ask("path", (path) => SubSync.start(String(path || page.url), t["external-filename"], mpv.position))
+        mpv.ask("path", (path) => SubSync.start(String(path || page.url), t["external-filename"], mpv.position, page.headers || []))
     }
     function autoSync() {
         syncQuiet = false
         if (SubSync.running) { SubSync.cancel(); return }
-        var t = syncBox.current
+        var t = subNow
         if (!t) return
         syncMsg = ""
         if (!t.external || !t["external-filename"]) { syncMsg = I18n.s.subSyncEmbedded; return }
-        syncStart = Date.now(); syncElapsed = 0
-        mpv.ask("path", (path) => SubSync.start(String(path || page.url), t["external-filename"], mpv.position))
+        listenTo(t)
     }
     Connections {
         target: SubSync
@@ -1003,7 +1019,7 @@ FocusScope {
                 // Not sure: say so and leave it to −1 s / +1 s.
                 var why = { noSub: I18n.s.subSyncNoSub, noFfmpeg: I18n.s.subSyncNoFfmpeg }
                 page.syncMsg = why[message] || I18n.s.subSyncFailed
-                if (page.menuOpen) syncManual.forceActiveFocus()
+                if (page.menuOpen && menuBox.item) menuBox.item.toManualSync()
                 return
             }
             page.communityApplied = false; page.shareDone = false
@@ -1032,8 +1048,8 @@ FocusScope {
     // Save now a change still waiting for the timer (closing the video).
     function flushSubs() { if (subSaveTimer.running) { subSaveTimer.stop(); rememberSubs() } }
     function rememberSubs() {
-        if (isLive || isTrailer || !subKey || !started || !mpv.tracks.length) return
-        var all = mpv.tracks.filter(function(t) { return t.type === "sub" })
+        if (isLive || isTrailer || !subKey || !started || !tracks.length) return
+        var all = tracks.filter(function(t) { return t.type === "sub" })
         var t = all.filter(function(t) { return t.selected })[0]
         var sub
         if (!t) sub = { kind: "none" }
@@ -1058,7 +1074,7 @@ FocusScope {
     function restoreEmbedded(s) {
         if (s.sub.kind === "none") { mpv.setTrack("sid", "no"); applySavedTiming(s); return true }
         if (s.sub.kind !== "emb") return false
-        var emb = mpv.tracks.filter(function(t) { return t.type === "sub" && !t.external })
+        var emb = tracks.filter(function(t) { return t.type === "sub" && !t.external })
         var t = emb.filter(function(t) { return (t.lang || "") === s.sub.lang && (t.title || "") === s.sub.title })[0]
                 || emb[s.sub.index]
         if (!t) return false
@@ -1095,7 +1111,7 @@ FocusScope {
             // By themselves only when the film speaks another language?
             var auto = Settings.values.autoSubs
             if (auto && Settings.values.subForeign === true) {
-                var speaks = mpv.tracks.filter(function(t) { return t.type === "audio" && t.selected })[0]
+                var speaks = tracks.filter(function(t) { return t.type === "audio" && t.selected })[0]
                 var tongue = String(speaks && speaks.lang || "").toLowerCase()
                 auto = !tongue || (main.indexOf(tongue) < 0 && main.indexOf(tongue.split("-")[0]) < 0)
             }
@@ -1104,7 +1120,7 @@ FocusScope {
             // as good as the best add-on one (e.g. PT-PT beats PT-BR).
             function rank(l) { var r = prefs.indexOf(String(l || "")); return r < 0 ? 99 : r }
             var best = picked.length ? rank(picked[0].lang) : 99
-            var keepEmbedded = mpv.tracks.some(function(t) { return t.type === "sub" && t.selected && rank(t.lang) <= best })
+            var keepEmbedded = tracks.some(function(t) { return t.type === "sub" && t.selected && rank(t.lang) <= best })
             var names = { por: "Português (PT)", pt: "Português (PT)", pob: "Português (BR)", pb: "Português (BR)",
                           eng: "English", spa: "Español", fre: "Français" }
             // The subtitle chosen last time wins over the automatic pick.
@@ -1175,7 +1191,7 @@ FocusScope {
             page.started = true
             if (fresh) ask("duration", (v) => {
                 if (!page.started || page.leaving) return
-                if (page.auto && page.isClip(v)) { page.started = false; page.playbackFailed(""); return }
+                if (page.auto && page.isClip(v)) { page.started = false; page.playbackFailed("", true); return }
                 page.sourceStarted()
             })
             page.holdAway()
@@ -1202,12 +1218,14 @@ FocusScope {
         }
         onPlaybackError: (message) => page.playbackFailed(message)
     }
-    function playbackFailed(message) {
+    // clip: it opened, but is no film (see isClip): no use opening it again.
+    function playbackFailed(message, clip) {
         if (leaving) return
         // In the middle of the film: the same one again, from there (the
         // network failed for a moment), before looking for another.
         if (auto && started && mpv.duration > 0 && cutShort(mpv.position, mpv.duration)) return
         if (tryNext()) return
+        if (clip) { giveUp(); return }
         // A link that would not open at all (a network hiccup), and there
         // is no other: once more after a moment, from the same place,
         // before giving up.
@@ -1573,20 +1591,14 @@ FocusScope {
                     Rectangle { width: page.cp(7); height: page.cp(24); radius: page.cp(2); color: playPauseBtn.ink }
                     Rectangle { width: page.cp(7); height: page.cp(24); radius: page.cp(2); color: playPauseBtn.ink }
                 }
-                Canvas {
+                Ink {
                     id: playIcon
                     visible: mpv.paused
                     // A triangle looks centred when nudged right a little.
                     anchors { centerIn: parent; horizontalCenterOffset: page.cp(3) }
                     width: page.cp(22); height: page.cp(26)
-                    property color ink: playPauseBtn.ink
-                    onInkChanged: requestPaint()
-                    onVisibleChanged: requestPaint()
-                    onPaint: {
-                        var c = getContext("2d"); c.reset()
-                        c.fillStyle = ink
-                        c.beginPath(); c.moveTo(0, 0); c.lineTo(width, height / 2); c.lineTo(0, height); c.closePath(); c.fill()
-                    }
+                    shape: "M 0 0 L 1 .5 L 0 1 Z"; filled: true
+                    color: playPauseBtn.ink
                 }
                 MouseArea { id: ppMouse; anchors.fill: parent; hoverEnabled: true; onClicked: { if (page.menuOpen) { page.closeMenu(); return } mpv.togglePause(); page.showControls() } }
                 Keys.onReturnPressed: { mpv.togglePause(); page.showControls() }
@@ -2071,7 +2083,7 @@ FocusScope {
         // the video track there, but not chosen.
         var moved = stillAt >= 0 && mpv.position > stillAt
         var blind = !mpv.videoReady && moved
-                    && mpv.tracks.some(function(t) { return t.type === "video" && !t.albumart && !t.image })
+                    && tracks.some(function(t) { return t.type === "video" && !t.albumart && !t.image })
         var still = ahead && mpv.position === stillAt && !isLive
         stillAt = mpv.position
         if (mpv.paused || mpv.buffering || !(blind || still)) { stillFor = 0; return }
@@ -2174,19 +2186,19 @@ FocusScope {
             sub: su.indexOf("http") === 0 ? { url: su, lang: t.lang || "", delay: subDelay, speed: subSpeed } : null
         })
     }
-    function sourceFrom(group, s) {
-        return Sources.make(group, s, { episode: meta.type === "series", minutes: Sources.minutes(meta.runtime), power: System.video,
-                                        net: SourceStats.net() || System.speedMbps, langs: Settings.values.audioLang },
-                            SourceStats.rate(group.addonName, s.key || ""))
+    function howSeen() {
+        return { episode: meta.type === "series", minutes: Sources.minutes(meta.runtime), power: System.video,
+                 net: SourceStats.net() || System.speedMbps, langs: Settings.values.audioLang }
     }
+    function sourceFrom(group, s, how) { return Sources.make(group, s, how, SourceStats.rate(group.addonName, s.key || "")) }
     function prefetchNext() {
         var n = nextEpisode
         if (!n || (preNext && preNext.videoId === n.id)) return
-        var p = { videoId: n.id, list: [], done: false }
+        var p = { videoId: n.id, list: [], done: false }, how = howSeen()
         preNext = p
         Addons.loadStreams(meta.type, n.id, function(group) {
             for (var i = 0; i < group.streams.length; ++i)
-                p.list.push(page.sourceFrom(group, group.streams[i]))
+                p.list.push(page.sourceFrom(group, group.streams[i], how))
         }, function() {
             p.done = true
             var best = Sources.forQuality(p.list, page.quality, page.current ? page.current.binge : "")[0]
@@ -2762,310 +2774,333 @@ FocusScope {
         }
     }
 
-    Rectangle {
-        id: menu
+    // The menu is made when it is first opened; or, with the film on, a bit at
+    // a time and before it is asked for.
+    property bool menuMade: false
+    Timer { interval: 5000; running: page.ready && !page.gameOn && !page.menuMade; onTriggered: page.menuMade = true }
+    Loader {
+        id: menuBox
         visible: page.menuOpen
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
         width: Math.min(parent.width, page.mp(660))
-        color: "#f0101119"
-        readonly property bool subs: page.menuMode === "subs"
-        onVisibleChanged: if (visible) { page.syncMsg = ""; page.menuFirst(page.menuMode).forceActiveFocus() }
+        active: page.menuMade
+        asynchronous: !page.menuOpen
+        sourceComponent: menuParts
+    }
+    Component {
+        id: menuParts
+        Rectangle {
+            id: menu
+            color: "#f0101119"
+            function first(mode) {
+                if (mode === "picture") return fitRow.current
+                var l = mode === "subs" ? subList : mode === "quality" ? qualityList : mode === "sleep" ? sleepList : audioList
+                // On the one in use: an OK too many changes nothing.
+                for (var i = 0; i < l.model.length; ++i) if (l.model[i].selected) { l.go(i); break }
+                return l
+            }
+            function toManualSync() { syncManual.forceActiveFocus() }
+            readonly property bool subs: page.menuMode === "subs"
+            onVisibleChanged: if (visible) take()
+            function take() { var f = first(page.menuMode); if (f) f.forceActiveFocus() }
 
-        // Taps on the menu's empty space stay in the menu (they would reach
-        // the video behind it and close it).
-        MouseArea { anchors.fill: parent; onWheel: (w) => w.accepted = true }
-        // ✕ for fingers (on a TV, Back closes it).
-        Text {
-            textFormat: Text.PlainText
-            visible: page.touch
-            anchors { right: parent.right; top: parent.top; margins: page.mp(26) }
-            text: "✕"
-            color: closeMouse.pressed ? "white" : Theme.dim
-            font.pixelSize: page.mLarge
-            MouseArea { id: closeMouse; anchors.fill: parent; anchors.margins: -page.mp(20); onClicked: page.closeMenu() }
-        }
-
-        readonly property var audioTracks: mpv.tracks.filter(function(t) { return t.type === "audio" })
-        // Only the languages chosen in Definições (subtitles inside the
-        // video can come in a dozen); the rest behind "Outras línguas".
-        property bool showAllSubs: false
-        function langWanted(l) {
-            if (!l) return true
-            l = String(l).toLowerCase()
-            var prefs = (String(Settings.values.subLang || "") + "," + String(Settings.values.subLang2 || "")).toLowerCase().split(",")
-            return prefs.some(function(p) { p = p.trim(); return p && p !== "none" && (p === l || p === l.split("-")[0]) })
-        }
-        readonly property var allSubTracks: mpv.tracks.filter(function(t) { return t.type === "sub" })
-        readonly property var subTracks: {
-            var shown = allSubTracks.filter(function(t) { return showAllSubs || t.external || t.selected || langWanted(t.lang) })
-            var hidden = allSubTracks.length - shown.length
-            var list = [{ id: "no", title: I18n.s.none, selected: !allSubTracks.some(function(t) { return t.selected }) }].concat(shown)
-            if (hidden > 0) list.push({ id: "more", title: I18n.s.subOtherLangs.arg(hidden) })
-            return list
-        }
-
-        function trackLabel(t) {
-            if (t.id === "no" || t.id === "more") return t.title
-            var parts = []
-            if (t.lang) parts.push(String(t.lang).toUpperCase())
-            if (t.title) parts.push(t.title)
-            if (t.codec) parts.push(t.codec)
-            if (t["demux-channel-count"]) parts.push(t["demux-channel-count"] + "ch")
-            return parts.join(" · ") || ("#" + t.id)
-        }
-
-        Text {
-            textFormat: Text.PlainText
-            x: page.mp(40); y: page.mp(40)
-            text: menu.subs ? I18n.s.subtitles : page.menuMode === "quality" ? I18n.s.quality : page.menuMode === "sleep" ? I18n.s.sleepTimer
-                  : page.menuMode === "picture" ? I18n.s.picture : I18n.s.audio
-            color: Theme.text; font.pixelSize: page.mLarge; font.bold: true
-        }
-        TrackList {
-            id: audioList
-            visible: page.menuMode === "audio"
-            kind: "aid"
-            model: menu.audioTracks
-            height: voiceBox.y - y - page.mp(20)
-            downTarget: voiceRow.children[0]
-        }
-        // Clearer voices, changed at once and kept (Definições › Vozes mais claras).
-        Column {
-            id: voiceBox
-            visible: page.menuMode === "audio"
-            x: page.mp(40)
-            width: menu.width - page.mp(80)
-            anchors { bottom: parent.bottom; bottomMargin: page.mp(36) }
-            spacing: page.mp(14)
-            Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
+            // Taps on the menu's empty space stay in the menu (they would reach
+            // the video behind it and close it).
+            MouseArea { anchors.fill: parent; onWheel: (w) => w.accepted = true }
+            // ✕ for fingers (on a TV, Back closes it).
             Text {
                 textFormat: Text.PlainText
-                text: I18n.s.voice
-                color: Theme.text; font.pixelSize: page.mNormal; font.bold: true
+                visible: page.touch
+                anchors { right: parent.right; top: parent.top; margins: page.mp(26) }
+                text: "✕"
+                color: closeMouse.pressed ? "white" : Theme.dim
+                font.pixelSize: page.mLarge
+                MouseArea { id: closeMouse; anchors.fill: parent; anchors.margins: -page.mp(20); onClicked: page.closeMenu() }
             }
-            Row {
-                id: voiceRow
-                spacing: page.mp(18)
-                Repeater {
-                    model: [{ v: "off", t: I18n.s.off }, { v: "clear", t: I18n.s.voiceClear }, { v: "night", t: I18n.s.voiceNight }]
-                    TvButton { unit: page.mu;
-                        required property var modelData
-                        required property int index
-                        text: ((Settings.values.voice || "off") === modelData.v ? "● " : "") + modelData.t
-                        onClicked: { Settings.set("voice", modelData.v); mpv.setVoice(modelData.v) }
-                        KeyNavigation.up: audioList
-                        Keys.onLeftPressed: if (index > 0) voiceRow.children[index - 1].forceActiveFocus()
-                        Keys.onRightPressed: if (index < 2) voiceRow.children[index + 1].forceActiveFocus()
-                    }
-                }
-            }
-            Text {
-                textFormat: Text.PlainText
-                width: parent.width
-                text: I18n.s.voiceHint
-                color: Theme.dim; font.pixelSize: page.mSmall
-                wrapMode: Text.WordWrap
-            }
-        }
-        // Quality: Automatic or one of those found (4K, 1080p, 720p...).
-        TrackList {
-            id: qualityList
-            visible: page.menuMode === "quality"
-            kind: "quality"
-            model: [{ id: "auto", title: I18n.s.qualityAuto + (page.current && page.current.q.res ? "  (" + page.current.q.res + ")" : ""),
-                      selected: page.quality === "auto" }]
-                   .concat(Sources.qualities(page.candidates).map(function(r) {
-                       return { id: r, title: r === "SD" ? I18n.s.qualitySD : r, selected: page.quality === r }
-                   }))
-        }
-        // Picture: the shape, the speed, and what is playing.
-        Column {
-            id: pictureBox
-            visible: page.menuMode === "picture"
-            x: page.mp(40); y: page.mp(110)
-            width: menu.width - page.mp(80)
-            spacing: page.mp(14)
-            component Title: Text {
-                textFormat: Text.PlainText
-                color: Theme.text; font.pixelSize: page.mNormal; font.bold: true
-            }
-            Title { text: I18n.s.fitSet }
-            ChoiceRow {
-                id: fitRow
-                options: [{ v: "fit", t: I18n.s.fitWhole }, { v: "fill", t: I18n.s.fitFill }, { v: "stretch", t: I18n.s.fitStretch }]
-                value: page.fit
-                below: speedRow.visible ? speedRow : null
-                onChosen: (v) => page.fit = v
-            }
-            Text {
-                textFormat: Text.PlainText
-                width: parent.width
-                text: page.fit === "fill" ? I18n.s.fitFillHint : page.fit === "stretch" ? I18n.s.fitStretchHint : I18n.s.fitWholeHint
-                color: Theme.dim; font.pixelSize: page.mSmall
-                wrapMode: Text.WordWrap
-            }
-            Item { width: 1; height: page.mp(10); visible: speedRow.visible }
-            Title { text: I18n.s.speedSet; visible: speedRow.visible }
-            ChoiceRow {
-                id: speedRow
-                visible: !page.isLive
-                options: [0.75, 1, 1.25, 1.5, 2].map(function(x) { return { v: x, t: page.speedLabel(x) } })
-                value: page.speed
-                above: fitRow
-                onChosen: (v) => page.setSpeed(v)
-            }
-            Item { width: 1; height: page.mp(10) }
-            Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
-            Title { text: I18n.s.thisVideo }
-            Repeater {
-                model: pictureBox.visible && page.menuOpen ? page.videoFacts : []
-                Item {
-                    required property var modelData
-                    width: pictureBox.width; height: Math.max(factName.implicitHeight, factText.implicitHeight)
-                    Text {
-                        textFormat: Text.PlainText
-                        id: factName
-                        width: page.mp(165)
-                        text: parent.modelData.name
-                        color: Theme.dim; font.pixelSize: page.mSmall
-                    }
-                    Text {
-                        textFormat: Text.PlainText
-                        id: factText
-                        anchors { left: factName.right; right: parent.right }
-                        text: parent.modelData.text
-                        color: Theme.text; font.pixelSize: page.mSmall
-                        wrapMode: Text.WordWrap
-                    }
-                }
-            }
-            Timer { interval: 2000; repeat: true; triggeredOnStart: true; running: page.menuOpen && page.menuMode === "picture"; onTriggered: page.askFacts() }
-        }
-        TrackList {
-            id: sleepList
-            visible: page.menuMode === "sleep"
-            kind: "sleep"
-            model: [0, 15, 30, 45, 60, 90, 120].map(function(m) {
-                       return { id: m, title: m === 0 ? I18n.s.off : I18n.s.sleepIn.arg(m), selected: page.sleepMode === m }
-                   }).concat(page.isLive ? [] : [{ id: -1, title: page.meta.type === "series" ? I18n.s.sleepEndEpisode : I18n.s.sleepEndFilm,
-                                                   selected: page.sleepMode === -1 }])
-        }
-        TrackList {
-            id: subList
-            visible: menu.subs
-            kind: "sid"
-            model: menu.subTracks
-            y: syncBox.y + syncBox.height + page.mp(10)
-            height: menu.height - y - page.mp(24)
-            upTarget: syncBox.below === subList ? syncManual : syncBox.below
-        }
 
-        // At the top: size, "Acertar" (the Stremio-like −/+ over the playing
-        // video) and the automatic fix; the list of subtitles below, so the
-        // actions never need scrolling through every subtitle.
-        Column {
-            id: syncBox
-            visible: menu.subs
-            x: page.mp(40); y: page.mp(104)
-            width: menu.width - page.mp(80)
-            spacing: page.mp(10)
-            readonly property var current: mpv.tracks.filter(function(t) { return t.type === "sub" && t.selected })[0]
-            readonly property bool usable: !!current
-            readonly property Item below: communityRow.visible ? communityRow.first : subList
+            readonly property var audioTracks: tracks.filter(function(t) { return t.type === "audio" })
+            // Only the languages chosen in Definições (subtitles inside the
+            // video can come in a dozen); the rest behind "Outras línguas".
+            property bool showAllSubs: false
+            function langWanted(l) {
+                if (!l) return true
+                l = String(l).toLowerCase()
+                var prefs = (String(Settings.values.subLang || "") + "," + String(Settings.values.subLang2 || "")).toLowerCase().split(",")
+                return prefs.some(function(p) { p = p.trim(); return p && p !== "none" && (p === l || p === l.split("-")[0]) })
+            }
+            readonly property var allSubTracks: tracks.filter(function(t) { return t.type === "sub" })
+            readonly property var subTracks: {
+                var shown = allSubTracks.filter(function(t) { return showAllSubs || t.external || t.selected || langWanted(t.lang) })
+                var hidden = allSubTracks.length - shown.length
+                var list = [{ id: "no", title: I18n.s.none, selected: !allSubTracks.some(function(t) { return t.selected }) }].concat(shown)
+                if (hidden > 0) list.push({ id: "more", title: I18n.s.subOtherLangs.arg(hidden) })
+                return list
+            }
 
-            Row {
-                spacing: page.mp(6)
-                TvButton { unit: page.mu; id: sizeMinus; text: "A−"; onClicked: page.subSize(-0.1)
-                           enabled: (Settings.values.subScale || 1) > 0.51
-                           KeyNavigation.right: sizePlus; KeyNavigation.down: syncBox.below }
-                Text {
-                    textFormat: Text.PlainText
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Math.round((Settings.values.subScale || 1) * 100) + "%"
-                    color: Theme.dim; font.pixelSize: page.mSmall
-                }
-                TvButton { unit: page.mu; id: sizePlus; text: "A+"; onClicked: page.subSize(0.1)
-                           enabled: (Settings.values.subScale || 1) < 2.49
-                           KeyNavigation.left: sizeMinus; KeyNavigation.right: syncManual; KeyNavigation.down: syncBox.below }
-                Item { width: page.mp(14); height: 1 }
-                TvButton { unit: page.mu; id: syncManual; text: "⇄  " + I18n.s.subSyncManual; enabled: syncBox.usable
-                           opacity: enabled ? 1 : 0.4
-                           onClicked: page.startManualSync()
-                           KeyNavigation.left: sizePlus; KeyNavigation.right: syncAuto; KeyNavigation.down: syncBox.below }
-                TvButton { unit: page.mu; id: syncAuto; text: SubSync.running ? I18n.s.subSyncCancel : I18n.s.subSyncAutoShort
-                           enabled: syncBox.usable; opacity: enabled ? 1 : 0.4
-                           onClicked: page.autoSync()
-                           KeyNavigation.left: syncManual; KeyNavigation.down: syncBox.below }
+            function trackLabel(t) {
+                if (t.id === "no" || t.id === "more") return t.title
+                var parts = []
+                if (t.lang) parts.push(String(t.lang).toUpperCase())
+                if (t.title) parts.push(t.title)
+                if (t.codec) parts.push(t.codec)
+                if (t["demux-channel-count"]) parts.push(t["demux-channel-count"] + "ch")
+                return parts.join(" · ") || ("#" + t.id)
             }
+
             Text {
                 textFormat: Text.PlainText
-                width: parent.width
-                text: !syncBox.usable ? I18n.s.subSyncPick
-                      : SubSync.running ? (SubSync.status === "matching" ? I18n.s.subSyncMatching : SubSync.status === "waiting" ? I18n.s.subSyncWaiting : I18n.s.subSyncListening)
-                                          + "  " + Math.ceil(Math.max(0, 15 - page.syncElapsed)) + " s"
-                      : I18n.s.subSync + "  ·  " + page.delayLabel()
-                color: SubSync.running ? Theme.accent2 : Theme.dim
-                font.pixelSize: page.mSmall
-                wrapMode: Text.WordWrap
+                x: page.mp(40); y: page.mp(40)
+                text: menu.subs ? I18n.s.subtitles : page.menuMode === "quality" ? I18n.s.quality : page.menuMode === "sleep" ? I18n.s.sleepTimer
+                      : page.menuMode === "picture" ? I18n.s.picture : I18n.s.audio
+                color: Theme.text; font.pixelSize: page.mLarge; font.bold: true
             }
-            Rectangle {
-                visible: SubSync.running
-                width: parent.width; height: page.mp(6); radius: height / 2
-                color: Theme.panel2
-                Rectangle {
-                    width: parent.width * Math.min(1, page.syncElapsed / 15)
-                    height: parent.height; radius: parent.radius
-                    color: Theme.accent
-                    Behavior on width { NumberAnimation { duration: 200 } }
-                }
+            TrackList {
+                id: audioList
+                visible: page.menuMode === "audio"
+                kind: "aid"
+                model: menu.audioTracks
+                height: voiceBox.y - y - page.mp(20)
+                downTarget: { voices.count; return voiceRow.children.length ? voices.itemAt(0) : null }
             }
-            Text {
-                textFormat: Text.PlainText
-                visible: page.syncMsg !== "" && !SubSync.running
-                width: parent.width
-                text: "⚠ " + page.syncMsg
-                color: "#fbbf24"; font.pixelSize: page.mSmall
-                wrapMode: Text.WordWrap
-            }
-            // The community: a fix others found for this subtitle on this
-            // file, and yours to share.
+            // Clearer voices, changed at once and kept (Definições › Vozes mais claras).
             Column {
-                id: communityRow
-                readonly property bool canUse: !page.communityApplied && page.community.count > 0
-                readonly property bool canShare: page.canShareFix || page.shareDone
-                readonly property Item first: canUse ? useBtn : shareBtn
-                visible: canUse || canShare || page.communityApplied
-                spacing: page.mp(2)
+                id: voiceBox
+                visible: page.menuMode === "audio"
+                x: page.mp(40)
+                width: menu.width - page.mp(80)
+                anchors { bottom: parent.bottom; bottomMargin: page.mp(36) }
+                spacing: page.mp(14)
+                Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
                 Text {
                     textFormat: Text.PlainText
-                    visible: page.communityApplied || communityRow.canUse
-                    text: page.communityApplied ? "✓ " + I18n.s.subCommunityOn2.arg(page.communityText(page.community))
-                                                : I18n.s.subCommunityHas2.arg(page.communityText(page.community))
-                    color: Theme.accent2; font.pixelSize: page.mSmall
+                    text: I18n.s.voice
+                    color: Theme.text; font.pixelSize: page.mNormal; font.bold: true
                 }
                 Row {
-                    spacing: page.mp(12)
-                    TvButton { unit: page.mu;
-                        id: useBtn
-                        visible: communityRow.canUse
-                        height: page.mp(52)
-                        text: I18n.s.subCommunityUse
-                        onClicked: { page.useCommunity(); (shareBtn.visible ? shareBtn : syncManual).forceActiveFocus() }
-                        KeyNavigation.up: syncManual; KeyNavigation.down: subList
-                        KeyNavigation.right: communityRow.canShare ? shareBtn : null
-                    }
-                    TvButton { unit: page.mu;
-                        id: shareBtn
-                        visible: communityRow.canShare
-                        height: page.mp(52)
-                        text: page.shareDone ? "✓ " + I18n.s.subSharedShort : "⇪  " + I18n.s.subShare
-                        onClicked: if (!page.shareDone) page.shareFix()
-                        KeyNavigation.up: syncManual; KeyNavigation.down: subList
-                        KeyNavigation.left: communityRow.canUse ? useBtn : null
+                    id: voiceRow
+                    spacing: page.mp(18)
+                    Repeater {
+                        id: voices
+                        model: [{ v: "off", t: I18n.s.off }, { v: "clear", t: I18n.s.voiceClear }, { v: "night", t: I18n.s.voiceNight }]
+                        TvButton { unit: page.mu;
+                            required property var modelData
+                            required property int index
+                            text: ((Settings.values.voice || "off") === modelData.v ? "● " : "") + modelData.t
+                            onClicked: { Settings.set("voice", modelData.v); mpv.setVoice(modelData.v) }
+                            KeyNavigation.up: audioList
+                            Keys.onLeftPressed: if (index > 0) voices.itemAt(index - 1).forceActiveFocus()
+                            Keys.onRightPressed: if (index < 2) voices.itemAt(index + 1).forceActiveFocus()
+                        }
                     }
                 }
+                Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    text: I18n.s.voiceHint
+                    color: Theme.dim; font.pixelSize: page.mSmall
+                    wrapMode: Text.WordWrap
+                }
             }
-            Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
+            // Quality: Automatic or one of those found (4K, 1080p, 720p...).
+            TrackList {
+                id: qualityList
+                visible: page.menuMode === "quality"
+                kind: "quality"
+                model: [{ id: "auto", title: I18n.s.qualityAuto + (page.current && page.current.q.res ? "  (" + page.current.q.res + ")" : ""),
+                          selected: page.quality === "auto" }]
+                       .concat(Sources.qualities(page.candidates).map(function(r) {
+                           return { id: r, title: r === "SD" ? I18n.s.qualitySD : r, selected: page.quality === r }
+                       }))
+            }
+            // Picture: the shape, the speed, and what is playing.
+            Column {
+                id: pictureBox
+                visible: page.menuMode === "picture"
+                x: page.mp(40); y: page.mp(110)
+                width: menu.width - page.mp(80)
+                spacing: page.mp(14)
+                component Title: Text {
+                    textFormat: Text.PlainText
+                    color: Theme.text; font.pixelSize: page.mNormal; font.bold: true
+                }
+                Title { text: I18n.s.fitSet }
+                ChoiceRow {
+                    id: fitRow
+                    options: [{ v: "fit", t: I18n.s.fitWhole }, { v: "fill", t: I18n.s.fitFill }, { v: "stretch", t: I18n.s.fitStretch }]
+                    value: page.fit
+                    below: speedRow.visible ? speedRow : null
+                    onChosen: (v) => page.fit = v
+                }
+                Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    text: page.fit === "fill" ? I18n.s.fitFillHint : page.fit === "stretch" ? I18n.s.fitStretchHint : I18n.s.fitWholeHint
+                    color: Theme.dim; font.pixelSize: page.mSmall
+                    wrapMode: Text.WordWrap
+                }
+                Item { width: 1; height: page.mp(10); visible: speedRow.visible }
+                Title { text: I18n.s.speedSet; visible: speedRow.visible }
+                ChoiceRow {
+                    id: speedRow
+                    visible: !page.isLive
+                    options: [0.75, 1, 1.25, 1.5, 2].map(function(x) { return { v: x, t: page.speedLabel(x) } })
+                    value: page.speed
+                    above: fitRow
+                    onChosen: (v) => page.setSpeed(v)
+                }
+                Item { width: 1; height: page.mp(10) }
+                Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
+                Title { text: I18n.s.thisVideo }
+                Repeater {
+                    model: pictureBox.visible && page.menuOpen ? page.videoFacts : []
+                    Item {
+                        required property var modelData
+                        width: pictureBox.width; height: Math.max(factName.implicitHeight, factText.implicitHeight)
+                        Text {
+                            textFormat: Text.PlainText
+                            id: factName
+                            width: page.mp(165)
+                            text: parent.modelData.name
+                            color: Theme.dim; font.pixelSize: page.mSmall
+                        }
+                        Text {
+                            textFormat: Text.PlainText
+                            id: factText
+                            anchors { left: factName.right; right: parent.right }
+                            text: parent.modelData.text
+                            color: Theme.text; font.pixelSize: page.mSmall
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+                Timer { interval: 2000; repeat: true; triggeredOnStart: true; running: page.menuOpen && page.menuMode === "picture"; onTriggered: page.askFacts() }
+            }
+            TrackList {
+                id: sleepList
+                visible: page.menuMode === "sleep"
+                kind: "sleep"
+                model: [0, 15, 30, 45, 60, 90, 120].map(function(m) {
+                           return { id: m, title: m === 0 ? I18n.s.off : I18n.s.sleepIn.arg(m), selected: page.sleepMode === m }
+                       }).concat(page.isLive ? [] : [{ id: -1, title: page.meta.type === "series" ? I18n.s.sleepEndEpisode : I18n.s.sleepEndFilm,
+                                                       selected: page.sleepMode === -1 }])
+            }
+            TrackList {
+                id: subList
+                visible: menu.subs
+                kind: "sid"
+                model: menu.subTracks
+                y: syncBox.y + syncBox.height + page.mp(10)
+                height: menu.height - y - page.mp(24)
+                upTarget: syncBox.below === subList ? syncManual : syncBox.below
+            }
+
+            // At the top: size, "Acertar" (the Stremio-like −/+ over the playing
+            // video) and the automatic fix; the list of subtitles below, so the
+            // actions never need scrolling through every subtitle.
+            Column {
+                id: syncBox
+                visible: menu.subs
+                x: page.mp(40); y: page.mp(104)
+                width: menu.width - page.mp(80)
+                spacing: page.mp(10)
+                readonly property var current: page.subNow
+                readonly property bool usable: !!current
+                readonly property Item below: communityRow.visible ? communityRow.first : subList
+
+                Row {
+                    spacing: page.mp(6)
+                    TvButton { unit: page.mu; id: sizeMinus; text: "A−"; onClicked: page.subSize(-0.1)
+                               enabled: (Settings.values.subScale || 1) > 0.51
+                               KeyNavigation.right: sizePlus; KeyNavigation.down: syncBox.below }
+                    Text {
+                        textFormat: Text.PlainText
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Math.round((Settings.values.subScale || 1) * 100) + "%"
+                        color: Theme.dim; font.pixelSize: page.mSmall
+                    }
+                    TvButton { unit: page.mu; id: sizePlus; text: "A+"; onClicked: page.subSize(0.1)
+                               enabled: (Settings.values.subScale || 1) < 2.49
+                               KeyNavigation.left: sizeMinus; KeyNavigation.right: syncManual; KeyNavigation.down: syncBox.below }
+                    Item { width: page.mp(14); height: 1 }
+                    TvButton { unit: page.mu; id: syncManual; text: "⇄  " + I18n.s.subSyncManual; enabled: syncBox.usable
+                               opacity: enabled ? 1 : 0.4
+                               onClicked: page.startManualSync()
+                               KeyNavigation.left: sizePlus; KeyNavigation.right: syncAuto; KeyNavigation.down: syncBox.below }
+                    TvButton { unit: page.mu; id: syncAuto; text: SubSync.running ? I18n.s.subSyncCancel : I18n.s.subSyncAutoShort
+                               enabled: syncBox.usable; opacity: enabled ? 1 : 0.4
+                               onClicked: page.autoSync()
+                               KeyNavigation.left: syncManual; KeyNavigation.down: syncBox.below }
+                }
+                Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    text: !syncBox.usable ? I18n.s.subSyncPick
+                          : SubSync.running ? (SubSync.status === "matching" ? I18n.s.subSyncMatching : SubSync.status === "waiting" ? I18n.s.subSyncWaiting : I18n.s.subSyncListening)
+                                              + "  " + Math.ceil(Math.max(0, 15 - page.syncElapsed)) + " s"
+                          : I18n.s.subSync + "  ·  " + page.delayLabel()
+                    color: SubSync.running ? Theme.accent2 : Theme.dim
+                    font.pixelSize: page.mSmall
+                    wrapMode: Text.WordWrap
+                }
+                Rectangle {
+                    visible: SubSync.running
+                    width: parent.width; height: page.mp(6); radius: height / 2
+                    color: Theme.panel2
+                    Rectangle {
+                        width: parent.width * Math.min(1, page.syncElapsed / 15)
+                        height: parent.height; radius: parent.radius
+                        color: Theme.accent
+                        Behavior on width { NumberAnimation { duration: 200 } }
+                    }
+                }
+                Text {
+                    textFormat: Text.PlainText
+                    visible: page.syncMsg !== "" && !SubSync.running
+                    width: parent.width
+                    text: "⚠ " + page.syncMsg
+                    color: "#fbbf24"; font.pixelSize: page.mSmall
+                    wrapMode: Text.WordWrap
+                }
+                // The community: a fix others found for this subtitle on this
+                // file, and yours to share.
+                Column {
+                    id: communityRow
+                    readonly property bool canUse: !page.communityApplied && page.community.count > 0
+                    readonly property bool canShare: page.canShareFix || page.shareDone
+                    readonly property Item first: canUse ? useBtn : shareBtn
+                    visible: canUse || canShare || page.communityApplied
+                    spacing: page.mp(2)
+                    Text {
+                        textFormat: Text.PlainText
+                        visible: page.communityApplied || communityRow.canUse
+                        text: page.communityApplied ? "✓ " + I18n.s.subCommunityOn2.arg(page.communityText(page.community))
+                                                    : I18n.s.subCommunityHas2.arg(page.communityText(page.community))
+                        color: Theme.accent2; font.pixelSize: page.mSmall
+                    }
+                    Row {
+                        spacing: page.mp(12)
+                        TvButton { unit: page.mu;
+                            id: useBtn
+                            visible: communityRow.canUse
+                            height: page.mp(52)
+                            text: I18n.s.subCommunityUse
+                            onClicked: { page.useCommunity(); (shareBtn.visible ? shareBtn : syncManual).forceActiveFocus() }
+                            KeyNavigation.up: syncManual; KeyNavigation.down: subList
+                            KeyNavigation.right: communityRow.canShare ? shareBtn : null
+                        }
+                        TvButton { unit: page.mu;
+                            id: shareBtn
+                            visible: communityRow.canShare
+                            height: page.mp(52)
+                            text: page.shareDone ? "✓ " + I18n.s.subSharedShort : "⇪  " + I18n.s.subShare
+                            onClicked: if (!page.shareDone) page.shareFix()
+                            KeyNavigation.up: syncManual; KeyNavigation.down: subList
+                            KeyNavigation.left: communityRow.canUse ? useBtn : null
+                        }
+                    }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.panel2 }
+            }
         }
     }
 
@@ -3081,12 +3116,16 @@ FocusScope {
         spacing: page.mp(10)
         // Which button the arrows come to: the one in use.
         readonly property Item current: {
-            for (var i = 0; i < options.length; ++i) if (options[i].v === value && crRep.count > i) return crRep.itemAt(i)
-            return crRep.count ? crRep.itemAt(0) : null
+            for (var i = 0; made && i < options.length; ++i) if (options[i].v === value && crRep.itemAt(i)) return crRep.itemAt(i)
+            return made ? crRep.itemAt(0) : null
         }
+        // (They may come one by one, after the row.)
+        property int made: 0
         Repeater {
             id: crRep
             model: cr.options
+            onItemAdded: ++cr.made
+            onItemRemoved: --cr.made
             TvButton { unit: page.mu;
                 required property var modelData
                 required property int index
@@ -3105,12 +3144,22 @@ FocusScope {
         property string kind: ""
         property Item downTarget: null
         property Item upTarget: null
+        // More of them may come with the list open: it stays on the same one.
+        property var here
+        function go(i) {
+            currentIndex = i
+            here = model[i] ? model[i].id : undefined
+            positionViewAtIndex(i, ListView.Contain)
+        }
+        onModelChanged: {
+            for (var i = 0; here !== undefined && i < model.length; ++i) if (model[i].id === here) { go(i); break }
+        }
         Keys.onUpPressed: (event) => {
-            if (currentIndex > 0) decrementCurrentIndex()
+            if (currentIndex > 0) go(currentIndex - 1)
             else if (upTarget) (upTarget.enabled ? upTarget : sizeMinus).forceActiveFocus()
         }
         Keys.onDownPressed: (event) => {
-            if (currentIndex < count - 1) incrementCurrentIndex()
+            if (currentIndex < count - 1) go(currentIndex + 1)
             else if (downTarget && downTarget.enabled) downTarget.forceActiveFocus()
         }
         x: page.mp(30)
@@ -3139,7 +3188,7 @@ FocusScope {
                     id: tm
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: { tl.currentIndex = index; tl.choose(modelData.id) }
+                    onClicked: { tl.go(index); tl.choose(modelData.id) }
                 }
             }
         }

@@ -42,10 +42,17 @@ Item {
 
     // Back from the player or another page: the same title again.
     onAllowedChanged: if (!allowed) stop(); else if (current) start(current)
-    // Android's player is kept ready while its page is up; a film needs the
-    // memory more.
+    // Android's player is made before it is asked for (it takes seconds) and
+    // kept ready; a film needs the memory more.
     property bool keepWeb: true
     onKeepWebChanged: if (web && !keepWeb) { stop(); WebTrailer.release() }
+    Timer {
+        interval: 900
+        running: bt.web && bt.keepWeb && bt.allowed && !Theme.phone && !!bt.webArea && bt.webArea.width > 0
+        onTriggered: if (WebTrailer.available) bt.webPrepare()
+    }
+    readonly property string languages: Settings.values.autoSubs === false ? "" :
+                             WebTrailer.captionLanguages([Settings.values.subLang, Settings.values.subLang2].join(","))
 
     function start(it) {
         if (it && it === current && busy) return
@@ -60,17 +67,19 @@ Item {
         // answer, is not waited for.
         asked = false
         var n = ++asking
-        if ((it.trailerStreams || []).length || (it.trailers || []).length) lateTimer.restart()
-        Tmdb.englishTrailer(it.type, it.id, function(t) { if (n === bt.asking) bt.begin(t) })
+        if (keysOf(it, null).length) lateTimer.restart()
+        Tmdb.englishTrailer(it.type, it.id, function(t) {
+            if (n !== bt.asking) return
+            if (!bt.asked) bt.begin(t)
+            // It came late: if the one that was begun does not play.
+            else if (t && t.key && bt.busy && !bt.playing && bt.tried.indexOf(t.key) < 0)
+                bt.keys = [t.key].concat(bt.keys.filter(function(k) { return k !== t.key }))
+        })
     }
     property bool asked: false
     property int asking: 0
-    Timer { id: lateTimer; interval: 500; onTriggered: bt.begin(null) }
-    function begin(t) {
-        var it = current
-        if (asked || !it || !busy) return
-        asked = true
-        lateTimer.stop()
+    Timer { id: lateTimer; interval: 150; onTriggered: bt.begin(null) }
+    function keysOf(it, t) {
         var ks = []
         if (t && t.key) ks.push(t.key)
         var ts = it.trailerStreams || []
@@ -79,8 +88,24 @@ Item {
         var tr = it.trailers || []
         for (var j = 0; j < tr.length; ++j)
             if (tr[j].source && ks.indexOf(tr[j].source) < 0) ks.push(tr[j].source)
-        bt.keys = ks
+        return ks
+    }
+    function begin(t) {
+        var it = current
+        if (asked || !it || !busy) return
+        asked = true
+        lateTimer.stop()
+        bt.keys = keysOf(it, t)
         bt.next()
+    }
+    // The title that will probably come next: which trailer it has and, on
+    // the box, where it is, so that it starts at once.
+    function ahead(it) {
+        if (!allowed || !it || !it.id || Theme.phone || (web && !WebTrailer.available)) return
+        Tmdb.englishTrailer(it.type, it.id, function(t) {
+            var ks = bt.keysOf(it, t)
+            if (!bt.web && ks.length && bt.allowed) TrailerFinder.ahead(ks[0], bt.languages)
+        })
     }
     function next() {
         loader.active = false
@@ -104,8 +129,13 @@ Item {
             if (due) WebTrailer.reveal()
             return
         }
-        loader.url = "ytdl://https://www.youtube.com/watch?v=" + k      // straight to yt-dlp (sooner)
-        loader.active = true
+        var n = asking
+        TrailerFinder.find(k, languages, function(found) {
+            if (n !== bt.asking || !bt.busy) return
+            if (!found) { bt.next(); return }
+            loader.found = found
+            loader.active = true
+        })
     }
     function findLocal() {
         triedLocal = true
@@ -133,6 +163,8 @@ Item {
         lateTimer.stop()
         busy = false; due = false; ready = false; playing = false
         keys = []; tried = []; triedLocal = false
+        ++asking
+        if (!web) TrailerFinder.cancel()
         loader.active = false
     }
 
@@ -142,7 +174,7 @@ Item {
     }
     Loader {
         id: loader
-        property string url: ""
+        property var found: ({})
         anchors.fill: parent
         active: false
         onActiveChanged: if (!active) bt.playing = false
@@ -151,20 +183,15 @@ Item {
             opacity: bt.playing ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.slow } }
             onVideoReadyChanged: if (videoReady) { bt.ready = true; bt.show() }
+            onFileLoaded: if (loader.found.sub) command(["sub-add", loader.found.sub, "select", "", loader.found.lang])
             onEndOfFile: { bt.stop(); bt.finished() }
             onPlaybackError: bt.next()
             Component.onCompleted: {
-                // Light for the box: 720p at most.
-                setProp("ytdl-format", "bestvideo[height<=720][vcodec!*=av01]+bestaudio/best[height<=720]")
+                // The video decoder and the light ways of drawing, as for a film.
+                applySettings(Settings.values)
                 setProp("volume", 70)
-                // Subtitles in the settings' language, YouTube's translation
-                // when the video has none.
-                var langs = Settings.values.autoSubs === false ? "" : WebTrailer.captionLanguages(Settings.values.subLang || "")
-                var sl = langs.split(",")[0].split("-")[0]
-                setProp("ytdl-raw-options", sl ? "write-subs=,write-auto-subs=,sub-langs=" + sl + ".*" : "")
-                setProp("slang", langs ? langs + "," + sl + ",en" : "")
-                setProp("sid", sl ? "auto" : "no")
-                play(loader.url)
+                setProp("sid", loader.found.sub ? "auto" : "no")
+                playTrailer(loader.found)
                 setProp("pause", true)
             }
         }

@@ -19,6 +19,7 @@ FocusScope {
                                       || (!Theme.phone && Settings.values.wideCards !== false && descriptor.kind !== "genres")
     readonly property bool empty: !loading && items.length === 0
     signal itemFocused(var item)
+    readonly property var nextItem: items[list.currentIndex + 1] || null
 
     height: empty ? 0 : header.height + list.height + Theme.px(28)
     visible: !empty

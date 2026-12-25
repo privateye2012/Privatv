@@ -101,11 +101,13 @@ Item {
         var how = { episode: meta.type === "series", minutes: Sources.minutes(meta.runtime), net: SourceStats.net() || System.speedMbps,
                     power: web ? Sources.browserPower : Sources.tvPower, langs: Settings.values.audioLang }
         last = Library.lastSource(meta.id || "")
+        var pool = []
         Addons.loadStreams(meta.type, videoId, function(group) {
             if (gen !== tv.srcGen) return
-            tv.candidates = tv.order(tv.candidates.concat(group.streams.map(function(s) {
-                return Sources.make(group, s, how, SourceStats.rate(group.addonName, s.key || ""))
-            })))
+            group.streams.forEach(function(s) { pool.push(Sources.make(group, s, how, SourceStats.rate(group.addonName, s.key || ""))) })
+            if (group.more) return
+            tv.candidates = tv.order(pool)
+            pool = tv.candidates.slice()
             if (!tv.current && !earlyTimer.running && Sources.excellent(tv.candidates[0], Settings.values.quality, "")) earlyTimer.start()
         }, function() {
             if (gen !== tv.srcGen) return

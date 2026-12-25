@@ -26,7 +26,7 @@ public class JimmyTrailer {
     // what: "started", "ended" or "failed".
     private static native void event(String key, String what);
 
-    private static final long GIVE_UP_MS = 15000;
+    private static final long GIVE_UP_MS = 15000, GIVE_UP_READY_MS = 10000;
     private static final Handler ui = new Handler(Looper.getMainLooper());
     // All of these only on the UI thread.
     private static WebView web;
@@ -59,7 +59,7 @@ public class JimmyTrailer {
                 script("load('" + k + "'," + mine + "," + volume + ",'" + langs + "');");
                 ui.postDelayed(new Runnable() {
                     public void run() { if (mine == turn && !shown) finish("failed"); }
-                }, GIVE_UP_MS);
+                }, playerReady ? GIVE_UP_READY_MS : GIVE_UP_MS);
             }
         });
     }
@@ -82,6 +82,13 @@ public class JimmyTrailer {
     public static void stop(Context c) {
         ui.post(new Runnable() {
             public void run() { hide(); }
+        });
+    }
+
+    // Android is short of memory: gone, unless it is on the screen.
+    static void letGo() {
+        ui.post(new Runnable() {
+            public void run() { if (!shown) { hide(); destroy(); } }
         });
     }
 
@@ -189,7 +196,7 @@ public class JimmyTrailer {
                     if ("started".equals(what)) {
                         if (shown) return;
                         shown = true;
-                        web.animate().alpha(1f).setDuration(500);
+                        web.animate().alpha(1f).setDuration(350);
                         event(key, "started");
                     } else {
                         finish("ended".equals(what) ? "ended" : "failed");

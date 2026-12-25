@@ -240,13 +240,13 @@ FocusScope {
         opacity: status === Image.Ready && !bgTrailer.playing ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.slow } }
     }
-    // After 3 s on the page the original (English) trailer plays in the
+    // After a moment on the page the original (English) trailer plays in the
     // picture's place, behind everything. The Trailer symbol still plays the
     // whole one, in the chosen language, in the player.
     BackTrailer {
         id: bgTrailer
         anchors.fill: backdrop
-        delay: 3000
+        delay: 1800
         allowed: Settings.values.heroTrailer !== false && page.visible && !Theme.nav.playing
     }
     function findBackgroundTrailer() { bgTrailer.start(page.meta) }

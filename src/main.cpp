@@ -48,12 +48,15 @@
 #include "addonshare.h"
 #include "gameart.h"
 #include "webtrailer.h"
+#include "ink.h"
+#include "trailerfinder.h"
 #include "tvhome.h"
 #include "dlna.h"
 #include "systemcontrol.h"
 #include "updater.h"
 #include "aiassistant.h"
 #include "diagnostics.h"
+#include "stallwatch.h"
 #include "layoutaudit.h"
 
 namespace {
@@ -249,9 +252,12 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Playback", Playback::instance());
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Share", share);
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "WebTrailer", new WebTrailer(&app));
+    qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "TrailerFinder", new TrailerFinder(&app));
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "TvHome", new TvHome(&app));
     qmlRegisterSingletonInstance("PrivaTV.Core", 1, 0, "Diag", new Diagnostics(&app));
     qmlRegisterType<MpvObject>("PrivaTV.Core", 1, 0, "MpvObject");
+    qmlRegisterType<Ink>("PrivaTV.Core", 1, 0, "Ink");
+    qmlRegisterType<Corners>("PrivaTV.Core", 1, 0, "Corners");
 
     QQmlApplicationEngine engine;
     auto *memory = new Memory(&engine, &app);
@@ -280,7 +286,7 @@ int main(int argc, char *argv[])
     engine.load(QUrl(QStringLiteral("qrc:/PrivaTV/qml/Main.qml")));
     for (QObject *o : engine.rootObjects())
         if (auto *w = qobject_cast<QQuickWindow *>(o))
-            w->installEventFilter(swipeBack);
+            w->installEventFilter(swipeBack), StallWatch::watchDrawing(w);
     if (!shots.isEmpty())
         runShots(engine, shots, qEnvironmentVariable("PRIVATV_SHOTDIR", QStringLiteral("/tmp/shots")));
 

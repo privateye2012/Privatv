@@ -1,5 +1,6 @@
 import QtQuick
 import PrivaTV
+import PrivaTV.Core
 
 // The page's main action: a round play mark (drawn, so the triangle sits
 // exactly in the middle) with a big word and a line of detail beside it.
@@ -57,17 +58,13 @@ FocusScope {
                         c.stroke()
                     }
                 }
-                Canvas {
+                Ink {
                     // A triangle looks centred when its middle (not its box)
                     // is in the middle: a third of its width to the right.
                     width: Theme.px(26); height: Theme.px(30)
                     x: (parent.width - width) / 2 + width / 6
                     y: (parent.height - height) / 2
-                    onPaint: {
-                        var c = getContext("2d"); c.reset()
-                        c.fillStyle = "white"
-                        c.beginPath(); c.moveTo(0, 0); c.lineTo(width, height / 2); c.lineTo(0, height); c.closePath(); c.fill()
-                    }
+                    shape: "M 0 0 L 1 .5 L 0 1 Z"; filled: true
                 }
             }
         }

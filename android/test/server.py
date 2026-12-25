@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # A pretend add-on for the emulator test: one series, whose episodes are the
-# video given, and nothing else. server.py <port> <video> [<video for a TV>]
-# (GET /cast: from then on, the second one.)
+# video given, and nothing else.
+# server.py <port> <video> <video for a TV> <video without subtitles> <its subtitles>
+# (GET /cast: from then on, the second one. GET /plain: the third.)
 import io, json, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlparse
 from PIL import Image, ImageDraw
 
-PORT, FILMS = int(sys.argv[1]), [open(f, "rb").read() for f in sys.argv[2:4]]
+PORT, FILMS = int(sys.argv[1]), [open(f, "rb").read() for f in sys.argv[2:5]]
 NOW = [0]
 HERE = "http://10.0.2.2:%d" % PORT          # this computer, seen from the emulator
 T0 = time.time()
@@ -31,8 +32,11 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/cast":
             NOW[0] = 1
             s.out(b"{}")
-        elif u.path.startswith("/film") or u.path.startswith("/other"):
-            FILM = FILMS[1 if u.path.startswith("/other") else 0]
+        elif u.path == "/plain":
+            NOW[0] = 2
+            s.out(b"{}")
+        elif u.path.startswith(("/film/", "/other/", "/plain/")):
+            FILM = FILMS[["film", "other", "plain"].index(u.path.split("/")[1])]
             r = s.headers.get("Range") or ""
             if u.path not in ASKED and u.path.startswith("/film"):
                 ASKED.add(u.path)
@@ -52,7 +56,7 @@ class H(BaseHTTPRequestHandler):
         elif u.path.startswith("/stream/"):
             # (First two that are better by their names and have no film: the
             # app has to go on to the good one by itself.)
-            good = {"name": "720p", "title": "Exemplo 720p WEB 1.2 GB", "url": HERE + ("/other/%s.mkv" if NOW[0] else "/film/%s") % u.path[-12:-5]}
+            good = {"name": "720p", "title": "Exemplo 720p WEB 1.2 GB", "url": HERE + ("/film/%s", "/other/%s.mkv", "/plain/%s")[NOW[0]] % u.path[-12:-5]}
             dead = [{"name": "1080p", "title": "Exemplo.1080p.BluRay.x264 2.1 GB", "url": HERE + "/gone/a.mkv"},
                     {"name": "1080p", "title": "Exemplo.1080p.WEB-DL.x264 1.9 GB", "url": HERE + "/page/b.mkv"}]
             s.out(json.dumps({"streams": [good] + ([] if NOW[0] else dead)}).encode())
@@ -60,6 +64,10 @@ class H(BaseHTTPRequestHandler):
             s.out(b"<html><body>limite atingido</body></html>", "text/html")
         elif u.path.startswith("/subtitles/"):
             s.out(json.dumps({"subtitles": [{"id": "1", "lang": "por", "url": HERE + "/a.srt"}]}).encode())
+        elif u.path.startswith("/s/subtitles/"):
+            s.out(json.dumps({"subtitles": [{"id": "1", "lang": "por", "url": HERE + "/late.srt"}]}).encode())
+        elif u.path == "/late.srt":
+            s.out(open(sys.argv[5], "rb").read(), "text/plain")
         elif u.path == "/a.srt":
             s.out("".join("%d\n00:00:%02d,000 --> 00:00:%02d,900\nSegundo %d\n\n" % (i + 1, i, i, i) for i in range(60)).encode(), "text/plain")
         elif u.path.startswith("/meta/"):

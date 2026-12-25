@@ -14,7 +14,10 @@ ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=24:d=240" -f lavfi -i "sine=f
 # And one for a TV's browser, that has to be converted for it: a beep each second, in AC-3.
 ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=24000/1001:d=60" -f lavfi -i "aevalsrc='if(lt(mod(t,1),0.04),0.8*sin(2*PI*1000*t),0)':s=48000:d=60" \
     -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 240 -bf 3 -b:v 2500k -c:a ac3 -ac 6 -b:a 448k "$OUT/cast.mkv"
-python3 android/test/server.py 8099 "$OUT/film.mp4" "$OUT/cast.mkv" > "$OUT/server.log" 2>&1 &
+# And one with speech, whose subtitles (an add-on's) are 3.4 s early.
+python3 android/test/speech.py "$OUT/speech.wav" "$OUT/late.srt" 150
+ffmpeg -v error -i "$OUT/film.mp4" -i "$OUT/speech.wav" -map 0:v -map 1:a -t 150 -c:v copy -c:a aac -ar 48000 -ac 2 -movflags +faststart "$OUT/plain.mp4"
+python3 android/test/server.py 8099 "$OUT/film.mp4" "$OUT/cast.mkv" "$OUT/plain.mp4" "$OUT/late.srt" > "$OUT/server.log" 2>&1 &
 SERVER=$!
 
 shot() {
@@ -76,6 +79,27 @@ key KEYCODE_HOME; sleep 9; mem "hidden"; A=$(ticks); sleep 6; echo "HIDDEN: $(( 
 adb shell am start -n $P/.JimmyActivity > /dev/null; sleep 3; shot woken
 adb shell dumpsys SurfaceFlinger --list | grep -i "$P" || true
 adb shell dumpsys SurfaceFlinger | grep -iE "^GLES|vendor|renderer" | head -3
+
+# The subtitles' menu, over the film, and their automatic timing.
+adb shell am force-stop $P; curl -s http://127.0.0.1:8099/plain > /dev/null
+python3 - "$OUT" <<'J'
+import json, sys
+a = json.load(open(sys.argv[1] + "/addons.json"))
+a.append({"manifest": {"catalogs": [], "id": "t.s", "idPrefixes": ["tt"], "name": "Legendas", "resources": ["subtitles"], "types": ["movie", "series"],
+                       "version": "1.0.0"}, "transportUrl": "http://10.0.2.2:8099/s/manifest.json"})
+json.dump(a, open(sys.argv[1] + "/addons3.json", "w"))
+J
+adb push "$OUT/addons3.json" /data/local/tmp/addons3.json; adb shell chmod 644 /data/local/tmp/addons3.json
+adb shell "run-as $P cp /data/local/tmp/addons3.json $D/profiles/local/addons.json"
+adb shell am start -W -n $P/.JimmyActivity -a android.intent.action.VIEW -d jimmytv://ver/series/tt9000001 -e extraenvvars "$ENVS" > /dev/null
+sleep 17; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_UP; key KEYCODE_DPAD_CENTER; sleep 22; shot subs1
+key KEYCODE_MENU; sleep 2; shot subs2
+for i in 1 2 3; do key KEYCODE_DPAD_UP; done; for i in 1 2 3; do key KEYCODE_DPAD_RIGHT; done; sleep 1; shot subs3
+key KEYCODE_DPAD_CENTER; sleep 10; shot subs4
+{ grep -a "legenda" "$OUT/logcat.txt" | sed 's/.*legenda/SUBTITLE legenda/'
+  grep -aqE "legenda acertada: \+3\.[345]" "$OUT/logcat.txt" && echo "SUBTITLE TIMING: OK" || echo "NOT OK: the subtitles were not put right"; } | tee "$OUT/subs.log"
+adb shell am force-stop $P; adb shell "run-as $P cp /data/local/tmp/addons.json $D/profiles/local/addons.json"
+for f in subs1 subs2 subs3 subs4; do keep "$OUT/$f.jpg"; done
 
 # (Only a phone sends films to another TV: an Android TV has just the remote.)
 case "$NAME" in tv*)
@@ -173,4 +197,4 @@ convert "$OUT"/p*.jpg -resize 640x640 miff:- | montage - -tile 3x -geometry +4+4
 for f in first detail film1 film2 return again1 again2 picture fill pause back woken leave1 leave2 leave3 sheet; do keep "$OUT/$f.jpg"; done
 gzip -9 "$OUT/logcat.txt"; keep "$OUT/logcat.txt.gz"
 # (The job says it too, not only its log.)
-! grep -hE "NOT ON SCREEN|NOT OK" "$OUT/verdict" "$OUT/cast.log" "$OUT/dlna.log" "$OUT/leave.log" 2>/dev/null
+! grep -hE "NOT ON SCREEN|NOT OK" "$OUT/verdict" "$OUT/cast.log" "$OUT/dlna.log" "$OUT/leave.log" "$OUT/subs.log" 2>/dev/null

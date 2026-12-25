@@ -1,11 +1,19 @@
 #include "subsync.h"
+#include "listen.h"
 
+#include <QCoreApplication>
+#include <QFile>
+#include <QFileInfo>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
+#include <QThreadPool>
 #include <QTimer>
 #include <QtMath>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace {
 
@@ -21,7 +29,10 @@ constexpr int kRate = 8000;
 
 } // namespace
 
-SubSync::SubSync(QObject *parent) : QObject(parent) {}
+SubSync::SubSync(QObject *parent) : QObject(parent)
+{
+    connect(&m_poll, &QTimer::timeout, this, &SubSync::hearMore);
+}
 
 void SubSync::setStatus(const QString &s)
 {
@@ -44,7 +55,7 @@ QProcess *SubSync::ffmpeg(const QStringList &args)
     return p;
 }
 
-void SubSync::start(const QString &media, const QString &subtitle, double position)
+void SubSync::start(const QString &media, const QString &subtitle, double position, const QStringList &headers)
 {
     cancel();
     if (media.isEmpty() || subtitle.isEmpty()) {
@@ -56,41 +67,70 @@ void SubSync::start(const QString &media, const QString &subtitle, double positi
     setStatus(QStringLiteral("listening"));
     m_pcm.clear();
     m_srt.clear();
+    m_subFile.clear();
     m_audioDone = m_subDone = false;
     m_windowStart = std::max(0.0, position - kBefore);
+    const int run = ++m_run;
 
-    // Speech sits roughly between 250 Hz and 3 kHz: filtering out the rest
-    // keeps music and effects from looking like dialogue.
-    m_audio = ffmpeg({"-ss", QString::number(m_windowStart, 'f', 2), "-t", QString::number(kLength),
-                      "-i", media, "-vn", "-sn", "-dn", "-ac", "1", "-ar", QString::number(kRate),
-                      "-af", "highpass=f=250,lowpass=f=3000", "-f", "s16le", "-"});
-    connect(m_audio, &QProcess::readyReadStandardOutput, this, [this] { m_pcm += m_audio->readAllStandardOutput(); });
-    connect(m_audio, &QProcess::finished, this, [this] {
-        if (!m_audio) return;
-        m_pcm += m_audio->readAllStandardOutput();
-        m_audioDone = true;
-        tryFinish();
-    });
-    connect(m_audio, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
-        if (e == QProcess::FailedToStart) fail(QStringLiteral("noFfmpeg"));
-    });
+    if (Listen::available()) {
+        m_job = Listen::start(media, headers, m_windowStart, kLength, kRate);
+        m_poll.start(250);
+    } else {
+        // Speech sits roughly between 250 Hz and 3 kHz: filtering out the
+        // rest keeps music and effects from looking like dialogue.
+        QStringList args{"-ss", QString::number(m_windowStart, 'f', 2), "-t", QString::number(kLength)};
+        if (!headers.isEmpty() && media.startsWith(QLatin1String("http")))
+            args << "-headers" << headers.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n");
+        m_audio = ffmpeg(args + QStringList{"-i", media, "-vn", "-sn", "-dn", "-ac", "1", "-ar", QString::number(kRate),
+                                            "-af", "highpass=f=250,lowpass=f=3000", "-f", "s16le", "-"});
+        connect(m_audio, &QProcess::finished, this, [this] {
+            if (!m_audio) return;
+            hearMore();
+            m_audioDone = true;
+            tryFinish();
+        });
+        connect(m_audio, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+            if (e == QProcess::FailedToStart) fail(QStringLiteral("noFfmpeg"));
+        });
+        connect(m_audio, &QProcess::readyReadStandardOutput, this, &SubSync::hearMore);
+        m_audio->start();
+    }
 
-    // Any subtitle format ffmpeg knows (SRT, VTT, ASS…) comes out as SRT.
-    m_sub = ffmpeg({"-i", subtitle, "-f", "srt", "-"});
-    connect(m_sub, &QProcess::finished, this, [this] {
-        if (!m_sub) return;
-        m_srt = QString::fromUtf8(m_sub->readAllStandardOutput());
+    // The subtitle is a file (read where the matching is done). Without
+    // ffmpeg, one still on the network is brought here first.
+    if (QFileInfo::exists(subtitle)) {
+        m_subFile = subtitle;
         m_subDone = true;
-        tryFinish();
-    });
-
-    m_audio->start();
-    m_sub->start();
+    } else if (Listen::available()) {
+        QNetworkRequest r{QUrl(subtitle)};
+        r.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        r.setTransferTimeout(15000);
+        if (!m_nam)
+            m_nam = new QNetworkAccessManager(this);
+        QNetworkReply *reply = m_nam->get(r);
+        connect(reply, &QNetworkReply::finished, this, [this, reply, run] {
+            reply->deleteLater();
+            if (!m_running || run != m_run)
+                return;
+            m_srt = QString::fromUtf8(reply->read(4 * 1024 * 1024));
+            m_subDone = true;
+            tryFinish();
+        });
+    } else {
+        // Any subtitle format ffmpeg knows (SRT, VTT, ASS…) comes out as SRT.
+        m_sub = ffmpeg({"-i", subtitle, "-f", "srt", "-"});
+        connect(m_sub, &QProcess::finished, this, [this] {
+            if (!m_sub) return;
+            m_srt = QString::fromUtf8(m_sub->readAllStandardOutput());
+            m_subDone = true;
+            tryFinish();
+        });
+        m_sub->start();
+    }
 
     // At 12 s go on with the audio heard so far (the part around the
     // current point is usually there by then). On a slow torrent there may
     // not be enough yet: keep listening, checking every 3 s, up to 1 min.
-    const int run = ++m_run;
     m_started.start();
     QTimer::singleShot(kAudioDeadline, this, [this, run] { audioCheck(run); });
     QTimer::singleShot(kDeadline, this, [this, run] {
@@ -99,90 +139,131 @@ void SubSync::start(const QString &media, const QString &subtitle, double positi
     });
 }
 
+void SubSync::hearMore()
+{
+    if (m_audio)
+        m_pcm += m_audio->readAllStandardOutput();
+    if (!m_job)
+        return;
+    const bool over = m_job->over;          // (before taking what there is: nothing is left behind)
+    m_pcm += m_job->take();
+    if (!over)
+        return;
+    m_job.reset();
+    m_poll.stop();
+    m_audioDone = true;
+    tryFinish();
+}
+
 void SubSync::audioCheck(int run)
 {
-    {
-        if (!m_running || run != m_run || m_audioDone)
-            return;
-        if (m_audio)
-            m_pcm += m_audio->readAllStandardOutput();
-        if (m_pcm.size() < kRate * 2 * kMinAudio && m_started.elapsed() < kPatience) {
-            setStatus(QStringLiteral("waiting"));
-            QTimer::singleShot(3000, this, [this, run] { audioCheck(run); });
-            return;
-        }
-        if (m_audio) {
-            m_pcm += m_audio->readAllStandardOutput();
-            m_audio->disconnect(this);
-            m_audio->kill();
-            m_audio->deleteLater();
-            m_audio.clear();
-        }
-        m_audioDone = true;
-        tryFinish();
+    if (!m_running || run != m_run || m_audioDone)
+        return;
+    hearMore();
+    if (m_audioDone)
+        return;
+    if (m_pcm.size() < kRate * 2 * kMinAudio && m_started.elapsed() < kPatience) {
+        setStatus(QStringLiteral("waiting"));
+        QTimer::singleShot(3000, this, [this, run] { audioCheck(run); });
+        return;
     }
+    letGo();
+    m_audioDone = true;
+    tryFinish();
+}
+
+// Nobody waits for the end of one that is no longer wanted. (Taking away one
+// that is still running would.)
+static void dismiss(QPointer<QProcess> &p, QObject *from)
+{
+    if (!p)
+        return;
+    p->disconnect(from);
+    if (p->state() == QProcess::NotRunning) {
+        p->deleteLater();
+    } else {
+        QObject::connect(p, &QProcess::finished, p, &QObject::deleteLater);
+        p->kill();
+    }
+    p.clear();
+}
+
+void SubSync::letGo()
+{
+    m_poll.stop();
+    if (m_job)
+        m_job->stop = true;
+    m_job.reset();
+    dismiss(m_audio, this);
 }
 
 void SubSync::cancel()
 {
-    for (QProcess *p : {m_audio.data(), m_sub.data()}) {
-        if (!p) continue;
-        p->disconnect(this);
-        p->kill();
-        p->deleteLater();
-    }
-    m_audio.clear();
-    m_sub.clear();
-    if (m_running) {
-        m_running = false;
+    letGo();
+    dismiss(m_sub, this);
+    if (std::exchange(m_running, false))
         emit runningChanged();
-    }
     setStatus(QString());
 }
 
 void SubSync::fail(const QString &message)
 {
     cancel();
+    qWarning("legenda por acertar: %s", qPrintable(message));
     emit finished(false, 0, 1, message);
 }
 
+// Everything is here: the counting is done on another thread (half a second
+// or more on a TV: the film's picture and the menus do not wait for it).
 void SubSync::tryFinish()
 {
-    if (!m_audioDone || !m_subDone)
+    if (!m_running || !m_audioDone || !m_subDone)
         return;
     setStatus(QStringLiteral("matching"));
-    const QByteArray pcm = m_pcm;
-    const QString srt = m_srt;
-    const double start = m_windowStart;
-    cancel();
-
-    const auto cues = parseSrt(srt);
-    if (cues.size() < 5) {
-        emit finished(false, 0, 1, cues.isEmpty() ? QStringLiteral("noSub") : QStringLiteral("unsure"));
-        return;
-    }
-    if (pcm.size() < kRate * 2 * kMinAudio) {
-        emit finished(false, 0, 1, QStringLiteral("noAudio"));
-        return;
-    }
-    const Result r = match(voiceActivity(pcm, kRate), start, cues);
-    if (!r.ok)
-        emit finished(false, 0, 1, QStringLiteral("unsure"));
-    else
-        emit finished(true, r.delay, r.speed, QString());
+    QThreadPool::globalInstance()->start([self = QPointer<SubSync>(this), run = m_run, pcm = std::exchange(m_pcm, {}),
+                                          srt = std::exchange(m_srt, {}), file = m_subFile, start = m_windowStart] {
+        QString text = srt;
+        if (!file.isEmpty()) {
+            QFile f(file);
+            if (f.open(QIODevice::ReadOnly))
+                text = QString::fromUtf8(f.read(4 * 1024 * 1024));
+        }
+        Result r{false, 0, 1, 0};
+        QString why;
+        const auto cues = parseSrt(text);
+        if (cues.size() < 5)
+            why = cues.isEmpty() ? QStringLiteral("noSub") : QStringLiteral("unsure");
+        else if (pcm.size() < kRate * 2 * kMinAudio)
+            why = QStringLiteral("noAudio");
+        else if (r = match(voiceActivity(pcm, kRate), start, cues); !r.ok)
+            why = QStringLiteral("unsure");
+        QMetaObject::invokeMethod(qApp, [self, run, r, why] {
+            if (!self || !self->m_running || run != self->m_run)
+                return;
+            self->cancel();
+            if (r.ok)
+                qWarning("legenda acertada: %+.2f s, velocidade %.4f", r.delay, r.speed);
+            else
+                qWarning("legenda por acertar: %s", qPrintable(why));
+            emit self->finished(r.ok, r.ok ? r.delay : 0, r.ok ? r.speed : 1, why);
+        });
+    });
 }
 
+// SRT, VTT ("mm:ss.mmm" too) and ASS/SSA ("Dialogue: 0,0:01:02.34,...").
 QVector<QPair<double, double>> SubSync::parseSrt(const QString &text)
 {
-    static const QRegularExpression re(
-        QStringLiteral("(\\d+):(\\d\\d):(\\d\\d)[,.](\\d{1,3})\\s*-->\\s*(\\d+):(\\d\\d):(\\d\\d)[,.](\\d{1,3})"));
+    static const QString one = QStringLiteral("(?:(\\d+):)?(\\d\\d):(\\d\\d)[,.](\\d{1,3})");
+    static const QRegularExpression arrows(one + QStringLiteral("\\s*-->\\s*") + one);
+    static const QRegularExpression lines(QStringLiteral("^Dialogue:[^,]*,\\s*") + one + QStringLiteral("\\s*,\\s*") + one,
+                                          QRegularExpression::MultilineOption);
     auto secs = [](const QRegularExpressionMatch &m, int i) {
         const QString ms = m.captured(i + 3).leftJustified(3, QLatin1Char('0'));
         return m.captured(i).toDouble() * 3600 + m.captured(i + 1).toDouble() * 60
              + m.captured(i + 2).toDouble() + ms.toDouble() / 1000.0;
     };
     QVector<QPair<double, double>> cues;
-    auto it = re.globalMatch(text);
+    auto it = (text.contains(QLatin1String("-->")) ? arrows : lines).globalMatch(text);
     while (it.hasNext()) {
         const auto m = it.next();
         const double a = secs(m, 1), b = secs(m, 5);

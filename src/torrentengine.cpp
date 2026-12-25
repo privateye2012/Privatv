@@ -20,6 +20,7 @@
 #include <QSet>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QMutex>
 #include <QPointer>
 #include <QRandomGenerator>
 #include <QTcpServer>
@@ -30,9 +31,15 @@
 #include <QProcess>
 
 #include <algorithm>
+#include <atomic>
 #include <csignal>
 #include <exception>
 #include <sys/types.h>
+#ifdef Q_OS_LINUX
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 
 #include <libtorrent/add_torrent_params.hpp>
 #include <libtorrent/address.hpp>
@@ -128,225 +135,6 @@ void simpleReply(QTcpSocket *s, int status, const QByteArray &text, const QByteA
              "Content-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
     s->disconnectFromHost();
 }
-
-// ---------------------------------------------------------------- torrent stream
-
-class TorrentStream : public QObject
-{
-public:
-    TorrentStream(TorrentEngine *engine, QTcpSocket *sock, const QString &hash, int fileIdx,
-                  const Request &req, const QStringList &trackers, const QStringList &peers)
-        : QObject(sock), m_engine(engine), m_sock(sock), m_hash(hash), m_fileIdx(fileIdx),
-          m_head(req.method == "HEAD"), m_range(req.headers.value("range")), m_extra(req.extraHeaders)
-    {
-        m_t = engine->torrent(hash, trackers, peers);
-        m_clock.start();
-        connect(&m_timer, &QTimer::timeout, this, &TorrentStream::tick);
-        connect(sock, &QTcpSocket::bytesWritten, this, &TorrentStream::tick);
-        m_timer.start(100);
-        tick();
-    }
-    ~TorrentStream() override
-    {
-        // Let the pieces this viewer asked for go back to normal.
-        try {
-            if (m_t && m_t->handle.is_valid())
-                for (int p : m_scheduled)
-                    m_t->handle.reset_piece_deadline(lt::piece_index_t(p));
-        } catch (const std::exception &) {
-            // The torrent went in the meantime: nothing to put back.
-        }
-        m_engine->release(m_hash);
-    }
-
-private:
-    void tick()
-    {
-        if (!m_sock || m_sock->state() != QAbstractSocket::ConnectedState || !m_t)
-            return;
-        // libtorrent throws when a torrent is gone (or is being closed):
-        // uncaught, that would close the whole app. The player gets a
-        // dropped connection instead, and opens it again.
-        try {
-            if (!m_started)
-                start();
-            else
-                pump();
-        } catch (const std::exception &e) {
-            qWarning("torrent: %s", e.what());
-            m_timer.stop();
-            m_sock->abort();
-        }
-    }
-
-    void start()
-    {
-        lt::torrent_handle &h = m_t->handle;
-        if (!h.is_valid()) {
-            simpleReply(m_sock, 500, "Error");
-            return;
-        }
-        if (!h.status(lt::torrent_handle::query_torrent_file).has_metadata) {
-            if (m_clock.elapsed() > kMetadataTimeoutMs) {
-                m_timer.stop();
-                simpleReply(m_sock, 504, "Gateway Timeout", R"({"error":"no peers"})");
-            }
-            return;
-        }
-        m_info = h.torrent_file();
-        const lt::file_storage &fs = m_info->files();
-        if (m_fileIdx < 0 || m_fileIdx >= fs.num_files()) {
-            // Pick the biggest video file.
-            qint64 best = -1;
-            for (int i = 0; i < fs.num_files(); ++i) {
-                const lt::file_index_t fi(i);
-                const qint64 sz = fs.file_size(fi);
-                if (isVideo(QString::fromStdString(fs.file_name(fi).to_string())) && sz > best) {
-                    best = sz;
-                    m_fileIdx = i;
-                }
-            }
-            if (m_fileIdx < 0)
-                m_fileIdx = 0;
-        }
-        if (!m_t->prioritised) {
-            // Download nothing by default; the viewer's position decides.
-            h.prioritize_pieces(std::vector<lt::download_priority_t>(m_info->num_pieces(), lt::dont_download));
-            m_t->prioritised = true;
-        }
-        const lt::file_index_t fi(m_fileIdx);
-        m_size = fs.file_size(fi);
-        m_path = QString::fromStdString(h.status(lt::torrent_handle::query_save_path).save_path) + QLatin1Char('/')
-                 + QString::fromStdString(fs.file_path(fi));
-        m_lastPieceOfFile = int(static_cast<int>(fs.map_file(fi, qMax<qint64>(0, m_size - 1), 1).piece));
-
-        qint64 first = 0, last = m_size - 1;
-        const bool partial = parseRange(m_range, m_size, first, last);
-        if (!m_range.isEmpty() && !partial) {
-            m_sock->write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */"
-                          + QByteArray::number(m_size) + "\r\nConnection: close\r\n\r\n");
-            m_sock->disconnectFromHost();
-            return;
-        }
-        m_pos = first;
-        m_end = last;
-        QByteArray head = partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n";
-        head += "Content-Type: " + mimeFor(m_path) + "\r\n"
-                "Accept-Ranges: bytes\r\n"
-                "Content-Length: " + QByteArray::number(last - first + 1) + "\r\n";
-        if (partial)
-            head += "Content-Range: bytes " + QByteArray::number(first) + '-' + QByteArray::number(last) + '/'
-                    + QByteArray::number(m_size) + "\r\n";
-        head += kDlnaHeaders + m_extra + "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
-        m_sock->write(head);
-        m_started = true;
-        // The end of a file often holds the index players read first.
-        schedule(int(static_cast<int>(fs.map_file(fi, m_pos, 1).piece)));
-        if (m_head) {
-            m_sock->disconnectFromHost();
-            return;
-        }
-        pump();
-    }
-
-    // Is this piece downloaded? Asking libtorrent waits for its thread, and
-    // this runs on the interface's: one question for all the pieces, at
-    // most ten times a second. (One per piece, hundreds in a row, froze the
-    // screen and the loading game on slow TV boxes.)
-    bool have(int piece)
-    {
-        const lt::piece_index_t pi(piece);
-        if (m_have.size() > piece && m_have.get_bit(pi))
-            return true;
-        if (m_haveClock.isValid() && m_haveClock.elapsed() < 90)
-            return false;
-        m_have = m_t->handle.status(lt::torrent_handle::query_pieces).pieces;
-        m_haveClock.start();
-        return m_have.size() > piece && m_have.get_bit(pi);
-    }
-
-    void schedule(int piece)
-    {
-        if (piece == m_lastScheduled)
-            return;
-        m_lastScheduled = piece;
-        lt::torrent_handle &h = m_t->handle;
-        const int window = int(qBound(qint64(4), kReadAhead / qint64(m_info->piece_length()), qint64(400)));
-        const int last = qMin(piece + window, m_lastPieceOfFile);
-        int urgent = 0;
-        std::vector<std::pair<lt::piece_index_t, lt::download_priority_t>> wanted;
-        for (int p = piece; p <= last; ++p) {
-            const lt::piece_index_t pi(p);
-            if (have(p))
-                continue;
-            wanted.emplace_back(pi, lt::top_priority);
-        }
-        if (!wanted.empty())
-            h.prioritize_pieces(wanted);
-        for (const auto &w : wanted) {
-            const int p = static_cast<int>(w.first);
-            if (urgent < 8 && !m_scheduled.contains(p)) {
-                h.set_piece_deadline(w.first, 100 + urgent * 200);
-                m_scheduled.insert(p);
-            }
-            ++urgent;
-        }
-        h.resume();
-    }
-
-    void pump()
-    {
-        const lt::file_storage &fs = m_info->files();
-        const lt::file_index_t fi(m_fileIdx);
-        if (!m_file.isOpen()) {
-            m_file.setFileName(m_path);
-        }
-        // A little at a time (bytesWritten comes back for more): reading
-        // megabytes from a slow disk in one go would stall the screen.
-        qint64 budget = 512 * 1024;
-        while (m_pos <= m_end && budget > 0 && m_sock->bytesToWrite() < kSendBuffer) {
-            const lt::peer_request r = fs.map_file(fi, m_pos, 1);
-            const int piece = int(static_cast<int>(r.piece));
-            schedule(piece);
-            if (!have(piece))
-                return; // wait for it (the timer comes back)
-            if (!m_file.isOpen() && !m_file.open(QIODevice::ReadOnly))
-                return;
-            const qint64 leftInPiece = qint64(m_info->piece_size(r.piece)) - r.start;
-            const qint64 n = qMin(qMin(m_end - m_pos + 1, leftInPiece), budget);
-            m_file.seek(m_pos);
-            const QByteArray data = m_file.read(n);
-            if (data.isEmpty())
-                return;
-            m_sock->write(data);
-            m_pos += data.size();
-            budget -= data.size();
-        }
-        if (m_pos > m_end) {
-            m_timer.stop();
-            m_sock->disconnectFromHost();
-        }
-    }
-
-    TorrentEngine *m_engine;
-    QPointer<QTcpSocket> m_sock;
-    QString m_hash;
-    int m_fileIdx;
-    bool m_head;
-    QByteArray m_range, m_extra;
-    std::shared_ptr<TorrentEngine::Torrent> m_t;
-    std::shared_ptr<const lt::torrent_info> m_info;
-    QTimer m_timer;
-    QElapsedTimer m_clock;
-    QFile m_file;
-    QString m_path;
-    QSet<int> m_scheduled;
-    lt::typed_bitfield<lt::piece_index_t> m_have;
-    QElapsedTimer m_haveClock;
-    qint64 m_size = 0, m_pos = 0, m_end = -1;
-    int m_lastPieceOfFile = 0, m_lastScheduled = -1;
-    bool m_started = false;
-};
 
 // ---------------------------------------------------------------- http proxy
 
@@ -661,79 +449,369 @@ private:
 
 } // namespace
 
-// ---------------------------------------------------------------- engine
+// ---------------------------------------------------------------- the torrents
 
-void TorrentEngine::applyPlaybackLimits()
+// The torrents and what is read of them live on a thread of their own:
+// libtorrent makes who asks wait for it, and a TV's or a box's slow disk
+// makes who reads wait too (seconds, while a film is being written to it).
+// On the interface's thread that stood the loading game and the menus still.
+class TorrentCore : public QObject
 {
-    if (!m_session)
-        return;
-    lt::settings_pack sp;
-    sp.set_int(lt::settings_pack::upload_rate_limit, Playback::isActive() ? 256 * 1024 : 0);
-    sp.set_int(lt::settings_pack::connections_limit, m_hot ? 50 : 120);
-    m_session->apply_settings(std::move(sp));
-}
+public:
+    explicit TorrentCore(const QString &dir) : m_dir(dir) {}
 
-TorrentEngine::TorrentEngine(Settings *settings, QObject *parent)
-    : QObject(parent), m_settings(settings)
-{
-    m_nam = new QNetworkAccessManager(this); // no disk cache: video must not fill it
-    m_dir = Paths::cacheDir() + QStringLiteral("/torrents");
-    QDir(m_dir).removeRecursively(); // left-overs from last time
-    QDir().mkpath(m_dir);
-    m_token = QByteArray::number(QRandomGenerator::system()->generate64(), 36)
-              + QByteArray::number(QRandomGenerator::system()->generate64(), 36);
+    struct Torrent {
+        lt::torrent_handle handle;
+        int streams = 0;
+        qint64 lastUse = 0;
+        qint64 keepUntil = 0;       // not dropped before this (next episode)
+        bool prioritised = false;
+    };
 
-    // Listen where the streaming-server setting points, if it is this box.
-    const QUrl server(settings->value("streamingServer").toString());
-    const QString host = server.host();
-    if (host == QLatin1String("127.0.0.1") || host == QLatin1String("localhost") || host.isEmpty()) {
-        m_server = new QTcpServer(this);
-        const quint16 port = quint16(server.port(11470));
-        if (!m_server->listen(QHostAddress::AnyIPv4, port))
-            qWarning("PrivaTV: built-in streaming server not started on port %u (%s); "
-                     "another one is probably running there and will be used.",
-                     port, qPrintable(m_server->errorString()));
-        connect(m_server, &QTcpServer::newConnection, this, [this] {
-            while (m_server->hasPendingConnections())
-                if (QTcpSocket *s = NetGuard::accept(m_server, 200, 60))
-                    onConnection(s);
-        });
+    // --- from any thread
+    std::atomic<bool> hot{false}, playing{false};
+    void applyLimits() { QMetaObject::invokeMethod(this, [this] { limits(); }); }
+    // What was last known of it; asked again for the next time.
+    QVariantMap told(const QString &hash)
+    {
+        QMutexLocker lock(&m_mutex);
+        if (!m_asked.contains(hash)) {
+            m_asked.insert(hash);
+            QMetaObject::invokeMethod(this, [this, hash] { tell(hash); }, Qt::QueuedConnection);
+        }
+        return m_told.value(hash);
     }
 
+    // --- only on its own
+    void begin();
+    void end();
+    void serve(QTcpSocket *s, const QString &hash, int fileIdx, const Request &req, const QStringList &trackers, const QStringList &peers);
+    void stats(QTcpSocket *s, const QString &hash);
+    std::shared_ptr<Torrent> torrent(const QString &infoHash, const QStringList &trackers, const QStringList &peers = {});
+    void release(const QString &infoHash);
+    void warm(const QString &url, qint64 keepMs = 0);
+    void letGo(const QString &hash);
+
+private:
+    void limits();
+    void ensureSession();
+    void housekeeping();
+    QVariantMap tell(const QString &hash);
+
+    QString m_dir;
+    std::unique_ptr<lt::session> m_session;
+    QHash<QString, std::shared_ptr<Torrent>> m_torrents;
+    QMutex m_mutex;
+    QHash<QString, QVariantMap> m_told;
+    QSet<QString> m_asked;
+};
+
+namespace {
+
+// ---------------------------------------------------------------- torrent stream
+
+class TorrentStream : public QObject
+{
+public:
+    TorrentStream(TorrentCore *core, QTcpSocket *sock, const QString &hash, int fileIdx,
+                  const Request &req, const QStringList &trackers, const QStringList &peers)
+        : QObject(sock), m_core(core), m_sock(sock), m_hash(hash), m_fileIdx(fileIdx),
+          m_head(req.method == "HEAD"), m_range(req.headers.value("range")), m_extra(req.extraHeaders)
+    {
+        m_t = core->torrent(hash, trackers, peers);
+        m_clock.start();
+        connect(&m_timer, &QTimer::timeout, this, &TorrentStream::tick);
+        connect(sock, &QTcpSocket::bytesWritten, this, &TorrentStream::tick);
+        m_timer.start(100);
+        tick();
+    }
+    ~TorrentStream() override
+    {
+        // Let the pieces this viewer asked for go back to normal.
+        try {
+            if (m_t && m_t->handle.is_valid())
+                for (int p : m_scheduled)
+                    m_t->handle.reset_piece_deadline(lt::piece_index_t(p));
+        } catch (const std::exception &) {
+            // The torrent went in the meantime: nothing to put back.
+        }
+        m_core->release(m_hash);
+    }
+
+private:
+    void tick()
+    {
+        if (!m_sock || m_sock->state() != QAbstractSocket::ConnectedState || !m_t)
+            return;
+        // libtorrent throws when a torrent is gone (or is being closed):
+        // uncaught, that would close the whole app. The player gets a
+        // dropped connection instead, and opens it again.
+        try {
+            if (!m_started)
+                start();
+            else
+                pump();
+        } catch (const std::exception &e) {
+            qWarning("torrent: %s", e.what());
+            m_timer.stop();
+            m_sock->abort();
+        }
+    }
+
+    void start()
+    {
+        lt::torrent_handle &h = m_t->handle;
+        if (!h.is_valid()) {
+            simpleReply(m_sock, 500, "Error");
+            return;
+        }
+        if (!h.status(lt::torrent_handle::query_torrent_file).has_metadata) {
+            if (m_clock.elapsed() > kMetadataTimeoutMs) {
+                m_timer.stop();
+                simpleReply(m_sock, 504, "Gateway Timeout", R"({"error":"no peers"})");
+            }
+            return;
+        }
+        m_info = h.torrent_file();
+        const lt::file_storage &fs = m_info->files();
+        if (m_fileIdx < 0 || m_fileIdx >= fs.num_files()) {
+            // Pick the biggest video file.
+            qint64 best = -1;
+            for (int i = 0; i < fs.num_files(); ++i) {
+                const lt::file_index_t fi(i);
+                const qint64 sz = fs.file_size(fi);
+                if (isVideo(QString::fromStdString(fs.file_name(fi).to_string())) && sz > best) {
+                    best = sz;
+                    m_fileIdx = i;
+                }
+            }
+            if (m_fileIdx < 0)
+                m_fileIdx = 0;
+        }
+        if (!m_t->prioritised) {
+            // Download nothing by default; the viewer's position decides.
+            h.prioritize_pieces(std::vector<lt::download_priority_t>(m_info->num_pieces(), lt::dont_download));
+            m_t->prioritised = true;
+        }
+        const lt::file_index_t fi(m_fileIdx);
+        m_size = fs.file_size(fi);
+        m_path = QString::fromStdString(h.status(lt::torrent_handle::query_save_path).save_path) + QLatin1Char('/')
+                 + QString::fromStdString(fs.file_path(fi));
+        m_lastPieceOfFile = int(static_cast<int>(fs.map_file(fi, qMax<qint64>(0, m_size - 1), 1).piece));
+
+        qint64 first = 0, last = m_size - 1;
+        const bool partial = parseRange(m_range, m_size, first, last);
+        if (!m_range.isEmpty() && !partial) {
+            m_sock->write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */"
+                          + QByteArray::number(m_size) + "\r\nConnection: close\r\n\r\n");
+            m_sock->disconnectFromHost();
+            return;
+        }
+        m_pos = first;
+        m_end = last;
+        QByteArray head = partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n";
+        head += "Content-Type: " + mimeFor(m_path) + "\r\n"
+                "Accept-Ranges: bytes\r\n"
+                "Content-Length: " + QByteArray::number(last - first + 1) + "\r\n";
+        if (partial)
+            head += "Content-Range: bytes " + QByteArray::number(first) + '-' + QByteArray::number(last) + '/'
+                    + QByteArray::number(m_size) + "\r\n";
+        head += kDlnaHeaders + m_extra + "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
+        m_sock->write(head);
+        m_started = true;
+        // The end of a file often holds the index players read first.
+        schedule(int(static_cast<int>(fs.map_file(fi, m_pos, 1).piece)));
+        if (m_head) {
+            m_sock->disconnectFromHost();
+            return;
+        }
+        pump();
+    }
+
+    // Is this piece downloaded? Asking libtorrent waits for its thread: one
+    // question for all the pieces, at most ten times a second.
+    bool have(int piece)
+    {
+        const lt::piece_index_t pi(piece);
+        if (m_have.size() > piece && m_have.get_bit(pi))
+            return true;
+        if (m_haveClock.isValid() && m_haveClock.elapsed() < 90)
+            return false;
+        m_have = m_t->handle.status(lt::torrent_handle::query_pieces).pieces;
+        m_haveClock.start();
+        return m_have.size() > piece && m_have.get_bit(pi);
+    }
+
+    void schedule(int piece)
+    {
+        if (piece == m_lastScheduled)
+            return;
+        m_lastScheduled = piece;
+        lt::torrent_handle &h = m_t->handle;
+        const int window = int(qBound(qint64(4), kReadAhead / qint64(m_info->piece_length()), qint64(400)));
+        const int last = qMin(piece + window, m_lastPieceOfFile);
+        int urgent = 0;
+        std::vector<std::pair<lt::piece_index_t, lt::download_priority_t>> wanted;
+        for (int p = piece; p <= last; ++p) {
+            const lt::piece_index_t pi(p);
+            if (have(p))
+                continue;
+            wanted.emplace_back(pi, lt::top_priority);
+        }
+        if (!wanted.empty())
+            h.prioritize_pieces(wanted);
+        for (const auto &w : wanted) {
+            const int p = static_cast<int>(w.first);
+            if (urgent < 8 && !m_scheduled.contains(p)) {
+                h.set_piece_deadline(w.first, 100 + urgent * 200);
+                m_scheduled.insert(p);
+            }
+            ++urgent;
+        }
+        h.resume();
+    }
+
+    void pump()
+    {
+        const lt::file_storage &fs = m_info->files();
+        const lt::file_index_t fi(m_fileIdx);
+        if (!m_file.isOpen()) {
+            m_file.setFileName(m_path);
+        }
+        // A little at a time (bytesWritten comes back for more).
+        qint64 budget = 512 * 1024;
+        while (m_pos <= m_end && budget > 0 && m_sock->bytesToWrite() < kSendBuffer) {
+            const lt::peer_request r = fs.map_file(fi, m_pos, 1);
+            const int piece = int(static_cast<int>(r.piece));
+            schedule(piece);
+            if (!have(piece))
+                return; // wait for it (the timer comes back)
+            if (!m_file.isOpen() && !m_file.open(QIODevice::ReadOnly))
+                return;
+            const qint64 leftInPiece = qint64(m_info->piece_size(r.piece)) - r.start;
+            const qint64 n = qMin(qMin(m_end - m_pos + 1, leftInPiece), budget);
+            m_file.seek(m_pos);
+            const QByteArray data = m_file.read(n);
+            if (data.isEmpty())
+                return;
+            m_sock->write(data);
+            m_pos += data.size();
+            budget -= data.size();
+        }
+        if (m_pos > m_end) {
+            m_timer.stop();
+            m_sock->disconnectFromHost();
+        }
+    }
+
+    TorrentCore *m_core;
+    QPointer<QTcpSocket> m_sock;
+    QString m_hash;
+    int m_fileIdx;
+    bool m_head;
+    QByteArray m_range, m_extra;
+    std::shared_ptr<TorrentCore::Torrent> m_t;
+    std::shared_ptr<const lt::torrent_info> m_info;
+    QTimer m_timer;
+    QElapsedTimer m_clock;
+    QFile m_file;
+    QString m_path;
+    QSet<int> m_scheduled;
+    lt::typed_bitfield<lt::piece_index_t> m_have;
+    QElapsedTimer m_haveClock;
+    qint64 m_size = 0, m_pos = 0, m_end = -1;
+    int m_lastPieceOfFile = 0, m_lastScheduled = -1;
+    bool m_started = false;
+};
+
+} // namespace
+
+void TorrentCore::begin()
+{
+#ifdef Q_OS_LINUX
+    // Checking and writing what arrives is a lot of work for a TV's
+    // processor: the screen and the player come first (libtorrent's own
+    // threads take this from the one that makes them).
+    setpriority(PRIO_PROCESS, id_t(syscall(SYS_gettid)), 4);
+#endif
+    QDir(m_dir).removeRecursively(); // left-overs from last time
+    QDir().mkpath(m_dir);
     auto *timer = new QTimer(this);
-    connect(timer, &QTimer::timeout, this, &TorrentEngine::housekeeping);
+    connect(timer, &QTimer::timeout, this, &TorrentCore::housekeeping);
     timer->start(1000);
-    connect(Playback::instance(), &Playback::activeChanged, this, &TorrentEngine::applyPlaybackLimits);
 }
 
-TorrentEngine::~TorrentEngine()
+void TorrentCore::end()
 {
+    qDeleteAll(findChildren<QTcpSocket *>(QString(), Qt::FindDirectChildrenOnly));
     if (m_session) {
         for (const auto &t : std::as_const(m_torrents))
             m_session->remove_torrent(t->handle, lt::session::delete_files);
         m_session.reset();
     }
+    m_torrents.clear();
     QDir(m_dir).removeRecursively();
 }
 
-bool TorrentEngine::running() const
+void TorrentCore::serve(QTcpSocket *s, const QString &hash, int fileIdx, const Request &req, const QStringList &trackers, const QStringList &peers)
 {
-    return m_server && m_server->isListening();
+    new TorrentStream(this, s, hash, fileIdx, req, trackers, peers);
 }
 
-quint16 TorrentEngine::port() const
+void TorrentCore::stats(QTcpSocket *s, const QString &hash)
 {
-    return running() ? m_server->serverPort() : 11470;
+    simpleReply(s, 200, "OK", QJsonDocument(QJsonObject::fromVariantMap(tell(hash))).toJson(QJsonDocument::Compact));
 }
 
-void TorrentEngine::ensureSession()
+QVariantMap TorrentCore::tell(const QString &hash)
+{
+    const auto t = m_torrents.value(hash);
+    QVariantMap m;
+    if (t && t->handle.is_valid()) {
+        try {
+            const lt::torrent_status st = t->handle.status(lt::torrent_handle::query_name);
+            m = {{"peers", st.num_peers},
+                 {"seeds", st.num_seeds},
+                 {"downloadSpeed", qint64(st.download_payload_rate)},
+                 {"hasMetadata", st.has_metadata},
+                 {"name", QString::fromStdString(st.name)}};
+        } catch (const std::exception &) {
+            // (Gone meanwhile.)
+        }
+    }
+    QMutexLocker lock(&m_mutex);
+    m_asked.remove(hash);
+    if (m.isEmpty())
+        m_told.remove(hash);
+    else
+        m_told.insert(hash, m);
+    return m;
+}
+
+void TorrentCore::letGo(const QString &hash)
+{
+    if (m_torrents.contains(hash))
+        m_torrents[hash]->keepUntil = 0;
+}
+
+void TorrentCore::limits()
+{
+    if (!m_session)
+        return;
+    lt::settings_pack sp;
+    sp.set_int(lt::settings_pack::upload_rate_limit, playing ? 256 * 1024 : 0);
+    sp.set_int(lt::settings_pack::connections_limit, hot ? 50 : 120);
+    m_session->apply_settings(std::move(sp));
+}
+
+void TorrentCore::ensureSession()
 {
     if (m_session)
         return;
     lt::settings_pack sp;
     sp.set_int(lt::settings_pack::alert_mask, lt::alert_category::error);
     sp.set_str(lt::settings_pack::user_agent, "PrivaTV/1.0");
-    sp.set_int(lt::settings_pack::connections_limit, m_hot ? 50 : 120);
+    sp.set_int(lt::settings_pack::connections_limit, hot ? 50 : 120);
     sp.set_bool(lt::settings_pack::enable_dht, true);
     sp.set_bool(lt::settings_pack::enable_lsd, true);
     sp.set_bool(lt::settings_pack::enable_upnp, true);
@@ -751,12 +829,12 @@ void TorrentEngine::ensureSession()
     // Sending to other peers is kept modest while a film plays: on most
     // home connections a full upload slows the download down (and so the
     // film), and it costs the box CPU.
-    sp.set_int(lt::settings_pack::upload_rate_limit, Playback::isActive() ? 256 * 1024 : 0);
+    sp.set_int(lt::settings_pack::upload_rate_limit, playing ? 256 * 1024 : 0);
     m_session = std::make_unique<lt::session>(lt::session_params(sp));
 }
 
-std::shared_ptr<TorrentEngine::Torrent> TorrentEngine::torrent(const QString &infoHash, const QStringList &trackers,
-                                                               const QStringList &peers)
+std::shared_ptr<TorrentCore::Torrent> TorrentCore::torrent(const QString &infoHash, const QStringList &trackers,
+                                                           const QStringList &peers)
 {
     auto it = m_torrents.find(infoHash);
     if (it != m_torrents.end()) {
@@ -795,7 +873,7 @@ std::shared_ptr<TorrentEngine::Torrent> TorrentEngine::torrent(const QString &in
     return t;
 }
 
-void TorrentEngine::release(const QString &infoHash)
+void TorrentCore::release(const QString &infoHash)
 {
     auto it = m_torrents.find(infoHash);
     if (it == m_torrents.end())
@@ -804,10 +882,8 @@ void TorrentEngine::release(const QString &infoHash)
     (*it)->lastUse = QDateTime::currentMSecsSinceEpoch();
 }
 
-void TorrentEngine::housekeeping()
+void TorrentCore::housekeeping()
 {
-    if (!m_tvFiles.isEmpty() && QDateTime::currentMSecsSinceEpoch() - m_tvFileUse > 8 * 3600 * 1000)
-        m_tvFiles.clear();
     if (!m_session)
         return;
     std::vector<lt::alert *> alerts;
@@ -818,15 +894,191 @@ void TorrentEngine::housekeeping()
         // During a film, other torrents (sources warmed up or tried before)
         // go at once: the one playing gets the whole connection. (With none
         // playing, between two episodes, they wait: it may be the same one.)
-        const bool idle = now - (*it)->lastUse > (Playback::isActive() && streaming ? 3000 : idleMs());
+        const bool idle = now - (*it)->lastUse > (playing && streaming ? 3000 : idleMs());
         if ((*it)->streams == 0 && idle && now > (*it)->keepUntil) {
             if ((*it)->handle.is_valid())
                 m_session->remove_torrent((*it)->handle, lt::session::delete_files);
+            {
+                QMutexLocker lock(&m_mutex);
+                m_told.remove(it.key());
+            }
             it = m_torrents.erase(it);
         } else {
             ++it;
         }
     }
+}
+
+void TorrentCore::warm(const QString &url, qint64 keepMs)
+{
+    const QUrl u(url);
+    if (u.host() != QLatin1String("127.0.0.1") && u.host() != QLatin1String("localhost"))
+        return;
+    const QString hash = u.path().section(QLatin1Char('/'), 1, 1).toLower();
+    if (hash.size() != 40 && hash.size() != 32)
+        return;
+    const int idx = u.path().section(QLatin1Char('/'), 2, 2).toInt();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_torrents.contains(hash)) {
+        m_torrents[hash]->lastUse = now;
+        if (keepMs)
+            m_torrents[hash]->keepUntil = now + keepMs;
+        return;
+    }
+    QStringList trackers;
+    for (const auto &kv : QUrlQuery(u).queryItems(QUrl::FullyDecoded))
+        if (kv.first == QLatin1String("tr"))
+            trackers << kv.second;
+    std::shared_ptr<Torrent> t = torrent(hash, trackers);
+    release(hash);                       // not playing: housekeeping may drop it later
+    if (keepMs)
+        t->keepUntil = now + keepMs;
+    if (!t->handle.is_valid())
+        return;
+    // Once the metadata is in, ask for the start and the end of the video.
+    auto timer = new QTimer(this);
+    auto tries = std::make_shared<int>(0);
+    timer->start(500);
+    connect(timer, &QTimer::timeout, this, [timer, t, idx, tries] {
+        if (++*tries > 240 || !t->handle.is_valid() || t->streams > 0 || t->prioritised) {
+            timer->deleteLater();
+            return;
+        }
+        try {
+            auto info = t->handle.torrent_file();
+            if (!info)
+                return;
+            timer->deleteLater();
+            const lt::file_storage &fs = info->files();
+            int fileIdx = idx >= 0 && idx < fs.num_files() ? idx : -1;
+            qint64 best = -1;
+            for (int i = 0; fileIdx < 0 && i < fs.num_files(); ++i) {
+                const lt::file_index_t fi(i);
+                if (isVideo(QString::fromStdString(fs.file_name(fi).to_string())) && fs.file_size(fi) > best)
+                    best = fs.file_size(fi);
+            }
+            for (int i = 0; fileIdx < 0 && i < fs.num_files(); ++i)
+                if (fs.file_size(lt::file_index_t(i)) == best)
+                    fileIdx = i;
+            if (fileIdx < 0)
+                return;
+            const lt::file_index_t fi(fileIdx);
+            const qint64 size = fs.file_size(fi);
+            t->handle.prioritize_pieces(std::vector<lt::download_priority_t>(info->num_pieces(), lt::dont_download));
+            t->prioritised = true;
+            const int first = int(static_cast<int>(fs.map_file(fi, 0, 1).piece));
+            const int head = int(static_cast<int>(fs.map_file(fi, qMin<qint64>(size - 1, 12 * 1024 * 1024), 1).piece));
+            const int tailStart = int(static_cast<int>(fs.map_file(fi, qMax<qint64>(0, size - 3 * 1024 * 1024), 1).piece));
+            const int last = int(static_cast<int>(fs.map_file(fi, qMax<qint64>(0, size - 1), 1).piece));
+            for (int p = first; p <= head; ++p)
+                t->handle.piece_priority(lt::piece_index_t(p), lt::top_priority);
+            for (int p = tailStart; p <= last; ++p)
+                t->handle.piece_priority(lt::piece_index_t(p), lt::top_priority);
+            t->handle.resume();
+        } catch (const std::exception &) {
+            timer->deleteLater();       // (gone meanwhile)
+        }
+    });
+}
+
+// ---------------------------------------------------------------- engine
+
+TorrentEngine::TorrentEngine(Settings *settings, QObject *parent)
+    : QObject(parent), m_settings(settings)
+{
+    m_nam = new QNetworkAccessManager(this); // no disk cache: video must not fill it
+    m_core = new TorrentCore(Paths::cacheDir() + QStringLiteral("/torrents"));
+    m_core->moveToThread(&m_thread);
+    m_thread.setObjectName(QStringLiteral("torrents"));
+    connect(&m_thread, &QThread::started, m_core, &TorrentCore::begin);
+    m_thread.start();
+    m_token = QByteArray::number(QRandomGenerator::system()->generate64(), 36)
+              + QByteArray::number(QRandomGenerator::system()->generate64(), 36);
+
+    // Listen where the streaming-server setting points, if it is this box.
+    const QUrl server(settings->value("streamingServer").toString());
+    const QString host = server.host();
+    if (host == QLatin1String("127.0.0.1") || host == QLatin1String("localhost") || host.isEmpty()) {
+        m_server = new QTcpServer(this);
+        const quint16 port = quint16(server.port(11470));
+        if (!m_server->listen(QHostAddress::AnyIPv4, port))
+            qWarning("PrivaTV: built-in streaming server not started on port %u (%s); "
+                     "another one is probably running there and will be used.",
+                     port, qPrintable(m_server->errorString()));
+        connect(m_server, &QTcpServer::newConnection, this, [this] {
+            while (m_server->hasPendingConnections())
+                if (QTcpSocket *s = NetGuard::accept(m_server, 200, 60))
+                    onConnection(s);
+        });
+    }
+
+    auto *timer = new QTimer(this);
+    connect(timer, &QTimer::timeout, this, [this] {
+        if (!m_tvFiles.isEmpty() && QDateTime::currentMSecsSinceEpoch() - m_tvFileUse > 8 * 3600 * 1000)
+            m_tvFiles.clear();
+    });
+    timer->start(5 * 60 * 1000);
+    connect(Playback::instance(), &Playback::activeChanged, this, [this] {
+        m_core->playing = Playback::isActive();
+        m_core->applyLimits();
+    });
+}
+
+TorrentEngine::~TorrentEngine()
+{
+    QMetaObject::invokeMethod(m_core, [this] { m_core->end(); }, Qt::BlockingQueuedConnection);
+    m_thread.quit();
+    m_thread.wait();
+    delete m_core;
+}
+
+void TorrentEngine::setHot(bool hot)
+{
+    if (hot == m_core->hot)
+        return;
+    m_core->hot = hot;
+    m_core->applyLimits();
+}
+
+// The one asking goes to the torrents' thread, with what it asked. (Later,
+// not from inside its own signal.)
+void TorrentEngine::handOver(QTcpSocket *s, std::function<void(QTcpSocket *)> then)
+{
+    disconnect(s, &QTcpSocket::readyRead, this, nullptr);
+    QMetaObject::invokeMethod(s, [this, s, then = std::move(then)] {
+        s->setParent(nullptr);
+        s->moveToThread(&m_thread);
+        QMetaObject::invokeMethod(m_core, [core = m_core, s, then] {
+            // (As NetGuard::accept, for the ones that are here.)
+            int all = 0, his = 0;
+            for (QTcpSocket *o : core->findChildren<QTcpSocket *>(QString(), Qt::FindDirectChildrenOnly)) {
+                ++all;
+                his += o->peerAddress() == s->peerAddress();
+            }
+            s->setParent(core);
+            if (all > 200 || his > 60) {
+                s->abort();
+                s->deleteLater();
+                return;
+            }
+            // (Whatever else it says is of no interest.)
+            QObject::connect(s, &QTcpSocket::readyRead, s, [s] { s->readAll(); });
+            if (s->state() == QAbstractSocket::ConnectedState)
+                then(s);
+            else
+                s->deleteLater();
+        });
+    }, Qt::QueuedConnection);
+}
+
+bool TorrentEngine::running() const
+{
+    return m_server && m_server->isListening();
+}
+
+quint16 TorrentEngine::port() const
+{
+    return running() ? m_server->serverPort() : 11470;
 }
 
 void TorrentEngine::onConnection(QTcpSocket *s)
@@ -1046,8 +1298,7 @@ void TorrentEngine::onConnection(QTcpSocket *s)
             return;
         }
         if (parts.value(1) == "stats.json") {
-            const QJsonObject o = QJsonObject::fromVariantMap(stats(QStringLiteral("/%1/0").arg(hash)));
-            simpleReply(s, 200, "OK", QJsonDocument(o).toJson(QJsonDocument::Compact));
+            handOver(s, [core = m_core, hash](QTcpSocket *sock) { core->stats(sock, hash); });
             return;
         }
         bool ok = false;
@@ -1056,8 +1307,8 @@ void TorrentEngine::onConnection(QTcpSocket *s)
             simpleReply(s, 404, "Not Found");
             return;
         }
-        QStringList trackers = r.query.allQueryItemValues("tr", QUrl::FullyDecoded);
-        new TorrentStream(this, s, hash, idx, r, trackers, r.query.allQueryItemValues("pe"));
+        const QStringList trackers = r.query.allQueryItemValues("tr", QUrl::FullyDecoded), peers = r.query.allQueryItemValues("pe");
+        handOver(s, [core = m_core, hash, idx, r, trackers, peers](QTcpSocket *sock) { core->serve(sock, hash, idx, r, trackers, peers); });
     });
 }
 
@@ -1196,115 +1447,30 @@ void TorrentEngine::setTvSubtitles(const QString &url, double delay, double spee
     });
 }
 
+static QString hashIn(const QString &url) { return QUrl(url).path().section(QLatin1Char('/'), 1, 1).toLower(); }
+
+void TorrentEngine::warm(const QString &url)
+{
+    QMetaObject::invokeMethod(m_core, [core = m_core, url] { core->warm(url); });
+}
+
 void TorrentEngine::warmNext(const QString &url)
 {
-    warm(url);
-    const QString hash = QUrl(url).path().section(QLatin1Char('/'), 1, 1).toLower();
-    if (m_torrents.contains(hash))
-        m_torrents[hash]->keepUntil = QDateTime::currentMSecsSinceEpoch() + 3 * 60 * 1000;
+    QMetaObject::invokeMethod(m_core, [core = m_core, url] { core->warm(url, 3 * 60 * 1000); });
 }
 
 void TorrentEngine::warmSpare(const QString &url)
 {
-    warm(url);
-    m_spare = QUrl(url).path().section(QLatin1Char('/'), 1, 1).toLower();
-    if (m_torrents.contains(m_spare))
-        m_torrents[m_spare]->keepUntil = QDateTime::currentMSecsSinceEpoch() + 90 * 1000;
+    m_spare = hashIn(url);
+    QMetaObject::invokeMethod(m_core, [core = m_core, url] { core->warm(url, 90 * 1000); });
 }
 
 void TorrentEngine::dropSpare()
 {
     // (Being played after all: it stays, like any other.)
-    if (m_torrents.contains(m_spare))
-        m_torrents[m_spare]->keepUntil = 0;
+    if (!m_spare.isEmpty())
+        QMetaObject::invokeMethod(m_core, [core = m_core, hash = m_spare] { core->letGo(hash); });
     m_spare.clear();
 }
 
-void TorrentEngine::warm(const QString &url)
-{
-    const QUrl u(url);
-    if (u.host() != QLatin1String("127.0.0.1") && u.host() != QLatin1String("localhost"))
-        return;
-    const QString hash = u.path().section(QLatin1Char('/'), 1, 1).toLower();
-    if (hash.size() != 40 && hash.size() != 32)
-        return;
-    const int idx = u.path().section(QLatin1Char('/'), 2, 2).toInt();
-    if (m_torrents.contains(hash)) {
-        m_torrents[hash]->lastUse = QDateTime::currentMSecsSinceEpoch();
-        return;
-    }
-    QStringList trackers;
-    for (const auto &kv : QUrlQuery(u).queryItems(QUrl::FullyDecoded))
-        if (kv.first == QLatin1String("tr"))
-            trackers << kv.second;
-    std::shared_ptr<Torrent> t = torrent(hash, trackers);
-    release(hash);                       // not playing: housekeeping may drop it later
-    if (!t->handle.is_valid())
-        return;
-    // Once the metadata is in, ask for the start and the end of the video.
-    auto timer = new QTimer(this);
-    auto tries = std::make_shared<int>(0);
-    timer->start(500);
-    connect(timer, &QTimer::timeout, this, [timer, t, idx, tries] {
-        if (++*tries > 240 || !t->handle.is_valid() || t->streams > 0 || t->prioritised) {
-            timer->deleteLater();
-            return;
-        }
-        try {
-            auto info = t->handle.torrent_file();
-            if (!info)
-                return;
-            timer->deleteLater();
-            const lt::file_storage &fs = info->files();
-            int fileIdx = idx >= 0 && idx < fs.num_files() ? idx : -1;
-            qint64 best = -1;
-            for (int i = 0; fileIdx < 0 && i < fs.num_files(); ++i) {
-                const lt::file_index_t fi(i);
-                if (isVideo(QString::fromStdString(fs.file_name(fi).to_string())) && fs.file_size(fi) > best)
-                    best = fs.file_size(fi);
-            }
-            for (int i = 0; fileIdx < 0 && i < fs.num_files(); ++i)
-                if (fs.file_size(lt::file_index_t(i)) == best)
-                    fileIdx = i;
-            if (fileIdx < 0)
-                return;
-            const lt::file_index_t fi(fileIdx);
-            const qint64 size = fs.file_size(fi);
-            t->handle.prioritize_pieces(std::vector<lt::download_priority_t>(info->num_pieces(), lt::dont_download));
-            t->prioritised = true;
-            const int first = int(static_cast<int>(fs.map_file(fi, 0, 1).piece));
-            const int head = int(static_cast<int>(fs.map_file(fi, qMin<qint64>(size - 1, 12 * 1024 * 1024), 1).piece));
-            const int tailStart = int(static_cast<int>(fs.map_file(fi, qMax<qint64>(0, size - 3 * 1024 * 1024), 1).piece));
-            const int last = int(static_cast<int>(fs.map_file(fi, qMax<qint64>(0, size - 1), 1).piece));
-            for (int p = first; p <= head; ++p)
-                t->handle.piece_priority(lt::piece_index_t(p), lt::top_priority);
-            for (int p = tailStart; p <= last; ++p)
-                t->handle.piece_priority(lt::piece_index_t(p), lt::top_priority);
-            t->handle.resume();
-        } catch (const std::exception &) {
-            timer->deleteLater();       // (gone meanwhile)
-        }
-    });
-}
-
-QVariantMap TorrentEngine::stats(const QString &url) const
-{
-    const QString path = QUrl(url).path();
-    const QString hash = path.section(QLatin1Char('/'), 1, 1).toLower();
-    auto it = m_torrents.constFind(hash);
-    if (it == m_torrents.constEnd() || !(*it)->handle.is_valid())
-        return {};
-    lt::torrent_status st;
-    try {
-        st = (*it)->handle.status();
-    } catch (const std::exception &) {
-        return {};
-    }
-    return {
-        {"peers", st.num_peers},
-        {"seeds", st.num_seeds},
-        {"downloadSpeed", qint64(st.download_payload_rate)},
-        {"hasMetadata", st.has_metadata},
-        {"name", QString::fromStdString(st.name)},
-    };
-}
+QVariantMap TorrentEngine::stats(const QString &url) const { return m_core->told(hashIn(url)); }

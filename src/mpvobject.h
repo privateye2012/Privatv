@@ -92,6 +92,8 @@ public:
     // one ("KHTML, like Gecko") is part of it.
     Q_INVOKABLE void setHeaders(const QStringList &headers);
     Q_INVOKABLE void play(const QString &url, double startSeconds = 0);
+    // One that TrailerFinder found: {video, audio, agent, sub, lang}.
+    Q_INVOKABLE void playTrailer(const QVariantMap &trailer);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void setPaused(bool paused);
@@ -152,6 +154,7 @@ private:
     void layerChanged();
     void placeLayer();
     void setAsync(const char *name, const QString &value);
+    void open(const QString &url, double startSeconds);
     void start(const QString &url, double startSeconds);
     void watch();
     void checkPicture();
@@ -202,6 +205,7 @@ private:
     double m_saidPosition = 0;      // the last one told to the screen
     QElapsedTimer m_saidAt;
     QTimer m_positionLate;
+    QTimer m_tracksLate;
     void sayPosition();
     Q_INVOKABLE void frameComing();
     double m_duration = 0;

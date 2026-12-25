@@ -220,8 +220,10 @@ FocusScope {
     readonly property bool atTop: heroNav.activeFocus
     readonly property bool fullTrailer: trailer.playing && !trailer.web
     readonly property bool cinema: fullTrailer && atTop
-    function setHero(item) {
+    property var nextUp: null          // the title after it
+    function setHero(item, after) {
         focused = item
+        nextUp = after || null
         if (!hero) hero = item
         heroTimer.restart()
     }
@@ -229,6 +231,7 @@ FocusScope {
         if (!featured.length) return
         slide = (i + featured.length) % featured.length
         focused = featured[slide]
+        nextUp = featured.length > 1 ? featured[(slide + 1) % featured.length] : null
         heroTimer.restart()
     }
     onAtTopChanged: if (atTop && featured.length) showSlide(slide)
@@ -256,7 +259,7 @@ FocusScope {
 
     Timer {
         id: heroTimer
-        interval: 650   // change only after the user stops moving
+        interval: 400   // change only after the user stops moving
         onTriggered: {
             page.hero = page.focused
             page.heroDescription = ""
@@ -279,14 +282,21 @@ FocusScope {
         }
     }
 
-    // The trailer, in the picture's place, 2 s after landing on a title (3 at
-    // most, with the time to load). The whole screen, behind the title's text
+    // Staying on a title: the one after it is looked at too.
+    Timer {
+        interval: 3000
+        running: page.visible && !Theme.nav.playing && !heroTimer.running && page.nextUp !== null && page.hero === page.focused
+        onTriggered: trailer.ahead(page.nextUp)
+    }
+
+    // The trailer, in the picture's place, a second after landing on a title
+    // or as soon as it is loaded. The whole screen, behind the title's text
     // and the rows; on Android TV beside the text, over the picture.
     BackTrailer {
         id: trailer
         anchors.fill: parent
-        delay: 1350      // + the 650 ms before it
-        keepWeb: page.visible && !Theme.nav.playing && Qt.application.state === Qt.ApplicationActive
+        delay: 600      // + the 400 ms before it
+        keepWeb: !Theme.nav.playing && Qt.application.state === Qt.ApplicationActive
         allowed: Settings.values.heroTrailer !== false && !page.tv && page.visible && !Theme.nav.playing
                  // Android's player is on top of everything: only while the
                  // page has the remote (no menu or question open).
@@ -702,7 +712,7 @@ FocusScope {
                     descriptor: rowLoader.modelData
                     title: page.rowTitle(rowLoader.modelData)
                     focus: true
-                    onItemFocused: (item) => page.setHero(item)
+                    onItemFocused: (item) => page.setHero(item, nextItem)
                 }
             }
         }
@@ -902,25 +912,13 @@ FocusScope {
             Item {
                 width: Theme.px(40); height: width
                 anchors.verticalCenter: parent.verticalCenter
-                Canvas {
+                Ink {
                     id: bellIcon
                     anchors.fill: parent
-                    property color c: bell.activeFocus ? "white" : Theme.text
-                    onCChanged: requestPaint()
-                    onPaint: {
-                        var ctx = getContext("2d"), w = width, h = height
-                        ctx.reset()
-                        ctx.fillStyle = c
-                        ctx.beginPath()
-                        ctx.moveTo(w * 0.14, h * 0.76)
-                        ctx.quadraticCurveTo(w * 0.26, h * 0.63, w * 0.26, h * 0.46)
-                        ctx.bezierCurveTo(w * 0.26, h * 0.16, w * 0.74, h * 0.16, w * 0.74, h * 0.46)
-                        ctx.quadraticCurveTo(w * 0.74, h * 0.63, w * 0.86, h * 0.76)
-                        ctx.closePath()
-                        ctx.fill()
-                        ctx.beginPath(); ctx.arc(w * 0.5, h * 0.84, w * 0.09, 0, Math.PI * 2); ctx.fill()
-                        ctx.beginPath(); ctx.arc(w * 0.5, h * 0.17, w * 0.06, 0, Math.PI * 2); ctx.fill()
-                    }
+                    color: bell.activeFocus ? "white" : Theme.text
+                    filled: true
+                    shape: "M .14 .76 Q .26 .63 .26 .46 C .26 .16 .74 .16 .74 .46 Q .74 .63 .86 .76 Z "
+                           + "M .59 .84 A .5 .84 .09 0 2 M .56 .17 A .5 .17 .06 0 2"
                 }
                 Rectangle {
                     visible: Alerts.unread > 0

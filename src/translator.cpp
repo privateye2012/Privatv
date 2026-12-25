@@ -9,7 +9,8 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QRegularExpression>
-#include <QSaveFile>
+#include <QMutex>
+#include <QThreadPool>
 #include <QSet>
 #include <QUrlQuery>
 
@@ -273,12 +274,13 @@ void Translator::load()
 
 void Translator::save()
 {
-    QJsonObject texts;
-    for (auto it = m_known.cbegin(); it != m_known.cend(); ++it)
-        texts.insert(it.key(), it.value());
-    QSaveFile f(Paths::cacheDir() + QStringLiteral("/translations.json"));
-    if (!f.open(QIODevice::WriteOnly))
-        return;
-    f.write(QJsonDocument(QJsonObject{{"day", double(m_day)}, {"letters", m_letters}, {"texts", texts}}).toJson(QJsonDocument::Compact));
-    f.commit();
+    QThreadPool::globalInstance()->start([known = m_known, day = m_day, letters = m_letters] {
+        static QMutex one;
+        QMutexLocker l(&one);
+        QJsonObject texts;
+        for (auto it = known.cbegin(); it != known.cend(); ++it)
+            texts.insert(it.key(), it.value());
+        Paths::write(Paths::cacheDir() + QStringLiteral("/translations.json"),
+                     QJsonDocument(QJsonObject{{"day", double(day)}, {"letters", letters}, {"texts", texts}}).toJson(QJsonDocument::Compact));
+    });
 }

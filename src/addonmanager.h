@@ -138,12 +138,24 @@ private:
         QList<QPair<std::function<void(QVariantMap)>, std::function<void()>>> waiting;
     };
     QHash<QString, std::shared_ptr<Streams>> m_streams;
-    QJsonObject toStream(const QJsonObject &s, const QString &addonName) const;
+    static QJsonObject toStream(const QJsonObject &s, const QString &addonName, const QString &server);
+    // For a page: a few at a time, so that the screen goes on between them.
+    struct Pieces {
+        QJSValue give, end;
+        QList<QVariantMap> left;
+        bool done = false, busy = false;
+    };
+    void givePieces(const std::shared_ptr<Pieces> &p);
+    // Work done on the side (of the screen's thread); `then` stays here:
+    // what it holds of the QML side cannot even be copied there.
+    void aside(std::function<QVariant()> work, std::function<void(const QVariant &)> then);
+    QHash<int, std::function<void(const QVariant &)>> m_asideThen;
     bool ensureSubDb();
     void load();
     void save() const;
 
     static QString onlySpeech(const QString &file);
+    static QString keepSubtitle(QByteArray data, const QString &base, const QString &path);
     Settings *m_settings;
     Tmdb *m_tmdb;
     QNetworkAccessManager *m_nam;
