@@ -78,6 +78,9 @@ void onLook(int, siginfo_t *, void *context)
     g_shot.words[n++] = uintptr_t(m.arm_pc);
     g_shot.words[n++] = uintptr_t(m.arm_lr);
     sp = uintptr_t(m.arm_sp);
+#elif defined(__i386__)
+    g_shot.words[n++] = uintptr_t(m.gregs[REG_EIP]);
+    sp = uintptr_t(m.gregs[REG_ESP]);
 #elif defined(__x86_64__)
     g_shot.words[n++] = uintptr_t(m.gregs[REG_RIP]);
     sp = uintptr_t(m.gregs[REG_RSP]);

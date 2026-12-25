@@ -114,14 +114,22 @@ void Dlna::onDatagrams()
     }
 }
 
-void Dlna::describe(const QString &location, const QString &usn)
+void Dlna::describe(const QString &location, const QString &usn, int again)
 {
     QNetworkRequest req{QUrl(location)};
     req.setTransferTimeout(5000);
     QNetworkReply *reply = m_nam->get(req);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, location, usn] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, location, usn, again] {
         reply->deleteLater();
-        const QByteArray xml = reply->readAll();
+        const QByteArray xml = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
+        if (xml.isEmpty()) {
+            // It is there but did not answer (the phone changing networks, a
+            // TV waking up): asked again, or it would be missing for minutes.
+            m_seen.remove(location);
+            if (again > 0)
+                QTimer::singleShot(3000, this, [this, location, usn, again] { describe(location, usn, again - 1); });
+            return;
+        }
         Device d;
         d.id = usn.isEmpty() ? location : usn;
         d.location = location;

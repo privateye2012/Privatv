@@ -37,6 +37,8 @@ front() { adb shell dumpsys activity activities | grep -E "ResumedActivity" | gr
 ticks() { adb shell cat /proc/"$(adb shell pidof $P | tr -d '\r')"/stat | awk '{print $14+$15}'; }     # processor time, in hundredths
 
 adb install -r jimmy-test.apk || exit 1
+# (The emulator's own "Pixel Launcher isn't responding" would cover everything.)
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c; adb logcat -G 8M
 adb logcat -v time > "$OUT/logcat.txt" &
 

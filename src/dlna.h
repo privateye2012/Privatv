@@ -68,7 +68,7 @@ private:
     void onDatagrams();
     void ask(const QString &controlUrl, std::function<void(Now)> done);
     void load(const QString &id, int turn, bool swap, std::function<void(bool, QString)> done);
-    void describe(const QString &location, const QString &usn);
+    void describe(const QString &location, const QString &usn, int again = 3);
     void soap(const QString &controlUrl, const QString &service, const QString &action, const QString &args,
               std::function<void(bool, QString)> done, int timeoutMs = 8000);
 
