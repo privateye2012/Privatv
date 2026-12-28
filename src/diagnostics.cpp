@@ -1,5 +1,6 @@
 #include "diagnostics.h"
 #include "stallwatch.h"
+#include "net.h"
 
 #include <QDateTime>
 #include <QGuiApplication>
@@ -228,7 +229,7 @@ void Diagnostics::watchForFreezes()
     });
 }
 
-Diagnostics::Diagnostics(QObject *parent) : QObject(parent), m_nam(new QNetworkAccessManager(this))
+Diagnostics::Diagnostics(QObject *parent) : QObject(parent), m_nam(new Net(this))
 {
     g_instance = this;
     m_nam->setTransferTimeout(20000);

@@ -34,6 +34,11 @@ public class JimmyActivity extends QtActivity {
         super.onNewIntent(intent);
     }
 
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (!JimmyAndroid.scanDone(request, result, data)) super.onActivityResult(request, result, data);
+    }
+
     // Android is short of memory, or the app is hidden and may be closed to
     // make room: the app lets go of what it can load again.
     @Override

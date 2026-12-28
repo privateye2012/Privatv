@@ -1,4 +1,4 @@
-// Qt 6.5.3's template (src/android/templates/build.gradle) plus the QR scanner and the translator.
+// Qt 6.5.11's template (src/android/templates/build.gradle) plus the QR scanner.
 buildscript {
     repositories {
         google()
@@ -6,7 +6,7 @@ buildscript {
     }
 
     dependencies {
-        classpath 'com.android.tools.build:gradle:7.4.1'
+        classpath 'com.android.tools.build:gradle:8.6.0'
     }
 }
 
@@ -19,11 +19,10 @@ apply plugin: 'com.android.application'
 
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
-    // Reads a friend's QR with the camera (Google Play services; the app
-    // needs no camera permission).
-    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
-    // Synopses into the chosen language, on the device (JimmyTranslate.java).
-    implementation 'com.google.mlkit:translate:17.0.3'
+    // Reads a friend's QR with the camera (ZXing, Apache licence). Only free
+    // software goes in here: mpv's licence, the GPL, takes no closed parts.
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+    implementation 'com.google.zxing:core:3.5.3'
 }
 
 android {
@@ -40,6 +39,7 @@ android {
      * Changing them manually might break the compilation!
      *******************************************************/
 
+    namespace androidPackageName
     compileSdkVersion androidCompileSdkVersion
     buildToolsVersion androidBuildToolsVersion
     ndkVersion androidNdkVersion

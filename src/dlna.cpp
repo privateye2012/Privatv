@@ -1,6 +1,7 @@
 #include "dlna.h"
 #include "playback.h"
 #include "systemcontrol.h"
+#include "net.h"
 
 #include <QDateTime>
 #include <QNetworkAccessManager>
@@ -50,7 +51,7 @@ QString element(const QByteArray &xml, const QString &name)
 } // namespace
 
 Dlna::Dlna(QObject *parent)
-    : QObject(parent), m_nam(new QNetworkAccessManager(this)), m_udp(new QUdpSocket(this))
+    : QObject(parent), m_nam(new Net(this)), m_udp(new QUdpSocket(this))
 {
     if (!SystemControl::sendsToTv())
         return;                         // (no one here asks for them)

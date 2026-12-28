@@ -1,5 +1,6 @@
 #include "tvfile.h"
 #include "filmnet.h"
+#include "net.h"
 
 #include <QElapsedTimer>
 #include <QHash>
@@ -1041,7 +1042,7 @@ class TvFileStream : public QObject
 {
 public:
     TvFileStream(QTcpSocket *sock, std::shared_ptr<TvFile> file, qint64 first, qint64 last)
-        : QObject(sock), m_nam(new QNetworkAccessManager(this)), m_sock(sock), m_file(std::move(file)), m_pos(first), m_last(last)
+        : QObject(sock), m_nam(new Net(this)), m_sock(sock), m_file(std::move(file)), m_pos(first), m_last(last)
     {
         const auto &p = m_file->m_pieces;
         m_i = size_t(std::upper_bound(p.begin(), p.end(), first, [](qint64 at, const TvFile::Piece &x) { return at < x.at; }) - p.begin()) - 1;

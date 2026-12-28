@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- In the place of Qt's own, which asks for something of Android 15 that
+     this app's Android (34) does not know. The app's theme is in the manifest. -->
+<resources>
+    <style name="NormalTheme" parent="@android:style/Theme.DeviceDefault.DayNight"/>
+</resources>

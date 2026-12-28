@@ -2,6 +2,7 @@
 <!-- JIMMY for Android phones, tablets and Android TV. Qt fills in the
      version and library name when it builds the APK. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     package="pt.jimmy.tv"
     android:versionName="-- %%INSERT_VERSION_NAME%% --"
     android:versionCode="-- %%INSERT_VERSION_CODE%% --"
@@ -18,6 +19,10 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- "Continue watching" and JIMMY's rows on the TV's home screen. -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA"/>
+    <!-- Only to read a friend's QR, and only when asked to. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
     <!-- %%INSERT_PERMISSIONS -->
     <!-- %%INSERT_FEATURES -->
 
@@ -71,6 +76,12 @@
                  while it sends a film to a TV. -->
             <meta-data android:name="android.app.background_running" android:value="true"/>
         </activity>
+
+        <!-- The camera that reads a QR (ZXing), as the phone is held. -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="fullSensor"
+            tools:replace="android:screenOrientation"/>
 
         <service
             android:name="pt.jimmy.tv.JimmyCast"

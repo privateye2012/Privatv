@@ -10,9 +10,9 @@ class QNetworkAccessManager;
 // Synopses that nobody has in the chosen language: the add-ons' English
 // ones, translated. In this order, whoever can:
 //  - the AI set up in the settings, if any (a whole season in one question);
-//  - MyMemory, a free translation service (so many letters a day);
-//  - on Android, the phone's or the TV's own translator, without internet
-//    after it has fetched the language once.
+//  - MyMemory, a free translation service (so many letters a day).
+// (Google's translator for Android is not for this app: it is closed, and
+// cannot go together with mpv's licence, the GPL.)
 // Only the synopsis itself is sent. Each one is translated once and kept.
 class Translator : public QObject
 {
@@ -46,7 +46,6 @@ private:
     void queue(const Item &item);
     void pump();
     void askWeb(Item item);
-    void askDevice(const Item &item);
     void finish(const Item &item, const QString &translation);
     static bool good(const QString &translation, const Item &item);
     void load();
@@ -63,6 +62,5 @@ private:
     int m_letters = 0;                      // sent to MyMemory today
     QTimer m_soon, m_saveTimer;
     quint64 m_nextId = 1;
-    QHash<quint64, Item> m_onDevice;
     friend struct TranslatorJni;
 };

@@ -18,7 +18,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  QT_VERSION: 6.5.3
   NDK_VERSION: 25.1.8937393
   BUILD_TOOLS: 34.0.0
 
@@ -32,9 +31,7 @@ jobs:
       matrix:
         include:
           - abi: arm64-v8a
-            qtarch: android_arm64_v8a
           - abi: armeabi-v7a        # most Android TV boxes run 32-bit apps
-            qtarch: android_armv7
     steps:
       - uses: actions/checkout@v5
 
@@ -52,42 +49,54 @@ jobs:
           ls "$ANDROID_SDK_ROOT/platforms" | grep -v '^android-34$' | while read -r p; do sudo rm -rf "$ANDROID_SDK_ROOT/platforms/$p"; done
           sudo apt-get install -y ninja-build > /dev/null
 
-      - name: Qt for Android
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: ${{ env.QT_VERSION }}
-          host: linux
-          target: android
-          arch: ${{ matrix.qtarch }}
-          # WebP and others: metahub sends many posters as WebP, which
-          # plain Qt for Android can't read ("Unsupported image format").
-          modules: qtimageformats
-          extra: --autodesktop
-          dir: ${{ runner.temp }}
-          cache: true
-
       - name: Libraries cache
         id: deps-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/deps
           key: deps-${{ matrix.abi }}-${{ hashFiles('android/deps.sh') }}
-
       - name: Libraries (mpv, OpenSSL, libtorrent)
         if: steps.deps-cache.outputs.cache-hit != 'true'
         run: |
           set -o pipefail
           bash android/deps.sh ${{ matrix.abi }} "$NDK" "$RUNNER_TEMP/deps" 2>&1 | tee "$RUNNER_TEMP/deps.log"
+      - uses: actions/cache/save@v4
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        with: { path: "${{ runner.temp }}/deps", key: "deps-${{ matrix.abi }}-${{ hashFiles('android/deps.sh') }}" }
+      # Built from the source of the newest 6.5 (android/qt.sh): long, but only
+      # when that file changes.
+      - name: Qt cache (tools)
+        id: qt-host
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/qt/host
+          key: qt-host-${{ hashFiles('android/qt.sh') }}
+      - name: Qt cache (Android)
+        id: qt-android
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/qt/${{ matrix.abi }}
+          key: qt-${{ matrix.abi }}-${{ hashFiles('android/qt.sh', 'android/deps.sh') }}
+      - name: Qt, its tools
+        if: steps.qt-host.outputs.cache-hit != 'true'
+        run: bash android/qt.sh host "$RUNNER_TEMP/qt"
+      - uses: actions/cache/save@v4
+        if: steps.qt-host.outputs.cache-hit != 'true'
+        with: { path: "${{ runner.temp }}/qt/host", key: "qt-host-${{ hashFiles('android/qt.sh') }}" }
+      - name: Qt for Android
+        if: steps.qt-android.outputs.cache-hit != 'true'
+        run: bash android/qt.sh ${{ matrix.abi }} "$RUNNER_TEMP/qt" "$NDK" "$ANDROID_SDK_ROOT" "$RUNNER_TEMP/deps/openssl"
+      - uses: actions/cache/save@v4
+        if: steps.qt-android.outputs.cache-hit != 'true'
+        with: { path: "${{ runner.temp }}/qt/${{ matrix.abi }}", key: "qt-${{ matrix.abi }}-${{ hashFiles('android/qt.sh', 'android/deps.sh') }}" }
 
       - name: Build the APK
         run: |
           set -o pipefail
-          QT="$RUNNER_TEMP/Qt/$QT_VERSION"
-          chmod +x "$QT"/*/bin/* "$QT"/*/libexec/* 2>/dev/null || true
-          ls "$QT"
-          "$QT/${{ matrix.qtarch }}/bin/qt-cmake" -S . -B build-android -G Ninja \
+          QT="$RUNNER_TEMP/qt"
+          "$QT/${{ matrix.abi }}/bin/qt-cmake" -S . -B build-android -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DANDROID_PLATFORM=android-24 \
-            -DQT_HOST_PATH="$QT/gcc_64" \
+            -DQT_HOST_PATH="$QT/host" \
             -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$NDK" \
             -DPRIVATV_DEPS="$RUNNER_TEMP/deps" -DPRIVATV_BUILD=${{ github.run_number }} \
             -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH \

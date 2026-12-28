@@ -14,32 +14,6 @@
 #include <QSet>
 #include <QUrlQuery>
 
-#ifdef Q_OS_ANDROID
-#include <QJniEnvironment>
-#include <QJniObject>
-#include <QtCore/qcoreapplication_platform.h>
-
-static const char *kClass = "pt/jimmy/tv/JimmyTranslate";
-static Translator *g_translator = nullptr;
-
-struct TranslatorJni {
-    // On a thread of Android's.
-    static void done(JNIEnv *, jclass, jlong id, jstring text)
-    {
-        const QString t = text ? QJniObject(text).toString() : QString();
-        if (!g_translator)
-            return;
-        QMetaObject::invokeMethod(g_translator, [id, t] {
-            Translator *self = g_translator;
-            const Translator::Item item = self->m_onDevice.take(quint64(id));
-            // (Kept even if whoever asked has stopped waiting.)
-            if (!item.key.isEmpty())
-                self->finish(item, Translator::good(t, item) ? t : QString());
-        }, Qt::QueuedConnection);
-    }
-};
-#endif
-
 static constexpr int kLettersADay = 4800;   // MyMemory gives 5000
 static constexpr int kPart = 440;           // bytes in one question (it takes 500)
 static constexpr int kKept = 3000;          // translations on the disk
@@ -56,13 +30,6 @@ Translator::Translator(QNetworkAccessManager *nam, QObject *parent) : QObject(pa
     m_saveTimer.setInterval(3000);
     connect(&m_saveTimer, &QTimer::timeout, this, &Translator::save);
     load();
-#ifdef Q_OS_ANDROID
-    g_translator = this;
-    static const JNINativeMethod methods[] = {
-        {"done", "(JLjava/lang/String;)V", reinterpret_cast<void *>(TranslatorJni::done)}};
-    QJniEnvironment env;
-    env.registerNativeMethods(kClass, methods, 1);
-#endif
 }
 
 bool Translator::english(const QString &text)
@@ -180,7 +147,7 @@ void Translator::askWeb(Item item)
     for (const QString &p : std::as_const(item.parts))
         need += int(p.size());
     if (item.parts.isEmpty() || now() < m_noWebUntil || m_letters + need > (item.extra ? kLettersADay / 2 : kLettersADay))
-        return askDevice(item);
+        return finish(item, QString());
     const QString part = item.parts.takeFirst();
     m_letters += int(part.size());
     const QString test = qEnvironmentVariable("PRIVATV_WIKI_TEST");
@@ -203,7 +170,7 @@ void Translator::askWeb(Item item)
         if (spent)
             m_noWebUntil = now() + 3 * 3600;
         if (spent || t.isEmpty() || o["responseStatus"].toVariant().toInt() != 200) {
-            askDevice(item);
+            finish(item, QString());
         } else {
             // (Now and then it answers as if for a web page.)
             t.replace(QLatin1String("&quot;"), QLatin1String("\"")).replace(QLatin1String("&#39;"), QLatin1String("'"))
@@ -214,28 +181,10 @@ void Translator::askWeb(Item item)
             else if (good(item.made, item))
                 finish(item, item.made);
             else
-                askDevice(item);
+                finish(item, QString());
         }
         pump();
     });
-}
-
-void Translator::askDevice(const Item &item)
-{
-#ifdef Q_OS_ANDROID
-    const quint64 id = m_nextId++;
-    m_onDevice.insert(id, item);
-    QJniObject::callStaticMethod<void>(kClass, "translate", "(JLjava/lang/String;Ljava/lang/String;)V", jlong(id),
-                                       QJniObject::fromString(item.text).object<jstring>(),
-                                       QJniObject::fromString(item.lang.section(QLatin1Char('-'), 0, 0)).object<jstring>());
-    // Fetching the language the first time may take long, or never end.
-    QTimer::singleShot(120000, this, [this, id] {
-        if (const auto it = m_onDevice.constFind(id); it != m_onDevice.constEnd())
-            finish(*it, QString());
-    });
-#else
-    finish(item, QString());
-#endif
 }
 
 // Not the same text again, nor a stray phrase from someone's memory.

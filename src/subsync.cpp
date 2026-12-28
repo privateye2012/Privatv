@@ -1,5 +1,6 @@
 #include "subsync.h"
 #include "listen.h"
+#include "net.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -106,7 +107,7 @@ void SubSync::start(const QString &media, const QString &subtitle, double positi
         r.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
         r.setTransferTimeout(15000);
         if (!m_nam)
-            m_nam = new QNetworkAccessManager(this);
+            m_nam = new Net(this);
         QNetworkReply *reply = m_nam->get(r);
         connect(reply, &QNetworkReply::finished, this, [this, reply, run] {
             reply->deleteLater();

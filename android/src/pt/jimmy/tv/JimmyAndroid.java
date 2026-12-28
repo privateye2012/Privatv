@@ -14,10 +14,8 @@ import android.os.Build;
 import android.view.Display;
 import android.view.WindowManager;
 import java.io.File;
-import com.google.mlkit.vision.barcode.common.Barcode;
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
 
 // Small things the app (C++) asks of Android.
 public class JimmyAndroid {
@@ -262,19 +260,28 @@ public class JimmyAndroid {
                  || n.contains("ffmpeg") || !(n.startsWith("omx.") || n.startsWith("c2.")));
     }
 
+    // Android asks for the camera the first time.
+    private static final int SCAN = 7311;
     public static void scanQr(final Context c) {
-        try {
-            GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                .build();
-            GmsBarcodeScanner scanner = GmsBarcodeScanning.getClient(c, options);
-            scanner.startScan()
-                .addOnSuccessListener(b -> scanned(b.getRawValue() == null ? "!error" : b.getRawValue()))
-                .addOnCanceledListener(() -> scanned("!cancel"))
-                .addOnFailureListener(e -> scanned("!error"));
-        } catch (Throwable t) {
-            scanned("!error");
-        }
+        if (!(c instanceof Activity)) { scanned("!error"); return; }
+        final Activity a = (Activity) c;
+        a.runOnUiThread(new Runnable() {
+            public void run() {
+                try {
+                    a.startActivityForResult(new IntentIntegrator(a).setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                        .setPrompt("").setBeepEnabled(false).setOrientationLocked(false).createScanIntent(), SCAN);
+                } catch (Throwable t) {
+                    scanned("!error");
+                }
+            }
+        });
+    }
+    static boolean scanDone(int request, int result, Intent data) {
+        if (request != SCAN) return false;
+        IntentResult r = IntentIntegrator.parseActivityResult(result, data);
+        String text = r == null ? null : r.getContents();
+        scanned(text != null ? text : "!cancel");
+        return true;
     }
 
     // The jimmytv://amigo/<code> link that opened the app (once).
