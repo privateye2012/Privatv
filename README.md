@@ -11,7 +11,7 @@ Filmes e séries com as **mesmas extensões do Stremio**, **TV em direto** com l
 
 - **Extensões do Stremio**: cola o endereço `…/manifest.json` de qualquer extensão do Stremio e ela funciona igual (catálogos, detalhes, fontes, legendas). A Cinemeta e a OpenSubtitles v3 já vêm instaladas.
 - **Capas, títulos, sinopses e trailers em português** através do TMDB (pt-PT, depois pt-BR dobrado, depois inglês). Precisa de uma chave gratuita do TMDB.
-- **TV em direto**: listas M3U (várias), grupos, logótipos, guia "agora / a seguir" (XMLTV, incluindo `.gz`) e mudança de canal com ↑/↓ ou CH+/CH−.
+- **TV em direto**: com as **tuas** listas M3U (a app não traz nenhum canal), grupos, logótipos, guia "agora / a seguir" (XMLTV, incluindo `.gz`) e mudança de canal com ↑/↓ ou CH+/CH−.
   - **Abre no último canal** que viste: é só carregar em OK.
   - **Canais favoritos**: na lista, → leva a «☆ Favorito»; os favoritos ganham ★ e um grupo próprio no topo.
   - **Grelha**: ao lado de «Favorito», «▦ Grelha» mostra todos os canais do grupo nas próximas 3 horas. ↑↓ mudam de canal, ←→ de programa, OK vê o canal e Voltar regressa à lista.
@@ -71,7 +71,7 @@ A mesma app, do mesmo código, também corre em **boxes Android TV, telemóveis 
 
 **Atualizações:** a app vê sozinha se há uma Release mais nova (como na box Linux) e, em Definições → Sobre → Procurar atualizações, descarrega-a e abre o instalador do Android. Tudo o que muda no Linux chega assim ao Android.
 
-**Diferenças no Android:** o Wi-Fi, o Bluetooth e a saída de som são os do Android (não aparecem nas Definições); o vídeo usa o descodificador do aparelho (MediaCodec); os sons dos menus e o acerto automático das legendas pela voz ainda não funcionam (precisam de programas que só existem no Linux). Os trailers não tocam dentro da app (falta o yt-dlp): o botão **Trailer** abre-o na app do YouTube, e o trailer automático do Início fica desligado.
+**Diferenças no Android:** o Wi-Fi, o Bluetooth e a saída de som são os do Android (não aparecem nas Definições) e o vídeo usa o descodificador do aparelho (MediaCodec). Os trailers tocam dentro da app com o leitor oficial do YouTube. **Ler QR** usa a câmara, só quando se pede. As sinopses que só existem em inglês são traduzidas por um serviço grátis com um limite por dia (ou pela IA que tenhas posto nas Definições), como na box.
 
 **Chave de assinatura (uma vez só).** O Android só atualiza uma app assinada sempre com a mesma chave. Sem ela, o GitHub assina com uma chave temporária e publica a Release só como **teste**: dá para instalar, mas a app não a encontra em «Procurar atualizações» nem a instala por cima. Para criar a chave, na box Linux:
 
@@ -89,7 +89,7 @@ Guarda uma cópia de `~/.jimmy-android` num sítio seguro e **não a ponhas no r
 2. No telemóvel abre esse endereço e escreve o PIN.
 3. No separador **Configurar**:
    - cola a **chave do TMDB** (gratuita em themoviedb.org → Definições → API);
-   - cola as tuas **listas M3U** e, se quiseres, o endereço do **guia EPG**;
+   - cola as tuas **listas M3U** (a app não traz canais; usa só listas a que tenhas direito) e, se quiseres, o endereço do **guia EPG**;
    - instala as **extensões** que usas no Stremio.
 
 ## Teclas
@@ -105,7 +105,9 @@ Guarda uma cópia de `~/.jimmy-android` num sítio seguro e **não a ponhas no r
 
 ## Torrents
 
-As fontes torrent das extensões precisam de um servidor de streaming (o mesmo do Stremio), no endereço indicado em Definições → Servidor de torrents (por defeito `http://127.0.0.1:11470`). As fontes com link direto funcionam sem ele.
+**Vêm desligados.** Se as extensões só tiverem um título por torrent, a app diz isso e pergunta se os queres ativar, explicando antes o que significa: enquanto vês, este aparelho também envia partes do vídeo a outras pessoas, que veem o endereço da tua ligação, e partilhar vídeos sem autorização dos donos dos direitos é ilegal. Ligam-se e desligam-se em **Definições → Torrents** (na TV e no comando do telemóvel). Desligados, a app não descarrega nem envia nada por torrent.
+
+O motor é o da própria app (ver «Motor de torrents»); em Definições → Torrents pode pôr-se o endereço de outro servidor de streaming (o do Stremio, por exemplo). As fontes com ligação direta não precisam de nada disto.
 
 ## Testar num PC
 
@@ -175,15 +177,14 @@ A página do perfil mostra também:
 - **Ver mais tarde**: na página de um título, ◷ junta-o à lista (fica também no perfil). Quando o começas a ver, passa para «Continuar a ver».
 - **Porque viste X**: a seguir à primeira fila, títulos do mesmo género do último que viste, sem os que já viste. Funciona sem chave TMDB.
 
-## Avisos: episódios novos e filmes com a qualidade que queres
+## Avisos: episódios novos
 
 - **Episódio novo**: a box verifica sozinha, um pouco depois de ligar e depois de 6 em 6 horas, as séries que segues (favoritas, a ver ou com episódios vistos). Quando sai um episódio, aparece um aviso no canto da TV (nunca por cima de um filme: espera que acabe) e também no comando do telemóvel, se estiver aberto.
-- **Avisar quando houver qualidade**: na página de um filme, **⚑ Avisar**. Cada OK passa para a escolha seguinte: 1080p, 4K, 720p e desligado. Se já houver essa qualidade, diz logo. Senão, a box volta a procurar nas tuas extensões de 6 em 6 horas e avisa quando aparecer. Gravações de cinema (CAM, TS) não contam. Ao fim de 6 meses, o pedido é esquecido.
 - No **Início**, enquanto houver avisos, aparece um sino pequeno no canto superior direito com o aviso mais recente (e «+2 avisos» se houver mais). Ponto vermelho = há avisos novos. Seta para cima a partir da primeira fila chega lá; OK abre os avisos. Nunca aparece durante um filme.
-- Em **O meu perfil → Avisos** fica a lista: o que aconteceu, há quanto tempo, e em cada linha **Abrir** e **✕ Fechar** (esquerda/direita para escolher). Há também **Fechar todos** e, por baixo, os filmes à espera de qualidade, com **Cancelar aviso**.
-- Ao abrir o título de um aviso (do perfil ou de qualquer lado), a página dele diz «Saiu um episódio novo: T2 E8» ou «Já há 4K deste filme», e o aviso sai da lista sozinho.
+- Em **O meu perfil → Avisos** fica a lista: o que aconteceu, há quanto tempo, e em cada linha **Abrir** e **✕ Fechar** (esquerda/direita para escolher). Há também **Fechar todos**.
+- Ao abrir o título de um aviso (do perfil ou de qualquer lado), a página dele diz «Saiu um episódio novo: T2 E8», e o aviso sai da lista sozinho.
 - Os avisos seguem a conta, como a biblioteca.
-- Em **Definições → Avisos** escolhe-se o que se quer: episódios novos das séries, filmes na qualidade pedida, o aviso no ecrã quando chega, o sino no Início e os avisos no comando do telemóvel. Cada um liga e desliga à parte; o que se desliga deixa de ser verificado e não aparece (os avisos guardados voltam se se ligar outra vez).
+- Em **Definições → Avisos** escolhe-se o que se quer: episódios novos das séries, o aviso no ecrã quando chega, o sino no Início e os avisos no comando do telemóvel. Cada um liga e desliga à parte; o que se desliga deixa de ser verificado e não aparece (os avisos guardados voltam se se ligar outra vez).
 
 ## Saltar intro
 
@@ -202,7 +203,7 @@ Num filme ou série há uma só ação, **▶ Ver** (por baixo diz o que vai dar
 - se **este aparelho a consegue mostrar**: HEVC, 10-bit, 4K, AV1 e HDR, vistos no próprio Android (na box Linux, mais fraca, 4K e HEVC perdem pontos);
 - como se tem portado a **extensão** de onde vem, e se a voz é só noutra língua (ITA, GERMAN...) que não escolheste.
 
-As **gravadas no cinema** (CAM, TS, telesync, screener...) vão sempre para o fim, mesmo que digam 1080p. O nome do filme, o tamanho («720 MB») e o fim do ficheiro (`.ts`) não contam para a qualidade.
+O nome do filme, o tamanho («720 MB») e o fim do ficheiro (`.ts`) não contam para a qualidade. Cópias que se apresentam como gravadas numa sala de cinema, ou tiradas antes da estreia, não são mostradas nem abertas, venham de que extensão vierem.
 
 **Se uma não abre**, passa à seguinte melhor, e as da extensão que falhou descem na lista. Se está só a demorar, a próxima é preparada entretanto e entra quando estiver pronta. Um vídeo de segundos no lugar do filme (o que os serviços pagos mandam quando a conta acabou ou ainda estão a descarregar) não conta como filme. Se nenhuma abrir, diz isso e **OK** tenta de novo.
 
@@ -415,8 +416,8 @@ O Firestore não avisa sozinho, por isso a app vai ver as novidades de 2 em 2 mi
 
 ## Motor de torrents
 
-O JIMMY tem um motor de streaming de torrents integrado (porta 11470, compatível com o do Stremio):
-descarrega só a parte que estás a ver e apaga tudo uns minutos depois de parares. Enquanto o vídeo está a dar, também envia a outras pessoas as partes que já descarregou (é assim que os torrents funcionam).
+O JIMMY tem um motor de streaming de torrents integrado (porta 11470, compatível com o do Stremio), desligado de origem:
+descarrega só a parte que estás a ver e apaga tudo uns minutos depois de parares. Só abre o que a própria app lhe pede (cada endereço leva uma chave deste aparelho): nem uma página da internet nem outro aparelho da casa o podem pôr a descarregar outra coisa. Enquanto o vídeo está a dar, também envia a outras pessoas as partes que já descarregou (é assim que os torrents funcionam).
 
 ## Apoiar o JIMMY
 
@@ -434,4 +435,19 @@ Na página de um filme ou série não se fala de fontes: aparece só **Ver** (ou
 
 ## Aviso legal
 
-**O JIMMY não incentiva nem apoia a pirataria.** É um leitor: não aloja, não vende nem fornece filmes, séries ou canais, e não recebe dinheiro por nenhum conteúdo. Vem só com extensões oficiais (Cinemeta, OpenSubtitles, WatchHub e YouTube) e não traz, não sugere nem desbloqueia extensões de terceiros: em Extensões → Descobrir aparecem só essas quatro, numa lista que está dentro da app (não vem de nenhum catálogo de fora). Outra extensão só se instala colando o endereço dela. O que cada pessoa instala e vê é da sua responsabilidade: usa só fontes a que tenhas direito. O mesmo texto está na app, em Definições → Sobre → Aviso legal.
+**O JIMMY não incentiva nem apoia a pirataria.** É um leitor: não aloja, não vende nem fornece filmes, séries ou canais, e não recebe dinheiro por nenhum conteúdo.
+
+- **Extensões que vêm com a app**: Cinemeta (informação de filmes e séries), OpenSubtitles e TheSubtitleDB (legendas), WatchHub (onde ver legalmente) e YouTube (trailers). Nenhuma dá acesso a filmes ou séries. A app não traz, não sugere nem desbloqueia outras: em Extensões → Descobrir aparecem só essas, numa lista que está dentro da app. Outra extensão só se instala colando o endereço dela.
+- **Canais**: a app não traz nenhuma lista. Cada pessoa põe a sua.
+- **Torrents**: vêm desligados e só se ligam depois de um aviso claro.
+- **Marcas**: o JIMMY não pertence nem está ligado ao Stremio, ao YouTube, ao TMDB ou a qualquer serviço de streaming. Este produto usa a API do TMDB, mas não é apoiado nem certificado pelo TMDB.
+
+O que cada pessoa instala e vê é da sua responsabilidade: usa só fontes a que tenhas direito. O mesmo texto está na app, em Definições → Sobre → Aviso legal.
+
+És dono de algum conteúdo e achas que há aqui alguma coisa que não devia estar? Abre um pedido em [Issues](https://github.com/privateye2012/Privatv/issues).
+
+## Licença
+
+O JIMMY é software livre, com a licença **GNU GPL versão 3 ou posterior** (ver [`LICENSE`](LICENSE)): podes usá-lo, copiá-lo e alterá-lo, e quem o distribuir, com ou sem alterações, tem de dar também o código, com a mesma licença. Vem sem qualquer garantia.
+
+A versão Android leva dentro o mpv e o FFmpeg (GPL), o Qt (LGPL) e outros trabalhos livres: a lista, com as licenças e onde está o código de cada um, está em [`licenses/AVISOS.txt`](licenses/AVISOS.txt), na app em Definições → Sobre → Licenças e em `http://IP-da-box:8080/licencas`. Por causa dessa licença, na app só podem entrar peças livres.

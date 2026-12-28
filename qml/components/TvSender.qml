@@ -52,11 +52,18 @@ Item {
         given = what.sub || null
         open(what.source || null, what.position)
     }
+    // There by torrent only, which nobody turned on here.
+    property int held: 0
+    readonly property bool heldBack: phase === "error" && held > 0 && !Settings.values.torrentsOn
+    function askTorrents() {
+        var gen = srcGen
+        Theme.nav.askTorrents(true, function(yes) { if (yes && gen === tv.srcGen && tv.phase === "error") tv.open(null, tv.startAt) })
+    }
     property var given: null
     property bool subsAsked: false
     function open(source, at) {
         srcGen++
-        candidates = []; current = null; tried = ({}); sourcesDone = false; started = false; error = ""
+        candidates = []; current = null; tried = ({}); sourcesDone = false; started = false; error = ""; held = 0
         wanted = null; back = null; unsure = []; checkId = -1; looks = ({}); sentAt = 0; want = -1; notice = ""
         proved = false; picked = false; fails = 0; ways = ({}); postponed = []; refusals = ({})
         heldAt = -1; asleep = false
@@ -104,6 +111,7 @@ Item {
         var pool = []
         Addons.loadStreams(meta.type, videoId, function(group) {
             if (gen !== tv.srcGen) return
+            tv.held += group.held || 0
             group.streams.forEach(function(s) { pool.push(Sources.make(group, s, how, SourceStats.rate(group.addonName, s.key || ""))) })
             if (group.more) return
             tv.candidates = tv.order(pool)
@@ -160,9 +168,10 @@ Item {
         current = null
         if (!sourcesDone && fails < 5) { phase = "sources"; pickTimer.restart(); return }
         phase = "error"
-        error = !candidates.length ? I18n.s.noStreams : web ? I18n.s.tvNoneWorked : I18n.s.tvRefused
+        error = heldBack ? I18n.s.torrentsHeld : !candidates.length ? I18n.s.noStreams : web ? I18n.s.tvNoneWorked : I18n.s.tvRefused
         Remote.tvControl(web ? "giveup" : "stop")
         Addons.forgetStreams(meta.type || "", videoId)
+        if (heldBack) askTorrents()
     }
     function mark(src) { var t = tried; t[Sources.keyOf(src)] = true; tried = t }
     function play(src) {

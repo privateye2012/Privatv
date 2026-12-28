@@ -1,5 +1,6 @@
 #include "systemcontrol.h"
 #include "mpvobject.h"
+#include "net.h"
 #include <QDir>
 #include <QElapsedTimer>
 #include <QNetworkAccessManager>
@@ -17,6 +18,12 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <memory>
+
+QString SystemControl::licences()
+{
+    QFile f(QStringLiteral(":/PrivaTV/licenses/AVISOS.txt"));
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+}
 
 namespace {
 
@@ -438,7 +445,7 @@ void SystemControl::speedTest()
     if (m_speedState == QLatin1String("running"))
         return;
     if (!m_nam)
-        m_nam = new QNetworkAccessManager(this);
+        m_nam = new Net(this);
     QString url = qEnvironmentVariable("PRIVATV_SPEEDTEST_URL");
     if (url.isEmpty())
         url = QStringLiteral("https://speed.cloudflare.com/__down?bytes=200000000");

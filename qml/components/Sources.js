@@ -37,7 +37,7 @@ function describe(s, how, rate) {
     // What the add-on calls it counts before the file's name.
     var says = clean(s.name || ""), file = clean((s.title || "") + "\n" + (s.file || "")), t = says + " \n " + file
     var res = resOf(says) || resOf(file)
-    var rip = ripOf(t), cam = rip === "CAM"
+    var rip = ripOf(t)
     var av1 = /\bav1\b/.test(t)
     var hevc = !av1 && /hevc|x\.?265|h\.?265/.test(t)
     var ten = /10.?bits?\b|\bhi10p?\b/.test(t)
@@ -86,7 +86,7 @@ function describe(s, how, rate) {
     var weak = (torrent && !!seedMatch && seeds < 3) || waiting || !!(rate && rate.poor)
     if (weak) score -= 12
     return {
-        res: res, heavy: heavy, rip: rip, cam: cam, seeds: seeds ? String(seeds) : "", score: score,
+        res: res, heavy: heavy, rip: rip, seeds: seeds ? String(seeds) : "", score: score,
         weak: weak, failed: !!(rate && rate.failed), slow: !!(rate && rate.slow), need: need || usual,
         size: gb ? (gb >= 1 ? gb.toFixed(1) + " GB" : Math.round(gb * 1024) + " MB") : ""
     }
@@ -95,7 +95,7 @@ function describe(s, how, rate) {
 var usualMbps = { "4K": 16, "1080p": 5, "720p": 2.5, "SD": 1.2 }
 
 // The words that say what it is: without sizes and seeders ("720 MB" is not
-// 720p) nor the file's ending (".ts" is not a recording in the cinema).
+// 720p) nor the file's ending.
 function clean(text) {
     return text.toLowerCase()
         .replace(/(👤|👥|🌱|💾|📦)\s*[\d.,]+/g, " ")
@@ -134,16 +134,14 @@ function foreign(t, langs) {
 
 // The kind of recording, from the release name.
 function ripOf(t) {
-    if (/\bhd-?cam(rip)?\b|\bcam-?rip\b|\bhd-?ts\b|\b(hd)?ts-?rip\b|\bts\b|telesync|\b(hd)?tc\b|telecine|\bscr\b|screener|\bdvdscr\b|\br5\b|workprint|\bp(re)?-?dvd(rip)?\b/.test(t)) return "CAM"
     if (/remux/.test(t)) return "REMUX"
     if (/blu-?ray|\bbd-?rip|\bbr-?rip|\bbd\b/.test(t)) return "BluRay"
     if (/web-?dl|\bweb\b|web-?rip|amzn|\bnf\b|dsnp|hmax|atvp/.test(t)) return "WEB"
-    if (/\bcam\b/.test(t)) return "CAM"                    // (there is a film called "Cam")
     if (/hdtv|pdtv|hdrip/.test(t)) return "HDTV"
     if (/dvd-?rip|dvd\b/.test(t)) return "DVD"
     return ""
 }
-var ripScore = { "CAM": -70, "REMUX": 11, "BluRay": 10, "WEB": 8, "HDTV": 0, "DVD": -4, "": 0 }
+var ripScore = { "REMUX": 11, "BluRay": 10, "WEB": 8, "HDTV": 0, "DVD": -4, "": 0 }
 
 // How long a title is, from what its page says ("110 min", "1h 50min").
 function minutes(runtime) {
@@ -158,11 +156,10 @@ function tooShort(seconds, runtime) {
     return seconds > 0 && seconds < (whole ? Math.min(180, whole * 0.12) : 30)
 }
 
-// The best first. What did not start a moment ago goes after all the others;
-// and cinema recordings (CAM/TS) at the very end, whatever they claim.
+// The best first. What did not start a moment ago goes after all the others.
 // `misses` ({add-on: how many times it failed just now}): one that is down
 // must not use up everyone's turn.
-function last(q) { return q.cam ? 2 : q.failed ? 1 : 0 }
+function last(q) { return q.failed ? 1 : 0 }
 function sort(list) { return forQuality(list, "auto", "") }
 
 function keyOf(s) { return s.key || s.url }
@@ -288,6 +285,6 @@ function good(s, quality) {
 function qualities(list) {
     var order = ["4K", "1080p", "720p", "SD"]
     var have = {}
-    for (var i = 0; i < list.length; ++i) if (!list[i].q.cam) have[list[i].q.res] = true
+    for (var i = 0; i < list.length; ++i) have[list[i].q.res] = true
     return order.filter(function(r) { return have[r] })
 }

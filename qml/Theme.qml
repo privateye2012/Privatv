@@ -76,14 +76,13 @@ QtObject {
         var d = Math.floor(h / 24)
         return d === 1 ? I18n.s.agoDay : I18n.s.agoDays.replace("%1", d)
     }
-    // What an alert says, in one line: "T2 E8 · O regresso" / "Já há 4K".
+    // What an alert says, in one line: "T2 E8 · O regresso".
     function alertDetail(a) {
         if (!a) return ""
-        if (a.kind === "quality") return I18n.s.alertQualityTitle.replace("%1", a.quality)
         var t = a.title && !/^(episode|episódio|episodio|épisode)\s*\d+$/i.test(a.title) ? " · " + a.title : ""
         return "T" + a.season + " E" + a.episode + t
     }
-    function alertTint(a) { return a && a.kind === "quality" ? "#4ade80" : "#fbbf24" }
+    readonly property color alertTint: "#fbbf24"
 
     readonly property int fontSmall: fs(20)
     readonly property int fontNormal: px(24)

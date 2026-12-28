@@ -17,7 +17,8 @@
 //  - the address typed in the browser is this box's (its number, or a name
 //    only a home network has): a web page that points its own name at the box
 //    ("DNS rebinding") is turned away;
-//  - a page of another site cannot make requests in the visitor's name;
+//  - a page of another site cannot make requests in the visitor's name, nor
+//    use an address of ours as if it were a picture or a video of its own;
 //  - nobody keeps connections open by the hundred.
 namespace NetGuard {
 
@@ -68,7 +69,8 @@ inline bool allowed(const QHash<QByteArray, QByteArray> &headers)
     const QByteArray origin = headers.value("origin");
     if (!origin.isEmpty() && !homeName(QUrl(QString::fromLatin1(origin)).host()))
         return false;
-    return true;
+    // (Said by today's browsers, but only of addresses on the same device.)
+    return headers.value("sec-fetch-site") != "cross-site" || headers.value("sec-fetch-mode") == "navigate";
 }
 
 // Takes the next connection, or nullptr when it is not to be served.

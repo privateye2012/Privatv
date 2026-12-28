@@ -23,9 +23,9 @@ public:
     Q_INVOKABLE void set(const QString &key, const QVariant &value);
     Q_INVOKABLE void resetToDefaults();
     static QVariantMap defaults();
-    // Preset TV list: Portuguese channels from iptv-org (public links only).
-    static constexpr const char *kPtChannels = "https://iptv-org.github.io/iptv/countries/pt.m3u";
-    static constexpr const char *kPtGuide = "https://epgshare01.online/epgshare01/epg_ripper_PT1.xml.gz";
+    // What older versions came with, to take it out (see loadProfile).
+    static constexpr const char *kOldChannels = "https://iptv-org.github.io/iptv/countries/pt.m3u";
+    static constexpr const char *kOldGuide = "https://epgshare01.online/epgshare01/epg_ripper_PT1.xml.gz";
 
     // Keys that belong to this box (screen, decoding, remote...): kept in
     // the device file and never synced. Everything else follows the person.

@@ -8,7 +8,9 @@
 #include "paths.h"
 #include "settings.h"
 #include "subclean.h"
+#include "net.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
@@ -20,6 +22,7 @@
 #include <QSet>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QMessageAuthenticationCode>
 #include <QMutex>
 #include <QPointer>
 #include <QRandomGenerator>
@@ -147,7 +150,7 @@ class ProxyStream : public QObject
 public:
     // mime: what it is, when that is known better than the server says.
     ProxyStream(QTcpSocket *sock, const QUrl &url, const QStringList &headers, const Request &req, const QByteArray &mime = {})
-        : QObject(sock), m_nam(new QNetworkAccessManager(this)), m_sock(sock), m_url(url), m_headers(headers), m_mime(mime),
+        : QObject(sock), m_nam(new Net(this)), m_sock(sock), m_url(url), m_headers(headers), m_mime(mime),
           m_extra(req.extraHeaders), m_range(req.headers.value("range")), m_head(req.method == "HEAD")
     {
         // (Not every server knows "HEAD": its first byte says the same.)
@@ -485,6 +488,7 @@ public:
     // --- only on its own
     void begin();
     void end();
+    void stop();                // (and ready to begin again)
     void serve(QTcpSocket *s, const QString &hash, int fileIdx, const Request &req, const QStringList &trackers, const QStringList &peers);
     void stats(QTcpSocket *s, const QString &hash);
     std::shared_ptr<Torrent> torrent(const QString &infoHash, const QStringList &trackers, const QStringList &peers = {});
@@ -741,6 +745,12 @@ void TorrentCore::begin()
     timer->start(1000);
 }
 
+void TorrentCore::stop()
+{
+    end();
+    QDir().mkpath(m_dir);
+}
+
 void TorrentCore::end()
 {
     qDeleteAll(findChildren<QTcpSocket *>(QString(), Qt::FindDirectChildrenOnly));
@@ -986,7 +996,7 @@ void TorrentCore::warm(const QString &url, qint64 keepMs)
 TorrentEngine::TorrentEngine(Settings *settings, QObject *parent)
     : QObject(parent), m_settings(settings)
 {
-    m_nam = new QNetworkAccessManager(this); // no disk cache: video must not fill it
+    m_nam = new Net(this); // no disk cache: video must not fill it
     m_core = new TorrentCore(Paths::cacheDir() + QStringLiteral("/torrents"));
     m_core->moveToThread(&m_thread);
     m_thread.setObjectName(QStringLiteral("torrents"));
@@ -1011,6 +1021,12 @@ TorrentEngine::TorrentEngine(Settings *settings, QObject *parent)
                     onConnection(s);
         });
     }
+
+    // Turned off: what there is stops, and nothing more is sent to anyone.
+    connect(settings, &Settings::valueChanged, this, [this](const QString &key, const QVariant &v) {
+        if (key == QLatin1String("torrentsOn") && !v.toBool())
+            QMetaObject::invokeMethod(m_core, [core = m_core] { core->stop(); });
+    });
 
     auto *timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, [this] {
@@ -1133,12 +1149,20 @@ void TorrentEngine::onConnection(QTcpSocket *s)
         if (!sub.isEmpty() && !sub.contains(QLatin1Char('\r')) && !sub.contains(QLatin1Char('\n')))
             r.extraHeaders = "CaptionInfo.sec: " + sub.toUtf8() + "\r\n";
         const bool film = r.path == "/probe" || r.path == "/remux" || r.path == "/seek";
+        QString wanted;
+        QStringList hdrs;
         if (r.path == "/sub" || film || r.path == "/proxy") {
             // Only addresses this app itself handed out: a device in the
             // house cannot use the box to reach any other.
-            const QString wanted = r.query.queryItemValue(film ? "src" : "u",
-                                                          QUrl::FullyDecoded);
-            if (!NetGuard::same(r.query.queryItemValue("t").toUtf8(), m_token) || !m_given.contains(wanted)) {
+            wanted = r.query.queryItemValue(film ? "src" : "u", QUrl::FullyDecoded);
+            hdrs = r.query.allQueryItemValues("h", QUrl::FullyDecoded);
+            const auto known = m_tickets.constFind(wanted);
+            if (known != m_tickets.constEnd()) {
+                wanted = known->url;
+                hdrs = known->headers;
+            }
+            if (!NetGuard::same(r.query.queryItemValue("t").toUtf8(), m_token)
+                || (known == m_tickets.constEnd() && !m_given.contains(wanted))) {
                 simpleReply(s, 403, "Forbidden");
                 return;
             }
@@ -1162,12 +1186,12 @@ void TorrentEngine::onConnection(QTcpSocket *s)
         };
         if (r.path == "/sub") {
             // ?u=<subtitle url>&fmt=vtt|srt&shift=<seconds>
-            giveSubtitle(r.query.queryItemValue("u", QUrl::FullyDecoded), r.query.queryItemValue("fmt") != QLatin1String("srt"),
+            giveSubtitle(wanted, r.query.queryItemValue("fmt") != QLatin1String("srt"),
                          r.query.queryItemValue("shift").toDouble(), 1, r.method == "HEAD");
             return;
         }
         if (film) {
-            const QString src = r.query.queryItemValue("src", QUrl::FullyDecoded);
+            const QString &src = wanted;
             const QUrl su(src);
             if (su.scheme() != QLatin1String("http") && su.scheme() != QLatin1String("https")) {
                 simpleReply(s, 400, "Bad Request");
@@ -1175,7 +1199,6 @@ void TorrentEngine::onConnection(QTcpSocket *s)
             }
             const double ss = r.query.queryItemValue("ss").toDouble();
             const int audio = r.query.queryItemValue("audio").toInt();
-            const QStringList hdrs = r.query.allQueryItemValues("h", QUrl::FullyDecoded);
             const auto startsAt = [](double t) { return "{\"start\":" + QByteArray::number(t, 'f', 3) + "}"; };
             if (r.path == "/probe") {
                 QPointer<QTcpSocket> sock(s);
@@ -1225,12 +1248,12 @@ void TorrentEngine::onConnection(QTcpSocket *s)
             return;
         }
         if (r.path == "/proxy") {
-            const QUrl url(r.query.queryItemValue("u", QUrl::FullyDecoded));
+            const QUrl url(wanted);
             if (url.scheme() != QLatin1String("http") && url.scheme() != QLatin1String("https")) {
                 simpleReply(s, 400, "Bad Request");
                 return;
             }
-            new ProxyStream(s, url, r.query.allQueryItemValues("h", QUrl::FullyDecoded), r);
+            new ProxyStream(s, url, hdrs, r);
             return;
         }
         // /film/<token>/<number>/<name>: for a TV's own player, a film with
@@ -1297,6 +1320,11 @@ void TorrentEngine::onConnection(QTcpSocket *s)
             simpleReply(s, 404, "Not Found");
             return;
         }
+        const QByteArray secret = m_settings->value("engineKey").toString().toLatin1();
+        if (!on() || secret.isEmpty() || !NetGuard::same(r.query.queryItemValue("k").toLatin1(), keyFor(secret, hash).toLatin1())) {
+            simpleReply(s, 403, "Forbidden");
+            return;
+        }
         if (parts.value(1) == "stats.json") {
             handOver(s, [core = m_core, hash](QTcpSocket *sock) { core->stats(sock, hash); });
             return;
@@ -1310,6 +1338,37 @@ void TorrentEngine::onConnection(QTcpSocket *s)
         const QStringList trackers = r.query.allQueryItemValues("tr", QUrl::FullyDecoded), peers = r.query.allQueryItemValues("pe");
         handOver(s, [core = m_core, hash, idx, r, trackers, peers](QTcpSocket *sock) { core->serve(sock, hash, idx, r, trackers, peers); });
     });
+}
+
+bool TorrentEngine::on() const { return m_settings->value("torrentsOn").toBool(); }
+
+QString TorrentEngine::keyFor(const QByteArray &secret, const QString &infoHash)
+{
+    return QString::fromLatin1(QMessageAuthenticationCode::hash(infoHash.toLower().toLatin1(), secret, QCryptographicHash::Sha256).toHex().left(24));
+}
+
+QString TorrentEngine::ticket(const QString &url, const QStringList &headers)
+{
+    if (url.isEmpty())
+        return url;
+    if (m_tickets.size() > 20000) {
+        m_tickets.clear();
+        m_ticketOf.clear();
+    }
+    QString &t = m_ticketOf[url + QLatin1Char('\n') + headers.join(QLatin1Char('\n'))];
+    if (t.isEmpty()) {
+        t = QStringLiteral("jimmy:") + QString::number(QRandomGenerator::system()->generate64(), 36);
+        m_tickets.insert(t, {url, headers});
+    }
+    return t;
+}
+
+QString TorrentEngine::ticketUrl(const QString &ticket) const
+{
+    const QUrl u(m_tickets.value(ticket).url);
+    if (u.host() == QLatin1String("127.0.0.1") || u.host() == QLatin1String("localhost"))
+        return Lan::reachable(u.toString(QUrl::FullyEncoded));
+    return QStringLiteral("http://%1:%2/proxy?u=%3&t=%4").arg(Lan::address()).arg(port()).arg(ticket, QString::fromLatin1(m_token));
 }
 
 void TorrentEngine::allow(const QString &url)
@@ -1451,16 +1510,22 @@ static QString hashIn(const QString &url) { return QUrl(url).path().section(QLat
 
 void TorrentEngine::warm(const QString &url)
 {
+    if (!on())
+        return;
     QMetaObject::invokeMethod(m_core, [core = m_core, url] { core->warm(url); });
 }
 
 void TorrentEngine::warmNext(const QString &url)
 {
+    if (!on())
+        return;
     QMetaObject::invokeMethod(m_core, [core = m_core, url] { core->warm(url, 3 * 60 * 1000); });
 }
 
 void TorrentEngine::warmSpare(const QString &url)
 {
+    if (!on())
+        return;
     m_spare = hashIn(url);
     QMetaObject::invokeMethod(m_core, [core = m_core, url] { core->warm(url, 90 * 1000); });
 }

@@ -12,7 +12,8 @@ bool Settings::isDeviceKey(const QString &key)
     static const QSet<QString> device{"uiScale", "hwdec", "lowPower", "cacheSecs", "audioDevice",
                                       "streamingServer", "remoteEnabled", "remotePort", "remotePin",
                                       "animations", "navSounds", "guestChosen", "passthrough",
-                                      "heroTrailer", "friendSound", "filmPlace", "matchRate"};
+                                      "heroTrailer", "friendSound", "filmPlace", "matchRate",
+                                      "torrentsOn", "engineKey", "updateSeen"};
     return device.contains(key);
 }
 
@@ -54,6 +55,12 @@ Settings::Settings(QObject *parent)
     // A PIN so that only people who can see the TV can use the phone remote.
     if (m_values.value("remotePin").toString().isEmpty())
         set("remotePin", QString::number(QRandomGenerator::system()->bounded(100000, 1000000)));
+    // What the torrent engine knows the app's own requests by.
+    if (m_values.value("engineKey").toString().size() < 32) {
+        QByteArray key(24, Qt::Uninitialized);
+        QRandomGenerator::system()->generate(reinterpret_cast<quint32 *>(key.data()), reinterpret_cast<quint32 *>(key.data() + key.size()));
+        set("engineKey", QString::fromLatin1(key.toHex()));
+    }
 }
 
 void Settings::loadProfile()
@@ -63,14 +70,16 @@ void Settings::loadProfile()
     for (auto it = d.begin(); it != d.end(); ++it)
         if (!isDeviceKey(it.key()))
             m_values.insert(it.key(), read(*m_store, it.key(), it.value()));
-    // Installs made before the preset existed: add the Portuguese channels
-    // once, unless the user already has lists of their own.
-    if (!m_store->value("tvPreset").toBool()) {
-        if (m_values.value("m3uUrls").toStringList().join(QString()).trimmed().isEmpty())
-            set("m3uUrls", QStringList{QString::fromLatin1(kPtChannels)});
-        if (m_values.value("epgUrl").toString().trimmed().isEmpty())
-            set("epgUrl", QString::fromLatin1(kPtGuide));
-        m_store->setValue("tvPreset", true);
+    // Older versions came with a list of channels and its guide. The app
+    // brings none any more: that one goes, once (what the person put there
+    // stays, and so does this one if they put it back).
+    if (!m_store->value("ownListsOnly").toBool()) {
+        QStringList lists = m_values.value("m3uUrls").toStringList();
+        if (lists.removeAll(QLatin1String(kOldChannels)))
+            set("m3uUrls", lists);
+        if (m_values.value("epgUrl").toString().trimmed() == QLatin1String(kOldGuide))
+            set("epgUrl", QString());
+        m_store->setValue("ownListsOnly", true);
         m_store->sync();
     }
     if (m_values.value("subLang").toString() == QLatin1String("por,pt,pob,pb"))
@@ -162,7 +171,6 @@ QVariantMap Settings::defaults()
         {"hideSpoilers", false},        // episodes not seen yet: blurred picture, no synopsis
         // Alerts: which kinds, and where they show.
         {"alertEpisodes", true},        // a new episode of a series you follow
-        {"alertQuality", true},         // a film in the quality you asked for
         {"alertPopup", true},           // the card in the corner when one arrives
         {"alertBell", true},            // the bell on Início
         {"alertPhone", true},           // on the phone remote
@@ -181,8 +189,8 @@ QVariantMap Settings::defaults()
         {"seekStep", 10},
         {"quality", "auto"},            // auto, 4K, 1080p, 720p, SD
         // TV
-        {"m3uUrls", QStringList{QString::fromLatin1(kPtChannels)}},
-        {"epgUrl", QString::fromLatin1(kPtGuide)},
+        {"m3uUrls", QStringList()},     // (the person's own: the app brings none)
+        {"epgUrl", ""},
         // Metadata / streaming
         {"tmdbKey", ""},
         // AI assistant ("what do you feel like watching?")
@@ -191,6 +199,8 @@ QVariantMap Settings::defaults()
         {"aiModel", ""},
         {"aiUrl", ""},
         {"streamingServer", "http://127.0.0.1:11470"},
+        {"torrentsOn", false},          // only after being asked, and told what it means
+        {"engineKey", ""},
         // Interface
         {"animations", true},
         {"navSounds", true},            // sounds when moving in the menus
@@ -232,7 +242,8 @@ void Settings::resetToDefaults()
     const QVariantMap d = defaults();
     for (auto it = d.begin(); it != d.end(); ++it) {
         // Keep what the user typed in (keys, lists, server) and the PIN.
-        if (it.key() == "tmdbKey" || it.key() == "aiKey" || it.key() == "aiUrl" || it.key() == "m3uUrls" || it.key() == "epgUrl" || it.key() == "remotePin")
+        if (it.key() == "tmdbKey" || it.key() == "aiKey" || it.key() == "aiUrl" || it.key() == "m3uUrls" || it.key() == "epgUrl" || it.key() == "remotePin"
+            || it.key() == "engineKey")
             continue;
         set(it.key(), it.value());
     }

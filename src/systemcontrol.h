@@ -88,6 +88,8 @@ public:
     // Pairs (if needed), trusts and connects; disconnects if connected.
     Q_INVOKABLE void toggleBtDevice(const QString &mac);
     Q_INVOKABLE void forgetBtDevice(const QString &mac);
+    // Whose work is in the app, and under which licence each part is.
+    Q_INVOKABLE static QString licences();
 
 signals:
     void speedChanged();

@@ -375,13 +375,12 @@ FocusScope {
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Theme.px(12); height: width; radius: width / 2
-                    color: Theme.alertTint(modelData)
+                    color: Theme.alertTint
                 }
                 Text {
                     textFormat: Text.PlainText
                     id: noticeText
-                    text: modelData.kind === "quality" ? I18n.s.notifHereQuality.replace("%1", modelData.quality)
-                                                       : I18n.s.notifHereEpisode.replace("%1", Theme.alertDetail(modelData))
+                    text: I18n.s.notifHereEpisode.replace("%1", Theme.alertDetail(modelData))
                     color: Theme.text
                     font.pixelSize: Theme.fontNormal; font.bold: true
                 }
@@ -473,7 +472,7 @@ FocusScope {
         opacity: page.loaded ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.slow } }
 
-        readonly property var items: [trailerAct, favAct, laterAct, tvAct, shareAct, alertAct, seenAct, dropAct].filter(function(i) { return i.visible })
+        readonly property var items: [trailerAct, favAct, laterAct, tvAct, shareAct, seenAct, dropAct].filter(function(i) { return i.visible })
         function enter() { if (items.length) items[0].forceActiveFocus() }
         function move(from, step) {
             var i = items.indexOf(from) + step
@@ -541,24 +540,6 @@ FocusScope {
                 hint: I18n.s.shareFriends
                 onActivated: friendShare.open(page.meta.id ? page.meta : page.preview)
             }
-            // "Avisar quando houver 1080p": each OK goes to the next choice.
-            CornerAction {
-                id: alertAct
-                readonly property string want: (Alerts.watching, Alerts.qualityFor(page.preview.id))
-                readonly property var order: ["", "1080p", "4K", "720p"]
-                readonly property string nextQ: order[(order.indexOf(want) + 1) % order.length]
-                visible: Settings.values.alertQuality !== false && (page.meta.type === "movie" || page.preview.type === "movie")
-                symbol: "flag"
-                on: want !== ""
-                onColor: "#4ade80"
-                caption: want ? want : I18n.s.alertShort
-                hint: nextQ ? I18n.s.alertSet.replace("%1", nextQ) : I18n.s.alertOff
-                onActivated: {
-                    var q = nextQ
-                    Alerts.setQualityAlert(page.meta, q)
-                    Theme.nav.toast(q ? I18n.s.alertSetDone.replace("%1", q) : I18n.s.alertRemoved)
-                }
-            }
             CornerAction {
                 id: seenAct
                 readonly property bool seen: (Library.revision, Library.isWatched(page.preview.id))
@@ -597,12 +578,6 @@ FocusScope {
             opacity: corner.focused ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.fast } }
         }
-    }
-
-    Connections {
-        target: Alerts
-        // It was there already: no need to wait.
-        function onQualityNow(id, q) { if (id === page.preview.id) Theme.nav.toast(I18n.s.alertAlready.replace("%1", q)) }
     }
 
     FriendShareDialog { id: friendShare }
@@ -961,7 +936,7 @@ FocusScope {
                     wrapMode: Text.WordWrap
                 }
 
-                // Trailer, favourite, later, alert, watched: the page's symbols.
+                // Trailer, favourite, later, watched: the page's symbols.
                 Item {
                     id: actionsSlot
                     anchors.horizontalCenter: parent.horizontalCenter

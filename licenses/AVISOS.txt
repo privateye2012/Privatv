@@ -1,0 +1,141 @@
+JIMMY
+Copyright (C) 2026 os autores do JIMMY (privateye2012)
+
+O JIMMY é software livre: podes copiá-lo, partilhá-lo e alterá-lo nas condições
+da GNU General Public License, versão 3 ou (à tua escolha) qualquer versão
+posterior, publicada pela Free Software Foundation.
+É distribuído na esperança de ser útil, mas SEM QUALQUER GARANTIA, nem sequer a
+garantia implícita de COMERCIALIZAÇÃO ou de ADEQUAÇÃO A UM FIM ESPECÍFICO.
+O texto completo está em LICENSE e em https://www.gnu.org/licenses/gpl-3.0.html
+
+Código desta app, com os guiões que a constroem:
+https://github.com/privateye2012/Privatv
+(Cada versão publicada indica a alteração de que foi feita.)
+
+
+O QUE NÃO É DA APP
+
+O nome e os símbolos do Stremio, do YouTube, do TMDB, da Netflix e de outros
+serviços são dos seus donos e aparecem só para os identificar. O JIMMY não
+pertence a nenhum deles nem é apoiado por eles.
+Este produto usa a API do TMDB, mas não é apoiado nem certificado pelo TMDB.
+Os filmes, as séries, os canais, as capas, as sinopses e as legendas vêm das
+extensões e das listas que cada pessoa instala, e são dos seus donos.
+
+
+TRABALHO DE OUTROS QUE VEM COM A APP
+
+Nas três versões
+  libtorrent (rasterbar)     BSD de 3 cláusulas      https://libtorrent.org
+  Boost                      Boost Software 1.0      https://www.boost.org
+  QR Code generator          MIT                     https://www.nayuki.io/page/qr-code-generator-library
+
+Só na versão Android (na box Linux são as do sistema, instaladas à parte)
+  Qt 6.5.11                  LGPL 3                  https://code.qt.io  ·  https://github.com/qt
+    com FreeType (FTL), HarfBuzz (MIT), libpng, libjpeg-turbo (IJG e BSD),
+    zlib, PCRE2 (BSD), libwebp (BSD), double-conversion (BSD), md4c (MIT)
+  mpv 0.42 (libmpv)          GPL 2 ou posterior      https://github.com/mpv-player/mpv
+    feito por https://github.com/jarnedemeulemeester/libmpv-android (1.1.0)
+  FFmpeg 9.0.2               GPL 3 (com --enable-gpl --enable-version3)
+                                                     https://github.com/FFmpeg/FFmpeg
+  libass                     ISC                     https://github.com/libass/libass
+  libplacebo                 LGPL 2.1 ou posterior   https://code.videolan.org/videolan/libplacebo
+  dav1d                      BSD de 2 cláusulas      https://code.videolan.org/videolan/dav1d
+  FriBidi                    LGPL 2.1 ou posterior   https://github.com/fribidi/fribidi
+  Mbed TLS                   Apache 2.0              https://github.com/Mbed-TLS/mbedtls
+  libxml2                    MIT                     https://gitlab.gnome.org/GNOME/libxml2
+  libcurl                    curl (tipo MIT)         https://curl.se
+  Lua                        MIT                     https://www.lua.org
+  OpenSSL 3.5                Apache 2.0              https://www.openssl.org
+  libc++ (LLVM)              Apache 2.0 com exceção LLVM   https://libcxx.llvm.org
+  ZXing e ZXing Android Embedded   Apache 2.0        https://github.com/journeyapps/zxing-android-embedded
+
+O Qt é usado como biblioteca partilhada, sem alterações: podes trocá-lo por
+outro feito por ti (android/qt.sh constrói-o a partir do código original).
+As versões exatas e as somas do que é descarregado estão em android/deps.sh e
+android/qt.sh. Quem recebeu a app tem direito ao código de tudo o que nela está
+sob GPL ou LGPL: está nos endereços acima e, se algum deixar de funcionar, pede-o
+em https://github.com/privateye2012/Privatv/issues.
+
+Os textos da GPL 3, da LGPL 3, da LGPL 2.1 e da Apache 2.0 vêm com a app: no
+telemóvel, abre http://IP-da-TV:8080/licencas (o endereço está em Definições).
+
+
+TEXTOS DAS OUTRAS LICENÇAS
+
+--- libtorrent (BSD de 3 cláusulas)
+Copyright (c) 2003-2024, Arvid Norberg and contributors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+* Neither the name of the author nor the names of its contributors may be used to
+  endorse or promote products derived from this software without specific prior
+  written permission.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
+INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+--- dav1d (BSD de 2 cláusulas)
+Copyright (c) 2018-2026, VideoLAN and dav1d authors. All rights reserved.
+As mesmas condições e o mesmo aviso acima, sem a terceira.
+
+--- PCRE2, libwebp, double-conversion (BSD de 3 cláusulas)
+Copyright (c) 1997-2026 University of Cambridge, Zoltan Herczeg and contributors.
+Copyright (c) 2010, Google Inc.
+Copyright 2006-2012, the V8 project authors.
+As mesmas condições e o mesmo aviso acima.
+
+--- QR Code generator, HarfBuzz, md4c, libxml2, Lua (MIT)
+Copyright (c) Project Nayuki.
+Copyright (c) 2010-2026 Google, Inc., Behdad Esfahbod and contributors.
+Copyright (c) 2016-2024 Martin Mitáš.
+Copyright (C) 1998-2012 Daniel Veillard.
+Copyright (C) 1994-2026 Lua.org, PUC-Rio.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in the
+Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies of the Software,
+and to permit persons to whom the Software is furnished to do so, subject to the
+following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--- libass (ISC), libcurl (curl)
+Copyright (C) 2006-2026 libass contributors.
+Copyright (c) 1996-2026, Daniel Stenberg, <daniel@haxx.se>, and many contributors.
+Permission to use, copy, modify, and distribute this software for any purpose with
+or without fee is hereby granted, provided that the above copyright notice and this
+permission notice appear in all copies.
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT,
+OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA
+OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+--- Outras
+Boost: Boost Software License 1.0 (https://www.boost.org/LICENSE_1_0.txt).
+FreeType: partes deste software são copyright (c) 2026 The FreeType Project
+(www.freetype.org). Todos os direitos reservados.
+libjpeg-turbo: este software baseia-se em parte no trabalho do Independent JPEG Group.
+libpng: Copyright (c) 1995-2025 The PNG Reference Library Authors.
+zlib: Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler.

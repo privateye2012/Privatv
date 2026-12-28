@@ -80,7 +80,7 @@ private:
                const QByteArray &type = "application/json; charset=utf-8");
     void sendKey(const QByteArray &name);
     void sendText(const QString &text);
-    bool handleOpen(QTcpSocket *s, const Request &r);
+    bool handleOpen(QTcpSocket *s, const Request &r, bool trusted);
     bool handleCast(QTcpSocket *s, const Request &r, const QJsonObject &body);
     void replyJson(QTcpSocket *s, const QJsonValue &v);
     void pushToReceiver(const QString &id, const QJsonObject &cmd);

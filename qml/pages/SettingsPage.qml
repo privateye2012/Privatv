@@ -24,6 +24,7 @@ FocusScope {
             openUrl: url, openLabel: I18n.s.supportOpen
         })
     }
+    readonly property string sourceUrl: "https://github.com/privateye2012/Privatv"
     function onOff() { return [{ value: true, label: I18n.s.on }, { value: false, label: I18n.s.off }] }
     function langList() {
         return I18n.languages.map(function(l) { return { value: l.code, label: l.name } })
@@ -694,14 +695,6 @@ FocusScope {
                 }
                 OptionRow {
                     objectName: "row"; width: col.width
-                    label: I18n.s.alertQualitySet
-                    hint: I18n.s.alertQualitySetHint
-                    options: page.onOff()
-                    value: Settings.values.alertQuality !== false
-                    onChosen: (v) => Settings.set("alertQuality", v)
-                }
-                OptionRow {
-                    objectName: "row"; width: col.width
                     label: I18n.s.alertPopupSet
                     hint: I18n.s.alertPopupSetHint
                     options: page.onOff()
@@ -811,9 +804,18 @@ FocusScope {
                 visible: page.cat === cat
                 width: col.width
                 spacing: Theme.px(6)
-                Header { text: I18n.s.streaming }
+                Header { text: I18n.s.torrents }
+                OptionRow {
+                    objectName: "row"; width: col.width
+                    label: I18n.s.torrentsSet
+                    hint: I18n.s.torrentsHint
+                    options: page.onOff()
+                    value: Settings.values.torrentsOn === true
+                    onChosen: (v) => { if (v) Theme.nav.askTorrents(false, null); else Settings.set("torrentsOn", false) }
+                }
                 TextRow {
                     objectName: "row"; width: col.width
+                    visible: Settings.values.torrentsOn === true
                     label: I18n.s.streamingServer
                     hint: I18n.s.streamingHint
                     value: Settings.values.streamingServer
@@ -874,6 +876,12 @@ FocusScope {
                 ActionRow {
                     text: I18n.s.legalTitle
                     onClicked: notice.show({ title: I18n.s.legalTitle, body: I18n.s.legalText.replace(/\n/g, "<br>") })
+                }
+                ActionRow {
+                    text: I18n.s.licences
+                    onClicked: notice.show({ title: I18n.s.licences, body: page.esc(System.licences()).replace(/\n/g, "<br>"),
+                                             qrUrl: page.sourceUrl, qrCaption: I18n.s.licencesSource,
+                                             openUrl: page.sourceUrl, openLabel: I18n.s.licencesSource })
                 }
                 ActionRow { text: I18n.s.diagTitle; onClicked: diag.show() }
                 ActionRow { text: I18n.s.resetDefaults; onClicked: Settings.resetToDefaults() }

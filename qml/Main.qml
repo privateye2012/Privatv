@@ -267,7 +267,10 @@ ApplicationWindow {
             replaceEnter: pushEnter
             replaceExit: pushExit
 
-            onCurrentItemChanged: if (currentItem && !sidebar.activeFocus) currentItem.forceActiveFocus()
+            onCurrentItemChanged: {
+                if (currentItem && !sidebar.activeFocus) currentItem.forceActiveFocus()
+                torrentDialog.finish(false)     // (what was asked for is gone)
+            }
 
 
             // Left that no page used opens the menu.
@@ -383,7 +386,7 @@ ApplicationWindow {
     FriendRequestNotice {
         id: requestNotice
         held: win.playing || (!!stack.currentItem && stack.currentItem.objectName === "friendsPage")
-              || accountDialog.visible || offerDialog.visible || updateDialog.visible
+              || accountDialog.visible || offerDialog.visible || updateDialog.visible || torrentDialog.visible
     }
     // A friend wrote or recommended something: a card and a chime, but not
     // during a film (afterwards, one card with what came in).
@@ -465,6 +468,10 @@ ApplicationWindow {
         if (!playing && updatePending) { updatePending = false; updateDialog.open() }
         if (!playing && Share.offerPending) offerDialog.open()
     }
+
+    // Torrents: off until someone says yes here.
+    TorrentDialog { id: torrentDialog }
+    function askTorrents(onlyThese, done) { torrentDialog.ask(onlyThese, done) }
 
     // Another JIMMY shares its add-ons with this one: ask (after the film).
     OfferDialog { id: offerDialog }

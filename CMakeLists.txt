@@ -97,7 +97,7 @@ qt_add_executable(privatv
     src/tvfile.h src/tvfile.cpp
     src/platform.h
     third_party/qrcodegen/qrcodegen.hpp third_party/qrcodegen/qrcodegen.cpp
-    src/netfactory.h
+    src/netfactory.h src/net.h
     src/diagnostics.h src/diagnostics.cpp src/stallwatch.cpp src/stallwatch.h src/listen.cpp src/listen.h
 )
 
@@ -112,6 +112,7 @@ qt_add_qml_module(privatv
         qml/components/PosterCard.qml
         qml/components/PlatformBadge.qml
         qml/components/SourceRow.qml
+        qml/components/TorrentDialog.qml
         qml/components/CatalogRow.qml
         qml/components/SideBar.qml
         qml/components/TvButton.qml
@@ -179,6 +180,11 @@ qt_add_qml_module(privatv
         web/remote.html
         web/tv.html
         web/share.html
+        LICENSE
+        licenses/AVISOS.txt
+        licenses/LGPL-3.0.txt
+        licenses/LGPL-2.1.txt
+        licenses/Apache-2.0.txt
         assets/jimmy-logo.svg
         config/cloud.json
         config/support.json

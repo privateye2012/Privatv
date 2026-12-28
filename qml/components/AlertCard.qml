@@ -2,9 +2,8 @@ import QtQuick
 import PrivaTV
 import PrivaTV.Core
 
-// A new alert (a new episode, a film in the quality you wanted), shown for
-// a few seconds in the top-right corner. It takes no focus: the alerts stay
-// in "O meu perfil" → Avisos. Never on top of a film: they wait for it to end.
+// A new alert (a new episode), shown for a few seconds in the top-right
+// corner. It takes no focus: the alerts stay in "O meu perfil" → Avisos. Never on top of a film: they wait for it to end.
 Rectangle {
     id: card
     property var queue: []
@@ -29,7 +28,7 @@ Rectangle {
     visible: opacity > 0
     z: 1000
     Behavior on opacity { NumberAnimation { duration: Theme.normal } }
-    readonly property color tint: current && current.kind === "quality" ? "#4ade80" : "#fbbf24"
+    readonly property color tint: Theme.alertTint
 
     Rectangle {
         anchors.fill: parent
@@ -60,8 +59,7 @@ Rectangle {
             Text {
                 textFormat: Text.PlainText
                 anchors.right: parent.right
-                text: !card.current ? "" : card.current.kind === "quality" ? I18n.s.alertQualityTitle.replace("%1", card.current.quality)
-                                                                           : I18n.s.alertEpisodeTitle
+                text: !card.current ? "" : I18n.s.alertEpisodeTitle
                 color: card.tint
                 font.pixelSize: Theme.fontSmall; font.bold: true
             }
@@ -84,9 +82,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 width: parent.width
                 horizontalAlignment: Text.AlignRight
-                text: !card.current ? "" : card.current.kind === "episode"
-                      ? "T" + card.current.season + " E" + card.current.episode + (card.current.title && !/^(episode|episódio|episodio|épisode)\s*\d+$/i.test(card.current.title) ? " · " + card.current.title : "")
-                      : I18n.s.alertWhere
+                text: card.current ? Theme.alertDetail(card.current) : ""
                 color: Theme.dim; font.pixelSize: Theme.fontSmall
                 elide: Text.ElideRight
             }

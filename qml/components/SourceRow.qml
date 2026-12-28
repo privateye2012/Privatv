@@ -12,6 +12,7 @@ FocusScope {
     property string videoId: ""
     property string videoTitle: ""
     property bool done: false
+    property int held: 0               // by torrent, which nobody turned on here
     property var sources: []
     readonly property int count: sources.length
     // Phone: the sources one under the other, and a filter by add-on on top.
@@ -46,6 +47,7 @@ FocusScope {
                     net: SourceStats.net() || System.speedMbps, langs: Settings.values.audioLang }
         sources = []
         done = false
+        held = 0
         settle.stop()
         var l = meta && meta.id ? Library.lastSource(meta.id) : ({})
         last = l && l.videoId === videoId ? l : ({})
@@ -54,6 +56,7 @@ FocusScope {
         pool = []
         Addons.loadStreams(meta.type, videoId, function(group) {
             if (gen !== row.generation) return
+            row.held += group.held || 0
             for (var i = 0; i < group.streams.length; ++i)
                 row.pool.push(Sources.make(group, group.streams[i], how, SourceStats.rate(group.addonName, group.streams[i].key || "")))
             // (Shown a few times a second at most: each time the cards are
@@ -90,6 +93,11 @@ FocusScope {
         target: Addons
         function onAddonsChanged() { refresh.restart() }
     }
+    // Nothing else there: OK asks about torrents.
+    readonly property bool heldBack: done && held > 0 && count === 0 && !Settings.values.torrentsOn
+    function askTorrents() { Theme.nav.askTorrents(true, function(yes) { if (yes) row.load() }) }
+    Keys.onReturnPressed: (event) => { if (heldBack) askTorrents(); else event.accepted = false }
+    Keys.onEnterPressed: (event) => { if (heldBack) askTorrents(); else event.accepted = false }
     Timer { id: refresh; interval: 500; onTriggered: row.load() }
 
     // Warm up the source under focus (the best one at first): when OK is
@@ -133,7 +141,7 @@ FocusScope {
     Text {
         textFormat: Text.PlainText
         anchors { left: heading.right; leftMargin: Theme.px(18); baseline: heading.baseline }
-        text: row.count === 0 ? (row.done ? I18n.s.noStreams : I18n.s.searchingStreams)
+        text: row.heldBack ? I18n.s.torrentsHeld : row.count === 0 ? (row.done ? I18n.s.noStreams : I18n.s.searchingStreams)
               : I18n.s.sourcesOrder + (row.done ? "" : "  ·  " + I18n.s.searchingStreams)
         color: Theme.dim
         font.pixelSize: Theme.fontSmall
@@ -226,13 +234,13 @@ FocusScope {
                     Text {
                         textFormat: Text.PlainText
                         text: card.q.res || "—"
-                        color: card.sel ? "#111" : (card.q.cam ? Theme.danger : card.q.heavy ? "#fbbf24" : Theme.text)
+                        color: card.sel ? "#111" : (card.q.heavy ? "#fbbf24" : Theme.text)
                         font.pixelSize: Theme.fs(30); font.bold: true
                     }
                     Text {
                         textFormat: Text.PlainText
                         anchors.baseline: parent.children[0].baseline
-                        visible: index === 0 && !card.q.cam && !card.q.failed && !card.q.weak
+                        visible: index === 0 && !card.q.failed && !card.q.weak
                         text: "★ " + I18n.s.sourceBest
                         color: card.sel ? Theme.accent : Theme.accent2
                         font.pixelSize: Theme.fs(17); font.bold: true
@@ -240,15 +248,7 @@ FocusScope {
                     Text {
                         textFormat: Text.PlainText
                         anchors.baseline: parent.children[0].baseline
-                        visible: card.q.cam
-                        text: "⚠ " + I18n.s.sourceCam
-                        color: card.sel ? "#b91c1c" : Theme.danger
-                        font.pixelSize: Theme.fs(17); font.bold: true
-                    }
-                    Text {
-                        textFormat: Text.PlainText
-                        anchors.baseline: parent.children[0].baseline
-                        visible: !card.q.cam && !!card.q.rip
+                        visible: !!card.q.rip
                         text: card.q.rip
                         color: card.sel ? "#444" : Theme.dim
                         font.pixelSize: Theme.fs(17)

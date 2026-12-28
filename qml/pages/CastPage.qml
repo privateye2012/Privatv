@@ -224,6 +224,7 @@ FocusScope {
             Act { symbol: "subs"; caption: I18n.s.subtitles; enabled: page.tv.active; onClicked: page.sheet = "subs" }
             Act { visible: !!page.tv.nextEpisode; symbol: "chevron"; caption: I18n.s.tvNext; onClicked: page.tv.goNext() }
             Act { visible: page.tv.candidates.length > 1; symbol: "grid"; caption: I18n.s.streams; onClicked: page.sheet = "sources" }
+            Act { visible: page.tv.heldBack; symbol: "check"; caption: I18n.s.torrentsYes; onClicked: page.tv.askTorrents() }
             Act { symbol: "phone"; caption: I18n.s.tvHere; onClicked: Theme.nav.castToHere() }
             Act { symbol: "close"; caption: I18n.s.tvStop; onClicked: page.tv.finish(true) }
         }
@@ -232,7 +233,7 @@ FocusScope {
 
     // The subtitles or the sources, over the page.
     function sourceName(s) {
-        return [s.q.res || "?", s.q.cam ? "CAM" : s.q.rip, s.q.size, s.q.seeds ? "👤 " + s.q.seeds : ""].filter(function(x) { return x }).join("  ·  ")
+        return [s.q.res || "?", s.q.rip, s.q.size, s.q.seeds ? "👤 " + s.q.seeds : ""].filter(function(x) { return x }).join("  ·  ")
     }
     function sourceMore(s) { return (s.addonName ? s.addonName + "  ·  " : "") + (s.title || s.name || "").split("\n")[0] }
     Item {
@@ -311,7 +312,7 @@ FocusScope {
                                 textFormat: Text.PlainText
                                 width: parent.width
                                 text: page.sourceName(src.modelData)
-                                color: src.modelData.q.cam || src.refused ? Theme.danger : src.on ? Theme.text : Theme.dim
+                                color: src.refused ? Theme.danger : src.on ? Theme.text : Theme.dim
                                 font.pixelSize: Theme.fontNormal; font.bold: true
                                 elide: Text.ElideRight
                             }

@@ -246,7 +246,7 @@ Item {
             }
         }
         // Watching: pill top-left and the progress line at the bottom.
-        // An alert: which episode is out, or the quality now there.
+        // An alert: which episode is out.
         Badge {
             shown: !!card.item.alertLabel
             anchors { left: parent.left; top: parent.top; margins: Theme.px(8) }

@@ -153,10 +153,14 @@ FocusScope {
     property var misses: ({})
     property var late: ({})
     property bool secondRound: false
+    // How many there are by torrent only, which nobody turned on here.
+    property int held: 0
+    readonly property bool heldBack: held > 0 && !Settings.values.torrentsOn
     function newSearch() {
         searchSince = Date.now()
         tried = ({}); dead = ({}); misses = ({}); late = ({})
         triedCount = 0
+        held = 0
         secondRound = false
         fallback = null
         hunt = null
@@ -173,6 +177,7 @@ FocusScope {
         // Already found while the previous episode was ending.
         if (preNext && preNext.videoId === videoId && preNext.done && preNext.list.length) {
             candidates = inOrder(preNext.list)
+            held = preNext.held
             preNext = null
             sourcesDone = true
             startNext()
@@ -182,13 +187,14 @@ FocusScope {
         var pool = [], how = howSeen()
         Addons.loadStreams(meta.type, videoId, function(group) {
             if (gen !== page.srcGen) return
+            page.held += group.held || 0
             var again = null
             for (var i = 0; i < group.streams.length; ++i) {
                 var src = page.sourceFrom(group, group.streams[i], how)
                 pool.push(src)
                 // The source it was seen with: straight away. (Unless another
                 // quality was chosen in the settings since, or it went badly.)
-                if (last && (last.key ? src.key === last.key : src.url === last.url) && !src.q.failed && !src.q.slow && !src.q.cam
+                if (last && (last.key ? src.key === last.key : src.url === last.url) && !src.q.failed && !src.q.slow
                     && (page.quality === "auto" || src.q.res === page.quality)) again = src
             }
             // They come a few at a time: put in order once each add-on's are
@@ -259,15 +265,21 @@ FocusScope {
     }
     function giveUp() {
         mpv.stop()
-        errorText = candidates.length ? I18n.s.autoNoneWorked : I18n.s.noStreams
+        errorText = heldBack ? I18n.s.torrentsHeld : candidates.length ? I18n.s.autoNoneWorked : I18n.s.noStreams
         Addons.forgetStreams(meta.type || "", videoId)
         showControls()
+        if (heldBack) askTorrents()
+    }
+    function askTorrents() {
+        var gen = srcGen
+        Theme.nav.askTorrents(true, function(yes) { if (yes && gen === page.srcGen) page.retryAll() })
     }
     // After "none opened": everything from the beginning. (One chosen by
     // hand that does not open: the app chooses.)
     readonly property bool canRetry: errorText !== "" && !isLive && !isTrailer && !!meta.id && !!videoId
     function retryAll() {
         if (!canRetry) return
+        if (heldBack) { askTorrents(); return }
         errorText = ""
         keepPlace()
         auto = true
@@ -369,10 +381,10 @@ FocusScope {
     // people to download from; a direct link is asked whether it is there.
     property var spare: null
     property bool spareReady: false
-    function hasOther() { return candidates.some(function(c) { return !isTried(c) && !c.q.cam && !c.q.failed && !c.q.weak }) }
+    function hasOther() { return candidates.some(function(c) { return !isTried(c) && !c.q.failed && !c.q.weak }) }
     function readySpare() {
         var next = nextOne()
-        if (!next || next.q.cam) return
+        if (!next) return
         spare = next
         spareReady = false
         if (next.kind === "torrent") { Torrents.warmSpare(next.url); return }
@@ -470,7 +482,7 @@ FocusScope {
     property var hunt: null
     property var fallback: null             // {src, quality}: to go back to
     function look(list, why, q) {
-        list = list.filter(function(c) { return !page.dead[Sources.keyOf(c)] && !c.q.cam && (!page.current || Sources.keyOf(c) !== Sources.keyOf(page.current)) })
+        list = list.filter(function(c) { return !page.dead[Sources.keyOf(c)] && (!page.current || Sources.keyOf(c) !== Sources.keyOf(page.current)) })
         hunt = { list: list.slice(0, 6), now: null, why: why, quality: q, since: 0, begun: Date.now() }
         lookNext()
     }
@@ -2213,9 +2225,10 @@ FocusScope {
     function prefetchNext() {
         var n = nextEpisode
         if (!n || (preNext && preNext.videoId === n.id)) return
-        var p = { videoId: n.id, list: [], done: false }, how = howSeen()
+        var p = { videoId: n.id, list: [], held: 0, done: false }, how = howSeen()
         preNext = p
         Addons.loadStreams(meta.type, n.id, function(group) {
+            p.held += group.held || 0
             for (var i = 0; i < group.streams.length; ++i)
                 p.list.push(page.sourceFrom(group, group.streams[i], how))
         }, function() {
@@ -2637,7 +2650,7 @@ FocusScope {
                 TvButton {
                     visible: page.canRetry
                     primary: true
-                    text: (page.touch ? "" : "OK  ·  ") + I18n.s.retry
+                    text: (page.touch ? "" : "OK  ·  ") + (page.heldBack ? I18n.s.torrentsYes : I18n.s.retry)
                     onClicked: page.retryAll()
                 }
             }

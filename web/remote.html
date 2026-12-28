@@ -363,12 +363,17 @@
       <div id="aiUrlBox"><label class="lb">Endereço (…/chat/completions)</label><input class="field" id="aiUrl" autocapitalize="off" spellcheck="false" style="width:100%"></div>
       <label class="lb">Modelo (vazio = o indicado)</label><input class="field" id="aiModel" autocapitalize="off" spellcheck="false" style="width:100%">
     </div>
-    <div class="sect">Avançado</div>
+    <div class="sect">Torrents</div>
     <div class="card">
-      <label class="lb" style="margin-top:0">Servidor de streaming para torrents</label>
-      <input class="field" id="server" autocapitalize="off" spellcheck="false" style="width:100%">
+      <label style="display:flex;gap:12px;align-items:center"><input type="checkbox" id="torrents" style="width:22px;height:22px"> <span>Ver por torrent</span></label>
+      <p class="note" style="margin:8px 2px 0">Vem desligado. Com torrents, a TV também envia partes do vídeo a outras pessoas.</p>
+      <div id="serverBox" class="hidden">
+        <label class="lb">Servidor de streaming</label>
+        <input class="field" id="server" autocapitalize="off" spellcheck="false" style="width:100%">
+      </div>
     </div>
     <button class="btn main" id="saveCfg">Guardar</button>
+    <p class="note" style="margin:18px 2px">O JIMMY é um leitor: não aloja nem fornece filmes, séries ou canais, e cada pessoa é responsável pelo que instala e vê. Licença GPL 3, sem garantia · <a href="/licencas" target="_blank" style="color:inherit">licenças</a> · <a href="https://github.com/privateye2012/Privatv" target="_blank" rel="noopener" style="color:inherit">código</a></p>
   </section>
 
   <div id="mini" class="hidden">
@@ -754,9 +759,8 @@ const slimMeta = m => { const o = {}; ["id", "type", "name", "poster", "backgrou
 // On this phone: the best source is picked here, no list to read.
 function bestStream(list) {
   const q = s => { const all = ((s.name || "") + " " + (s.title || "") + " " + (s.description || "")).toLowerCase();
-    // ("720 MB" is not 720p, nor ".ts" a recording in the cinema.)
-    const t = all.replace(/\d+([.,]\d+)?\s*[gmk]i?b\b/g, " ").replace(/\.(ts|mkv|mp4)(?=\s|$)/g, " ");
-    if (/\b(cam|camrip|hdcam|ts|telesync|tc|hdts)\b/.test(t)) return -50;
+    // ("720 MB" is not 720p.)
+    const t = all.replace(/\d+([.,]\d+)?\s*[gmk]i?b\b/g, " ");
     let v = /1080[pi]?(?!\d)/.test(t) ? 34 : /720p?(?!\d)/.test(t) ? 30 : /2160|4k|uhd/.test(t) ? 5 : 10;
     if (/remux/.test(t)) v -= 8; if (/bluray|blu-ray|web-?dl|webrip/.test(t)) v += 4; if (/hevc|x265|h\.?265/.test(t)) v -= 6;
     const seeds = +((t.match(/👤\s*(\d+)/) || [])[1] || 0); const r = s.rate || {}; return v + Math.min(10, Math.log2(seeds + 1)) + (r.bonus || 0) / 3 - (r.failed ? 60 : 0) - (r.poor || (seeds < 3 && /👤/.test(t)) ? 15 : 0); };
@@ -768,6 +772,7 @@ async function playHere() {
   const v = cur.target ? cur.target.id : cur.meta.id;
   const groups = await api(`/api/streams?type=${encodeURIComponent(cur.meta.type)}&id=${encodeURIComponent(v)}`).catch(() => []);
   const s = bestStream(groups.flatMap(g => g.streams || []));
+  if (!s && groups.some(g => g.held)) return toast("Só há por torrent, e os torrents estão desligados (Definições).", 6000);
   if (!s) return toast("Sem fontes. Instala extensões de streams.");
   // (Some do not open another tab after the wait: in this one, then.)
   if (!window.open(s.lanUrl || s.url, "_blank")) location.href = s.lanUrl || s.url;
@@ -781,7 +786,7 @@ async function pollNow() {
   try {
     const s = await api("/api/box/status");
     nowState = s && s.title !== undefined ? s : null;
-    // A new alert on the box (new episode, quality now there): once.
+    // A new alert on the box (new episode): once.
     if (s && s.alert && s.alert.at > Number(localStorage.getItem("jimmyAlertAt") || 0)) {
       if (Date.now() - s.alert.at < 86400000) toast("🔔 " + s.alert.text, 6000);
       localStorage.setItem("jimmyAlertAt", String(s.alert.at));
@@ -986,6 +991,7 @@ async function loadConfig() {
   loadAccount();
   const c = await api("/api/config").catch(() => ({}));
   $("m3u").value = (c.m3uUrls || []).join("\n"); $("epg").value = c.epgUrl || ""; $("tmdb").value = c.tmdbKey || ""; $("server").value = c.streamingServer || "";
+  $("torrents").checked = !!c.torrentsOn; $("serverBox").classList.toggle("hidden", !c.torrentsOn);
   aiProviders = c.aiProviders || [];
   $("aiProv").innerHTML = aiProviders.map(p => `<option value="${esc(p.value)}">${esc(p.value === "off" ? "Desligado" : p.label)}</option>`).join("");
   $("aiProv").value = c.aiProvider || "off";
@@ -1000,6 +1006,15 @@ function aiForm() {
   $("aiModel").placeholder = p.model || "";
 }
 $("aiProv").onchange = () => { $("aiModel").value = ""; aiForm(); };
+// On only after being told what it means, as on the TV.
+$("torrents").onchange = async e => {
+  const on = e.target.checked;
+  if (on && !confirm("Ativar torrents?\n\nEnquanto vês um vídeo por torrent, a TV também envia partes dele a outras pessoas, e o endereço da tua ligação à internet fica visível para elas.\n\nPartilhar filmes, séries ou outros vídeos sem autorização dos donos dos direitos é ilegal em Portugal e em quase todos os países. Ativa só para vídeos que tens o direito de partilhar: teus, do domínio público ou com licença livre.")) { e.target.checked = false; return; }
+  const r = await api("/api/config", { torrentsOn: on }).catch(() => null);
+  if (!r || !r.ok) { e.target.checked = !on; return toast("A TV não respondeu"); }
+  $("serverBox").classList.toggle("hidden", !on);
+  toast(on ? "Torrents ligados" : "Torrents desligados");
+};
 $("saveCfg").onclick = async () => {
   await api("/api/config", { aiProvider: $("aiProv").value, aiKey: $("aiKey").value, aiModel: $("aiModel").value, aiUrl: $("aiUrl").value,
     m3uUrls: $("m3u").value.split(/\s+/).filter(Boolean), epgUrl: $("epg").value, tmdbKey: $("tmdb").value, streamingServer: $("server").value });

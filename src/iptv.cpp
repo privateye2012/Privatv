@@ -315,7 +315,7 @@ void Iptv::reload()
     emit loadingChanged();
 
     for (int i = 0; i < urls.size(); ++i) {
-        const bool preset = urls[i] == QLatin1String(Settings::kPtChannels);
+        const bool preset = urls[i] == QLatin1String(Settings::kOldChannels);
         fetch(urls[i], [this, gen, i, preset, results, epgFromList](QByteArray data, QString err) {
             if (gen != m_generation)
                 return;

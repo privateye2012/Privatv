@@ -5,7 +5,6 @@
 #include "settings.h"
 
 #include <QDateTime>
-#include <QRegularExpression>
 #include <QSet>
 #include <memory>
 
@@ -15,7 +14,7 @@ Alerts::Alerts(AddonManager *addons, Library *library, Settings *settings, QObje
     : QObject(parent), m_addons(addons), m_library(library), m_settings(settings)
 {
     connect(m_settings, &Settings::valueChanged, this, [this](const QString &key, const QVariant &) {
-        if (key == QLatin1String("alertEpisodes") || key == QLatin1String("alertQuality"))
+        if (key == QLatin1String("alertEpisodes"))
             emit changed();
     });
     m_timer.setSingleShot(true);
@@ -34,10 +33,9 @@ void Alerts::store(const QVariantMap &d)
 }
 
 bool Alerts::episodesOn() const { return m_settings->value("alertEpisodes").toBool(); }
-bool Alerts::qualityOn() const { return m_settings->value("alertQuality").toBool(); }
 bool Alerts::shows(const QVariantMap &a) const
 {
-    return a.value("kind") == QLatin1String("quality") ? qualityOn() : episodesOn();
+    return a.value("kind") == QLatin1String("episode") && episodesOn();
 }
 
 QVariantList Alerts::inbox() const
@@ -48,10 +46,6 @@ QVariantList Alerts::inbox() const
             out.append(v);
     return out;
 }
-QVariantList Alerts::watching() const
-{
-    return qualityOn() ? data().value("watch").toList() : QVariantList();
-}
 
 int Alerts::unread() const
 {
@@ -60,72 +54,6 @@ int Alerts::unread() const
         if (!v.toMap().value("read").toBool())
             ++n;
     return n;
-}
-
-int Alerts::rankOf(const QString &q)
-{
-    return q == QLatin1String("4K") ? 3 : q == QLatin1String("1080p") ? 2 : q == QLatin1String("720p") ? 1 : 0;
-}
-
-int Alerts::qualityRank(const QString &text)
-{
-    const QString t = text.toLower();
-    // Filmed in the cinema: never what anyone is waiting for.
-    static const QRegularExpression cam(QStringLiteral("\\b(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine)\\b"));
-    if (cam.match(t).hasMatch())
-        return 0;
-    if (t.contains(QLatin1String("2160")) || t.contains(QLatin1String("4k")) || t.contains(QLatin1String("uhd")))
-        return 3;
-    if (t.contains(QLatin1String("1080")))
-        return 2;
-    if (t.contains(QLatin1String("720")))
-        return 1;
-    return 0;
-}
-
-QString Alerts::qualityFor(const QString &id) const
-{
-    for (const QVariant &v : watching())
-        if (v.toMap().value("id") == id)
-            return v.toMap().value("quality").toString();
-    return QString();
-}
-
-void Alerts::setQualityAlert(const QVariantMap &meta, const QString &quality)
-{
-    const QString id = meta.value("id").toString();
-    if (id.isEmpty())
-        return;
-    QVariantMap d = data();
-    QVariantList watch = d.value("watch").toList();
-    for (int i = 0; i < watch.size(); ++i)
-        if (watch[i].toMap().value("id") == id)
-            watch.removeAt(i--);
-    if (!quality.isEmpty()) {
-        watch.append(QVariantMap{{"id", id}, {"type", meta.value("type")}, {"name", meta.value("name")},
-                                 {"poster", meta.value("poster")}, {"background", meta.value("background")},
-                                 {"quality", quality}, {"added", QDateTime::currentMSecsSinceEpoch()}});
-    }
-    d["watch"] = watch;
-    store(d);
-    if (quality.isEmpty())
-        return;
-    // Maybe it's there already.
-    const QVariantMap item = watch.last().toMap();
-    bestQuality(item, [this, id, quality](int best, QString) {
-        static const QStringList names{QString(), QStringLiteral("720p"), QStringLiteral("1080p"), QStringLiteral("4K")};
-        emit qualityChecked(id, names.value(best));
-        if (best >= rankOf(quality) && qualityFor(id) == quality) {
-            QVariantMap d = data();
-            QVariantList w = d.value("watch").toList();
-            for (int i = 0; i < w.size(); ++i)
-                if (w[i].toMap().value("id") == id)
-                    w.removeAt(i--);
-            d["watch"] = w;
-            store(d);
-            emit qualityNow(id, names.value(best));
-        }
-    });
 }
 
 void Alerts::markAllRead()
@@ -207,8 +135,6 @@ void Alerts::check()
     }
     if (episodesOn())
         checkEpisodes();
-    if (qualityOn())
-        checkQualities();
     m_timer.start(6 * 3600 * 1000);
 }
 
@@ -281,57 +207,5 @@ void Alerts::checkEpisodes()
                 emit changed();
             }
         }));
-    }
-}
-
-// ------------------------------------------------------------ qualities
-
-void Alerts::bestQuality(const QVariantMap &item, std::function<void(int, QString)> done)
-{
-    auto best = std::make_shared<int>(0);
-    auto from = std::make_shared<QString>();
-    m_addons->loadStreams(
-        item.value("type").toString(), item.value("id").toString(),
-        [best, from](QVariantMap group) {
-            for (const QVariant &v : group.value("streams").toList()) {
-                const QVariantMap s = v.toMap();
-                const int r = qualityRank(s.value("name").toString() + QLatin1Char(' ') + s.value("title").toString());
-                if (r > *best) {
-                    *best = r;
-                    *from = group.value("addonName").toString();
-                }
-            }
-        },
-        [best, from, done] { done(*best, *from); });
-}
-
-void Alerts::checkQualities()
-{
-    static const QStringList names{QString(), QStringLiteral("720p"), QStringLiteral("1080p"), QStringLiteral("4K")};
-    const QVariantList watch = watching();
-    for (const QVariant &v : watch) {
-        const QVariantMap item = v.toMap();
-        // Waited half a year: it's not coming.
-        if (QDateTime::currentMSecsSinceEpoch() - item.value("added").toLongLong() > 180 * kDay) {
-            setQualityAlert(item, QString());
-            continue;
-        }
-        bestQuality(item, [this, item](int best, QString from) {
-            const QString id = item.value("id").toString();
-            const QString wanted = item.value("quality").toString();
-            if (best < rankOf(wanted) || qualityFor(id) != wanted)
-                return;
-            QVariantMap d = data();
-            QVariantList w = d.value("watch").toList();
-            for (int i = 0; i < w.size(); ++i)
-                if (w[i].toMap().value("id") == id)
-                    w.removeAt(i--);
-            d["watch"] = w;
-            m_library->setAlertsData(d);
-            push(QVariantMap{{"kind", "quality"}, {"id", id}, {"type", item.value("type")},
-                             {"name", item.value("name")}, {"poster", item.value("poster")},
-                             {"background", item.value("background")}, {"quality", names.value(best)},
-                             {"addonName", from}});
-        });
     }
 }

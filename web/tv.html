@@ -380,8 +380,9 @@ function openStreams(videoId, title) {
   openPanel("A procurar fontes…", [], 0);
   get("/api/streams?type=" + enc(detail.type) + "&id=" + enc(videoId), function (groups) {
     if (!panel) return;
-    var items = [];
+    var items = [], held = 0;
     each(groups || [], function (g) {
+      held += g.held || 0;
       each(g.streams, function (s) {
         items.push({ label: (s.name || g.addonName).replace(/\n/g, " "), sub: (s.title || "").replace(/\n/g, "  "), act: function () {
           closePanel();
@@ -390,7 +391,8 @@ function openStreams(videoId, title) {
       });
     });
     panel.title = items.length ? "Escolhe a fonte" : "Sem fontes";
-    panel.empty = "Nenhum add-on de streams respondeu. Instala add-ons no telemóvel (Configurar).";
+    panel.empty = held ? "As extensões só têm este título por torrent, e os torrents estão desligados. Ligam-se no telemóvel, em Definições → Torrents."
+      : "Nenhuma extensão tem este título. Instalam-se no telemóvel, em Extensões.";
     $("panelTitle").textContent = panel.title; panel.items = items; renderPanel();
   }, 30000);
 }

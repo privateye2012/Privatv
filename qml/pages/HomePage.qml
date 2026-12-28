@@ -941,8 +941,8 @@ FocusScope {
                 spacing: Theme.px(2)
                 Text {
                     anchors.right: parent.right
-                    text: bell.last ? "<font color='" + Theme.alertTint(bell.last) + "'>"
-                                      + (bell.last.kind === "quality" ? I18n.s.alertQualityTitle.replace("%1", bell.last.quality) : I18n.s.alertEpisodeTitle)
+                    text: bell.last ? "<font color='" + Theme.alertTint + "'>"
+                                      + I18n.s.alertEpisodeTitle
                                       + "</font>  " + (bell.last.name || "") : ""
                     textFormat: Text.StyledText
                     color: Theme.text
@@ -955,8 +955,7 @@ FocusScope {
                 Text {
                     textFormat: Text.PlainText
                     anchors.right: parent.right
-                    text: !bell.last ? "" : (bell.last.kind === "episode" ? Theme.alertDetail(bell.last) + "  ·  " : "")
-                                           + Theme.ago(bell.last.at)
+                    text: !bell.last ? "" : Theme.alertDetail(bell.last) + "  ·  " + Theme.ago(bell.last.at)
                                            + (bell.inbox.length > 1 ? "   " + I18n.s.notifMore.replace("%1", bell.inbox.length - 1) : "")
                     color: Theme.dim
                     font.pixelSize: Theme.fontSmall * 0.9

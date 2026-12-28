@@ -4,6 +4,7 @@
 #include "settings.h"
 #include "subclean.h"
 #include "tmdb.h"
+#include "torrentengine.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -1071,8 +1072,29 @@ static QString torrentName(QString hash)
     return QString::fromLatin1(out.toHex());
 }
 
-QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonName, const QString &server)
+// Filmed in a cinema, or a copy that left the studio before its time: never
+// a copy anyone may give, so it is not shown nor played, whoever offers it.
+static bool neverLegal(const QJsonObject &s)
 {
+    static const QRegularExpression sizes(QStringLiteral("\\d+(?:[.,]\\d+)?\\s*(?:t|g|m|k)i?b(?:ps|/s)?\\b"));
+    static const QRegularExpression endings(QStringLiteral("\\.(?:mkv|mp4|m4v|avi|ts|m2ts|mov|wmv|webm|srt)(?=[\\s)\\]\"]|$)"));
+    static const QRegularExpression sure(QStringLiteral(
+        "\\bhd-?cam(rip)?\\b|\\bcam-?rip\\b|\\bhd-?ts\\b|\\b(hd)?ts-?rip\\b|telesync|telecine|\\bhdtc\\b|screener|\\bdvdscr\\b|workprint"));
+    // (Short words that also mean other things: not when it says it is
+    // something else.)
+    static const QRegularExpression maybe(QStringLiteral("\\b(?:cam|ts|tc|scr|r5|p(?:re)?-?dvd(?:rip)?)\\b"));
+    static const QRegularExpression other(QStringLiteral("remux|blu-?ray|\\bb[dr]-?rip|web-?dl|\\bweb\\b|web-?rip|amzn|\\bnf\\b|dsnp|hmax|atvp|hdtv"));
+    QString t = (s["name"].toString() + QLatin1String(" \n ") + s["title"].toString() + QLatin1String(" \n ") + s["description"].toString()
+                 + QLatin1String(" \n ") + s["behaviorHints"].toObject()["filename"].toString()).toLower();
+    t.replace(sizes, QStringLiteral(" "));
+    t.replace(endings, QStringLiteral(" "));
+    return sure.match(t).hasMatch() || (maybe.match(t).hasMatch() && !other.match(t).hasMatch());
+}
+
+QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonName, const QString &server, const QByteArray &engineKey)
+{
+    if (neverLegal(s))
+        return {};
     QString url, kind, key;
     if (s["url"].toString().startsWith(QLatin1String("magnet:"))) {
         // A torrent given as a magnet link: the same as any other.
@@ -1084,7 +1106,7 @@ QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonNam
         for (const QString &tr : q.allQueryItemValues("tr", QUrl::FullyDecoded))
             from.append(QStringLiteral("tracker:") + tr);
         t["sources"] = from;
-        return toStream(t, addonName, server);
+        return toStream(t, addonName, server, engineKey);
     }
     if (s.contains("url")) {
         url = s["url"].toString();
@@ -1104,14 +1126,18 @@ QJsonObject AddonManager::toStream(const QJsonObject &s, const QString &addonNam
         const int idx = s.contains("fileIdx") && !s["fileIdx"].isNull() ? s["fileIdx"].toInt() : -1;
         url = server + QLatin1Char('/') + hash + QLatin1Char('/') + QString::number(idx);
         key = QStringLiteral("t:") + hash + QLatin1Char('/') + QString::number(idx);
+        // (The app's own engine only opens what the app asks for.)
         QStringList trackers;
+        const QString host = QUrl(server).host();
+        if (host == QLatin1String("127.0.0.1") || host == QLatin1String("localhost"))
+            trackers << QStringLiteral("k=") + TorrentEngine::keyFor(engineKey, hash);
         for (const QJsonValue &v : s["sources"].toArray()) {
             const QString src = v.toString();
             if (src.startsWith(QLatin1String("tracker:")))
                 trackers << QStringLiteral("tr=") + QString::fromUtf8(QUrl::toPercentEncoding(src.mid(8)));
         }
         if (!trackers.isEmpty())
-            url += QLatin1Char('?') + trackers.mid(0, 20).join(QLatin1Char('&'));
+            url += QLatin1Char('?') + trackers.mid(0, 21).join(QLatin1Char('&'));
         kind = QStringLiteral("torrent");
     } else if (s.contains("ytId")) {
         url = QStringLiteral("https://www.youtube.com/watch?v=") + s["ytId"].toString();
@@ -1158,8 +1184,9 @@ void AddonManager::loadStreams(const QString &type, const QString &videoId, cons
         // and an add-on may bring hundreds: together they stop a TV for a
         // second. `more`: others of the same add-on come right behind.
         const QVariantList all = m["streams"].toList();
-        for (qsizetype i = 0; i < all.size(); i += 14)
-            p->left.append(QVariantMap{{"addonName", m["addonName"]}, {"streams", all.mid(i, 14)}, {"more", i + 14 < all.size()}});
+        for (qsizetype i = 0; i < all.size() || i == 0; i += 14)
+            p->left.append(QVariantMap{{"addonName", m["addonName"]}, {"streams", all.mid(i, 14)}, {"more", i + 14 < all.size()},
+                                       {"held", i ? 0 : m["held"].toInt()}});
         if (!p->busy)
             givePieces(p);
     }), std::function<void()>([this, p] {
@@ -1193,9 +1220,24 @@ void AddonManager::aside(std::function<QVariant()> work, std::function<void(cons
     });
 }
 
-void AddonManager::loadStreams(const QString &type, const QString &videoId, std::function<void(QVariantMap)> groupCb,
+// Torrents are off until the person turns them on: what an add-on found is
+// then told only in number (`held`), so that they can be asked.
+QVariantMap AddonManager::withoutTorrents(QVariantMap group) const
+{
+    if (m_settings->value("torrentsOn").toBool())
+        return group;
+    QVariantList streams = group["streams"].toList();
+    const qsizetype all = streams.size();
+    streams.removeIf([](const QVariant &v) { return v.toMap().value("kind") == QLatin1String("torrent"); });
+    group["held"] = int(all - streams.size());
+    group["streams"] = streams;
+    return group;
+}
+
+void AddonManager::loadStreams(const QString &type, const QString &videoId, std::function<void(QVariantMap)> give,
                                std::function<void()> doneCb)
 {
+    const std::function<void(QVariantMap)> groupCb = [this, give](const QVariantMap &g) { give(withoutTorrents(g)); };
     const QString key = type + QLatin1Char('|') + videoId;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     m_streams.removeIf([now](auto it) { return it.value()->done && now > it.value()->until; });
@@ -1243,10 +1285,10 @@ void AddonManager::loadStreams(const QString &type, const QString &videoId, std:
             QString server = m_settings->value("streamingServer").toString().trimmed();
             while (server.endsWith(QLatin1Char('/')))
                 server.chop(1);
-            aside([list = o["streams"].toArray(), addonName, server]() -> QVariant {
+            aside([list = o["streams"].toArray(), addonName, server, engineKey = m_settings->value("engineKey").toString().toLatin1()]() -> QVariant {
                 QVariantList streams;
                 for (const QJsonValue &v : list) {
-                    const QJsonObject s = toStream(v.toObject(), addonName, server);
+                    const QJsonObject s = toStream(v.toObject(), addonName, server, engineKey);
                     if (!s.isEmpty())
                         streams.append(s.toVariantMap());
                     if (streams.size() >= 400)

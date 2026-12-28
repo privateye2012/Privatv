@@ -143,11 +143,15 @@ struct AiAssistant::Job {
 };
 static constexpr int kPatience = 40000;     // for all the models together
 
-void AiAssistant::suggest(const QString &request, std::function<void(QVariantMap)> done)
+void AiAssistant::suggest(const QString &request, std::function<void(QVariantMap)> done, bool byItself)
 {
     const QString question = request.simplified().left(500);
     if (question.isEmpty()) {
         done({{"ok", false}, {"error", "none"}});
+        return;
+    }
+    if (byItself) {
+        m_local->ask(question, done);
         return;
     }
     const QString lang = m_settings->value("contentLanguage").toString().isEmpty()

@@ -212,18 +212,30 @@ void RemoteServer::handle(QTcpSocket *s, const Request &r)
         reply(s, 200, f.readAll(), svg ? "image/svg+xml" : "image/png");
         return;
     }
+    // Whose work is in the app, with the whole text of each licence.
+    if (r.method == "GET" && r.path == "/licencas") {
+        QByteArray all;
+        for (const char *name : {"licenses/AVISOS.txt", "LICENSE", "licenses/LGPL-3.0.txt", "licenses/LGPL-2.1.txt", "licenses/Apache-2.0.txt"}) {
+            QFile f(QStringLiteral(":/PrivaTV/") + QLatin1String(name));
+            if (f.open(QIODevice::ReadOnly))
+                all += f.readAll() + QByteArray("\n\n") + QByteArray(78, '=') + QByteArray("\n\n");
+        }
+        reply(s, 200, all, "text/plain; charset=utf-8");
+        return;
+    }
     // Add-ons shared with a friend: the code in the link (or the TV's own
     // question before installing) stands in for the PIN.
     if (handleShare(s, r))
-        return;
-    // Browsing works without the PIN (the TV page has no keyboard to type
-    // it comfortably); anything that changes the box needs it.
-    if (handleOpen(s, r))
         return;
     if (!r.path.startsWith("/api/")) {
         reply(s, 404, "{}");
         return;
     }
+    // On a phone, a TV's browser may look around without the PIN (typing it
+    // there is a chore), but learns nothing of the person's: no links, no
+    // keys. A box or an Android TV has nobody to open that to.
+    if (SystemControl::sendsToTv() && !r.headers.contains("x-pin") && handleOpen(s, r, false))
+        return;
 
     // (In a header only: an address with the PIN would stay in histories.)
     const QHostAddress who = s->peerAddress();
@@ -239,6 +251,8 @@ void RemoteServer::handle(QTcpSocket *s, const Request &r)
         return;
     }
     m_tries.right(who);
+    if (handleOpen(s, r, true))
+        return;
     const QJsonObject body = QJsonDocument::fromJson(r.body).object();
 
     if (r.path == "/api/hello") {
@@ -264,6 +278,7 @@ void RemoteServer::handle(QTcpSocket *s, const Request &r)
             {"epgUrl", m_settings->value("epgUrl").toString()},
             {"tmdbKey", hidden(m_settings->value("tmdbKey").toString())},
             {"streamingServer", m_settings->value("streamingServer").toString()},
+            {"torrentsOn", m_settings->value("torrentsOn").toBool()},
             {"addons", addons},
             {"aiProvider", m_settings->value("aiProvider").toString()},
             {"aiKey", hidden(m_settings->value("aiKey").toString())},
@@ -281,6 +296,8 @@ void RemoteServer::handle(QTcpSocket *s, const Request &r)
                 reloadTv = reloadTv || QLatin1String(k) == QLatin1String("epgUrl");
             }
         }
+        if (body.contains("torrentsOn"))
+            m_settings->set("torrentsOn", body["torrentsOn"].toBool());
         if (body.contains("m3uUrls")) {
             QStringList urls;
             for (const QJsonValue &v : body["m3uUrls"].toArray())
@@ -447,7 +464,7 @@ void RemoteServer::pushToReceiver(const QString &id, const QJsonObject &cmd)
     }
 }
 
-bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
+bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r, bool trusted)
 {
     QPointer<QTcpSocket> sock(s);
     if (r.path.startsWith("/api/receiver/") && !SystemControl::sendsToTv())
@@ -576,6 +593,8 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
             replyJson(sock, QJsonObject{{"ok", false}, {"error", "off"}});
             return true;
         }
+        // (Without the PIN, only what the app knows by itself: the person's
+        // key and what it costs are theirs.)
         m_ai->suggest(QString::fromUtf8(r.query.value("q")), std::function<void(QVariantMap)>([this, sock](QVariantMap res) {
             if (!sock)
                 return;
@@ -589,7 +608,7 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
                                         {"title", res.value("title").toString()}, {"answer", res.value("answer").toString()},
                                         {"note", res.value("note").toString()}, {"guess", res.value("guess").toBool()},
                                         {"items", items}});
-        }));
+        }), !trusted);
         return true;
     }
     if (r.path == "/api/describe") {
@@ -649,24 +668,33 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
             replyJson(sock, *groups);
         };
         m_addons->loadStreams(QString::fromUtf8(r.query.value("type")), QString::fromUtf8(r.query.value("id")),
-                              [this, groups](QVariantMap g) {
+                              [this, groups, trusted](QVariantMap g) {
             QJsonArray streams;
             for (const QVariant &v : g["streams"].toList()) {
                 QVariantMap st = v.toMap();
                 QJsonObject o = QJsonObject::fromVariantMap(st);
+                if (!trusted) {
+                    // An add-on's link may have an account or a key in it:
+                    // the page gets a number that only this app understands.
+                    const QString ticket = m_engine->ticket(st["url"].toString(), st["headers"].toStringList());
+                    o = QJsonObject{{"name", o["name"]}, {"title", o["title"]}, {"kind", o["kind"]}, {"url", ticket},
+                                    {"lanUrl", m_engine->ticketUrl(ticket)}};
+                    streams.append(o);
+                    continue;
+                }
                 if (m_sources)
                     o["rate"] = QJsonObject::fromVariantMap(m_sources->rate(st["addonName"].toString(), st["key"].toString()));
                 o["lanUrl"] = m_engine->lanUrl(st["url"].toString(), st["headers"].toStringList());
                 streams.append(o);
             }
-            groups->append(QJsonObject{{"addonName", g["addonName"].toString()}, {"streams", streams}});
+            groups->append(QJsonObject{{"addonName", g["addonName"].toString()}, {"streams", streams}, {"held", g["held"].toInt()}});
         }, finish);
         QTimer::singleShot(20000, this, finish); // slow add-ons do not hold the page
         return true;
     }
     if (r.path == "/api/subtitles") {
         m_addons->loadSubtitles(QString::fromUtf8(r.query.value("type")), QString::fromUtf8(r.query.value("id")),
-                                std::function<void(QVariantList)>([this, sock](QVariantList subs) {
+                                std::function<void(QVariantList)>([this, sock, trusted](QVariantList subs) {
             if (!sock)
                 return;
             // Preferred languages first (PT-PT before PT-BR).
@@ -679,8 +707,12 @@ bool RemoteServer::handleOpen(QTcpSocket *s, const Request &r)
             std::stable_sort(subs.begin(), subs.end(), [&](const QVariant &a, const QVariant &b) { return rank(a) < rank(b); });
             QJsonArray out;
             for (const QVariant &v : subs.mid(0, 40)) {
-                out.append(QJsonObject::fromVariantMap(v.toMap()));
-                m_engine->allow(v.toMap().value("url").toString());
+                QJsonObject o = QJsonObject::fromVariantMap(v.toMap());
+                if (trusted)
+                    m_engine->allow(o["url"].toString());
+                else
+                    o["url"] = m_engine->ticket(o["url"].toString());
+                out.append(o);
             }
             replyJson(sock, out);
         }));
@@ -715,21 +747,17 @@ bool RemoteServer::handleCast(QTcpSocket *s, const Request &r, const QJsonObject
     }
     if (r.path == "/api/box/status") {
         QJsonObject st = QJsonObject::fromVariantMap(Playback::info());
-        // The newest alert (a new episode, a film in the quality wanted):
-        // the phone shows it once.
-        if (m_library && m_settings->value("alertPhone").toBool()) {
+        // The newest alert (a new episode): the phone shows it once.
+        if (m_library && m_settings->value("alertPhone").toBool() && m_settings->value("alertEpisodes").toBool()) {
             QVariantList inbox;
             for (const QVariant &v : m_library->alertsData().value("inbox").toList()) {
-                const bool quality = v.toMap().value("kind") == QLatin1String("quality");
-                if (m_settings->value(quality ? "alertQuality" : "alertEpisodes").toBool())
+                if (v.toMap().value("kind") == QLatin1String("episode"))
                     inbox.append(v);
             }
             if (!inbox.isEmpty()) {
                 const QVariantMap a = inbox.first().toMap();
-                const QString text = a.value("kind") == QLatin1String("quality")
-                    ? QStringLiteral("Já há %1: %2").arg(a.value("quality").toString(), a.value("name").toString())
-                    : QStringLiteral("Episódio novo: %1 · T%2 E%3").arg(a.value("name").toString(), a.value("season").toString(),
-                                                                        a.value("episode").toString());
+                const QString text = QStringLiteral("Episódio novo: %1 · T%2 E%3").arg(a.value("name").toString(), a.value("season").toString(),
+                                                                                       a.value("episode").toString());
                 st["alert"] = QJsonObject{{"at", a.value("at").toDouble()}, {"text", text}};
             }
         }

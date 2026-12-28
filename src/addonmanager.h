@@ -138,7 +138,9 @@ private:
         QList<QPair<std::function<void(QVariantMap)>, std::function<void()>>> waiting;
     };
     QHash<QString, std::shared_ptr<Streams>> m_streams;
-    static QJsonObject toStream(const QJsonObject &s, const QString &addonName, const QString &server);
+    static QJsonObject toStream(const QJsonObject &s, const QString &addonName, const QString &server,
+                                const QByteArray &engineKey);
+    QVariantMap withoutTorrents(QVariantMap group) const;
     // For a page: a few at a time, so that the screen goes on between them.
     struct Pieces {
         QJSValue give, end;

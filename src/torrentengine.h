@@ -43,6 +43,16 @@ public:
     QString lanUrl(const QString &url, const QStringList &headers = {}, bool always = false);
     // An address the TVs and phones may ask this box to fetch for them.
     void allow(const QString &url);
+    // The same without saying which: "jimmy:<number>", which only the engine
+    // knows how to open. For whoever has not typed the PIN (an add-on's links
+    // may carry the person's own key).
+    QString ticket(const QString &url, const QStringList &headers = {});
+    // Where a TV's browser plays it from.
+    QString ticketUrl(const QString &ticket) const;
+    // The engine only takes the torrents the app itself asks for: anyone on
+    // the Wi-Fi, or a web page, could otherwise make this device download and
+    // share whatever they want. Each address carries this.
+    static QString keyFor(const QByteArray &secret, const QString &infoHash);
     // What is in a film, as "ffprobe -print_format json" says it; "" when it
     // does not open.
     void probe(QObject *context, const QString &url, const QStringList &headers, std::function<void(QByteArray)> done);
@@ -103,6 +113,10 @@ private:
     QByteArray m_token;
     QString m_spare;
     QSet<QString> m_given;      // see allow()
+    struct Ticket { QString url; QStringList headers; };
+    QHash<QString, Ticket> m_tickets;
+    QHash<QString, QString> m_ticketOf;
+    bool on() const;            // the person said yes to torrents
     struct ForTv {
         std::shared_ptr<class TvFile> made;                 // or, as it is:
         QString url;

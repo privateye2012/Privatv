@@ -35,7 +35,8 @@ public:
     // Calls back with {ok, title, answer, items: [meta previews + "why"],
     // note: what to know about the answer, guess: it was not understood}.
     Q_INVOKABLE void suggest(const QString &request, const QJSValue &callback);
-    void suggest(const QString &request, std::function<void(QVariantMap)> done);
+    // byItself: only the Jimmy inside the app, never the person's AI service.
+    void suggest(const QString &request, std::function<void(QVariantMap)> done, bool byItself = false);
 
     // English synopses into `lang` ("pt-PT"), all in one question. False
     // when there is no AI to ask; done with none when it could not.

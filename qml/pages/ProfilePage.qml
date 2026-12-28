@@ -17,18 +17,16 @@ FocusScope {
         { key: "favorites", icon: "♥", label: I18n.s.favorites, count: Library.favorites.length },
         { key: "later", icon: "◷", label: Theme.phone ? I18n.s.laterShort : I18n.s.later, count: Library.later.length },
         { key: "watched", icon: "✓", label: I18n.s.watchedPlural, count: Library.watched.length },
-        { key: "alerts", icon: "⚑", label: I18n.s.alerts, count: Alerts.inbox.length + Alerts.watching.length }
+        { key: "alerts", icon: "⚑", label: I18n.s.alerts, count: Alerts.inbox.length }
     ]
-    // The alerts tab: what happened (newest first), then the films still
-    // waiting for a quality. Each one opens or closes from its own line.
-    readonly property var alertRows: Alerts.inbox.map(function(a) { return { wait: false, a: a } })
-                                     .concat(Alerts.watching.map(function(w) { return { wait: true, a: w } }))
+    // The alerts tab: what happened, the newest first. Each one opens or
+    // closes from its own line.
     // Seen once the tab is open for a moment.
     Timer { interval: 2500; running: page.tab === "alerts" && Alerts.unread > 0; onTriggered: Alerts.markAllRead() }
     readonly property var items: tab === "watching" ? Library.continueWatching
                                : tab === "favorites" ? Library.favorites
                                : tab === "later" ? Library.later
-                               : tab === "alerts" ? alertRows : Library.watched
+                               : tab === "alerts" ? Alerts.inbox : Library.watched
     readonly property color tabColor: tab === "watching" ? Theme.accent2 : tab === "favorites" ? "#ff4d6d"
                                     : tab === "later" ? "#fbbf24" : tab === "alerts" ? "#38bdf8" : "#4ade80"
 
@@ -480,7 +478,7 @@ FocusScope {
         id: alertList
         visible: page.tab === "alerts"
         anchors { top: topArea.bottom; topMargin: Theme.px(24); left: parent.left; leftMargin: Theme.px(60); right: parent.right; rightMargin: Theme.px(60); bottom: parent.bottom }
-        model: page.tab === "alerts" ? page.alertRows : []
+        model: page.tab === "alerts" ? Alerts.inbox : []
         clip: true
         spacing: 0
         keyNavigationEnabled: false
@@ -531,12 +529,11 @@ FocusScope {
             id: row
             required property var modelData
             required property int index
-            readonly property var a: modelData.a
-            readonly property bool wait: modelData.wait
+            readonly property var a: modelData
             readonly property bool lit: ListView.isCurrentItem && alertList.activeFocus
-            // The first of each group says which group it is.
-            readonly property bool groupStart: index === 0 || (wait && !page.alertRows[index - 1].wait)
-            readonly property color tint: wait ? "#38bdf8" : Theme.alertTint(a)
+            // The first says what they are.
+            readonly property bool groupStart: index === 0
+            readonly property color tint: Theme.alertTint
             property int act: 0          // 0 open, 1 close
             focus: ListView.isCurrentItem
             width: alertList.width
@@ -546,8 +543,7 @@ FocusScope {
                 textFormat: Text.PlainText
                 visible: row.groupStart
                 y: Theme.px(8)
-                text: (row.wait ? I18n.s.alertsWaiting : I18n.s.alertsInbox) + "  ·  "
-                      + (row.wait ? Alerts.watching.length : Alerts.inbox.length)
+                text: I18n.s.alertsInbox + "  ·  " + Alerts.inbox.length
                 color: Theme.dim
                 font.pixelSize: Theme.fontNormal; font.bold: true
             }
@@ -590,15 +586,13 @@ FocusScope {
                         spacing: Theme.px(12)
                         Text {
                             textFormat: Text.PlainText
-                            text: row.wait ? "⚑  " + row.a.quality
-                                           : row.a.kind === "quality" ? I18n.s.alertQualityTitle.replace("%1", row.a.quality)
-                                                                      : I18n.s.alertEpisodeTitle
+                            text: I18n.s.alertEpisodeTitle
                             color: row.tint
                             font.pixelSize: Theme.fontSmall; font.bold: true
                         }
                         Text {
                             textFormat: Text.PlainText
-                            visible: !row.wait && !row.a.read
+                            visible: !row.a.read
                             text: "●  " + I18n.s.notifNew
                             color: Theme.danger
                             font.pixelSize: Theme.fontSmall; font.bold: true
@@ -615,8 +609,7 @@ FocusScope {
                     Text {
                         textFormat: Text.PlainText
                         width: parent.width
-                        text: row.wait ? I18n.s.notifWaitingFor.replace("%1", row.a.quality).replace("%2", Theme.ago(row.a.added || 0))
-                                       : (row.a.kind === "episode" ? Theme.alertDetail(row.a) + "   ·   " : "") + Theme.ago(row.a.at)
+                        text: Theme.alertDetail(row.a) + "   ·   " + Theme.ago(row.a.at)
                         color: Theme.dim
                         font.pixelSize: Theme.fontSmall
                         elide: Text.ElideRight
@@ -629,7 +622,7 @@ FocusScope {
                     spacing: Theme.px(40)
                     opacity: row.lit ? 1 : 0.55
                     Repeater {
-                        model: [I18n.s.notifOpen, row.wait ? I18n.s.notifCancel : "×  " + I18n.s.notifClose]
+                        model: [I18n.s.notifOpen, "×  " + I18n.s.notifClose]
                         Item {
                             required property string modelData
                             required property int index
@@ -657,13 +650,8 @@ FocusScope {
             Keys.onRightPressed: if (act < 1) act++
             function activate() {
                 if (act === 0) { Theme.nav.openItem(a); return }
-                if (wait) {
-                    Alerts.setQualityAlert(a, "")
-                    Theme.nav.toast(I18n.s.alertRemoved)
-                } else {
-                    Alerts.remove(a.id, a.kind)
-                    Theme.nav.toast(I18n.s.notifClosed)
-                }
+                Alerts.remove(a.id, a.kind)
+                Theme.nav.toast(I18n.s.notifClosed)
             }
             Keys.onReturnPressed: activate()
             Keys.onEnterPressed: activate()
