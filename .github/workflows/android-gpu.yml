@@ -1,0 +1,48 @@
+# For a moment: the same app with two emulated graphics cards.
+name: Android GPU
+on:
+  push:
+    branches: [claude/keen-hypatia-lkclwd]
+    paths: ['.github/workflows/android-gpu.yml']
+permissions: { contents: write, actions: read }
+jobs:
+  look:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { gpu: [swiftshader_indirect, swangle_indirect] }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: jimmy-test, run-id: 52366384786, github-token: "${{ github.token }}" }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update > /dev/null; sudo apt-get install -y imagemagick > /dev/null
+          cat > look.sh <<'X'
+          P=pt.jimmy.tv
+          adb install -r jimmy-test.apk
+          look() {
+              adb shell am force-stop $P
+              adb shell am start -W -n $P/.JimmyActivity -e extraenvvars "$(printf "$2" | base64 -w0)" > /dev/null; sleep 22
+              adb exec-out screencap -p > $1.png; convert $1.png -resize 1280x -quality 85 $1.jpg
+              base64 -w0 $1.jpg | python3 -c "import json,sys;print(json.dumps({'encoding':'base64','content':sys.stdin.read()}))" \
+                  | gh api -X POST "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq .sha | sed "s#^#BLOB $GPU $1.jpg #"
+          }
+          look zero 'PRIVATV_X=1'
+          look normal 'PRIVATV_X=1'
+          look nodepth 'QSG_NO_DEPTH_BUFFER=1'
+          adb shell dumpsys SurfaceFlinger | grep -iE "^GLES" | head -2
+          X
+      - uses: reactivecircus/android-emulator-runner@v2
+        env: { GH_TOKEN: "${{ github.token }}", GPU: "${{ matrix.gpu }}" }
+        with:
+          api-level: 34
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          cores: 4
+          ram-size: 3072M
+          disable-animations: true
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -no-snapshot -noaudio -no-boot-anim
+          script: bash look.sh
