@@ -28,7 +28,7 @@ PACKAGES=(
     qt6-image-formats-plugins
     libmpv-dev libasound2-dev zlib1g-dev libtorrent-rasterbar-dev ffmpeg bluez
     libgl1-mesa-dri libegl1 libgles2 libgbm1
-    alsa-utils fonts-dejavu-core fonts-noto-core fonts-noto-color-emoji
+    polkitd alsa-utils fonts-dejavu-core fonts-noto-core fonts-noto-color-emoji
 )
 # Only what is missing: asking for all of it again would also bring newer
 # versions of half the system, in the middle of an update of the app.
@@ -74,11 +74,13 @@ EOF
 fi
 
 bash "$SRC/deploy/app.sh"
+mkdir -p /usr/local/lib/privatv
+install -m 755 "$SRC/deploy/app.sh" "$SRC/deploy/run.sh" /usr/local/lib/privatv/
 # The commit that runs now (the in-app updater compares with it).
 mkdir -p /var/lib/privatv
 git -c safe.directory="$SRC" -C "$SRC" rev-parse HEAD > /var/lib/privatv/installed-commit 2>/dev/null || true
 # Run by hand: an in-app update left half way is over now.
-[ -z "${PRIVATV_NO_RESTART:-}" ] && rm -f /var/tmp/jimmy-update.state /var/tmp/jimmy-update.step
+[ -z "${PRIVATV_NO_RESTART:-}" ] && rm -f /var/tmp/jimmy-update.{state,step} /var/lib/privatv/update.{state,step}
 
 if [ "$WITH_SERVICE" -eq 0 ]; then
     echo "Instalado em /usr/local/bin/privatv"
@@ -124,6 +126,51 @@ QSG_RENDER_LOOP=basic
 ENVEOF
 fi
 
+chmod -R a+rX /etc/privatv
+
+# The app's own user (deploy/run.sh), who cannot log in.
+id privatv > /dev/null 2>&1 || useradd --system --user-group --no-create-home \
+    --home-dir /var/lib/privatv/home --shell /usr/sbin/nologin privatv
+mkdir -p /var/lib/privatv/home
+chown privatv:privatv /var/lib/privatv/home
+chmod 700 /var/lib/privatv/home
+
+# What that user may ask of the system: the Wi-Fi, from the Definições
+# (Bluetooth's own rules let anyone in the group), ...
+mkdir -p /etc/polkit-1/rules.d
+cat > /etc/polkit-1/rules.d/49-jimmy.rules <<'EOF'
+// JIMMY: o Wi-Fi nas Definições da app.
+polkit.addRule(function(action, subject) {
+    var allowed = ["network-control", "enable-disable-wifi", "wifi.scan", "settings.modify.own", "settings.modify.system"];
+    if (subject.user == "privatv" && allowed.indexOf(action.id.replace("org.freedesktop.NetworkManager.", "")) >= 0)
+        return polkit.Result.YES;
+});
+EOF
+chmod 755 /etc/polkit-1/rules.d
+chmod 644 /etc/polkit-1/rules.d/49-jimmy.rules
+
+# ... and "Atualizar agora": it leaves a note, and this runs the update. (That
+# one only: nothing of what the note says is read.)
+cat > /etc/systemd/system/jimmy-updater.path <<'EOF'
+[Unit]
+Description=JIMMY: "Atualizar agora" foi escolhido na app
+
+[Path]
+PathExists=/run/privatv/update-now
+
+[Install]
+WantedBy=multi-user.target
+EOF
+cat > /etc/systemd/system/jimmy-updater.service <<EOF
+[Unit]
+Description=JIMMY: atualização da app
+
+[Service]
+Type=oneshot
+ExecStartPre=-/bin/rm -rf /run/privatv/update-now
+ExecStart=/bin/bash "$SRC/deploy/update.sh"
+EOF
+
 cat > /etc/systemd/system/privatv.service <<'EOF'
 [Unit]
 Description=JIMMY (filmes, séries e TV)
@@ -140,14 +187,16 @@ Environment=QT_QPA_EGLFS_KMS_CONFIG=/etc/privatv/kms.json
 Environment=QT_QPA_EGLFS_ALWAYS_SET_MODE=1
 Environment=QT_QUICK_CONTROLS_STYLE=Basic
 Environment=XDG_RUNTIME_DIR=/run/privatv
-Environment=HOME=/root
+Environment=HOME=/var/lib/privatv/home
 # Where the app was installed from (for "Atualizar" inside the app).
 Environment=PRIVATV_SRC=__SRC__
 EnvironmentFile=-/etc/privatv/env
 RuntimeDirectory=privatv
 # Hide the text console cursor and stop it blanking or echoing keys under the app.
 ExecStartPre=-/bin/sh -c 'setterm --cursor off --blank 0 --powersave off > /dev/tty1 < /dev/tty1; stty -echo < /dev/tty1'
-ExecStart=/usr/local/bin/privatv
+# (run.sh becomes the app, as its own user.)
+ExecStart=/usr/local/lib/privatv/run.sh
+ExecStopPost=-/usr/local/lib/privatv/run.sh --ended
 Restart=always
 RestartSec=3
 TTYPath=/dev/tty1
@@ -164,6 +213,8 @@ sed -i "s#__SRC__#$SRC#" /etc/systemd/system/privatv.service
 systemctl daemon-reload
 systemctl disable --now getty@tty1.service 2>/dev/null || true
 systemctl enable privatv.service
+systemctl enable --now jimmy-updater.path
+systemctl reload polkit.service 2>/dev/null || true
 # The in-app update restarts it itself once everything is in place.
 [ -z "${PRIVATV_NO_RESTART:-}" ] && systemctl restart privatv.service
 

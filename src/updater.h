@@ -30,7 +30,7 @@ class Updater : public QObject
     Q_PROPERTY(QString step READ step NOTIFY changed)
     Q_PROPERTY(int progress READ progress NOTIFY changed)     // 0-100, -1 unknown
     Q_PROPERTY(QString detail READ detail NOTIFY changed)
-    Q_PROPERTY(bool canUpdate READ canUpdate CONSTANT)          // installed as a service, as root
+    Q_PROPERTY(bool canUpdate READ canUpdate CONSTANT)          // installed as a service
     Q_PROPERTY(QString version READ version NOTIFY changed)    // short id of what runs now
 public:
     explicit Updater(Settings *settings, QObject *parent = nullptr);
@@ -59,6 +59,9 @@ private:
     void poll();
     void whenReady();
     void failWithLog(const QString &why);
+    void checkFromNote();
+    QString stateNow() const;
+    void seen();
     static QString findSource();
     static QString installedCommit();
 

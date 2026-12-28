@@ -41,6 +41,12 @@ Para atualizar à mão:
 sudo ./deploy/update.sh
 ```
 
+### Com que permissões corre
+
+A app corre com um utilizador próprio (`privatv`), que só chega ao ecrã, ao som, ao comando e à sua pasta (`/var/lib/privatv/home`). Não é root nem o pode voltar a ser; do sistema só pode pedir duas coisas: o Wi-Fi (nas Definições) e a atualização da app. Quem vinha de uma versão antiga não perde nada: na primeira vez, o que estava em `/root/.local/share/PrivaTV` é copiado para lá (e o original fica).
+
+Se numa box a app não ficar aberta assim (aparelhos com permissões fora do normal), ao fim de duas tentativas abre como root, como antes, e volta a tentar da forma certa quando a box se liga outra vez ou há uma versão nova (`deploy/run.sh`; `journalctl -u privatv` diz qual foi).
+
 ### Vídeo pelo chip da box (Allwinner H6)
 
 De origem, o ffmpeg do Ubuntu não sabe usar o descodificador de vídeo do H6 (Cedrus/Hantro) e o vídeo é todo feito pelo processador, o que aquece a box e engasga em HEVC. Este script compila uma vez o mesmo ffmpeg (6.1.1) com o suporte v4l2-request que o LibreELEC usa, e só a JIMMY passa a usá-lo:
@@ -105,7 +111,7 @@ Guarda uma cópia de `~/.jimmy-android` num sítio seguro e **não a ponhas no r
 
 ## Torrents
 
-**Vêm desligados.** Se as extensões só tiverem um título por torrent, a app diz isso e pergunta se os queres ativar, explicando antes o que significa: enquanto vês, este aparelho também envia partes do vídeo a outras pessoas, que veem o endereço da tua ligação, e partilhar vídeos sem autorização dos donos dos direitos é ilegal. Ligam-se e desligam-se em **Definições → Torrents** (na TV e no comando do telemóvel). Desligados, a app não descarrega nem envia nada por torrent.
+**Vêm desligados.** Se as extensões só tiverem um título por torrent, a app diz isso e pergunta se os queres ativar, explicando antes o que significa: os torrents funcionam entre pessoas, por isso, enquanto vês, este aparelho também envia partes desse mesmo vídeo (e nada mais) a outras pessoas, que veem o endereço da tua ligação; e partilhar vídeos sem autorização dos donos dos direitos é ilegal. Ligam-se e desligam-se em **Definições → Torrents** (na TV e no comando do telemóvel). Desligados, a app não descarrega nem envia nada por torrent.
 
 O motor é o da própria app (ver «Motor de torrents»); em Definições → Torrents pode pôr-se o endereço de outro servidor de streaming (o do Stremio, por exemplo). As fontes com ligação direta não precisam de nada disto.
 

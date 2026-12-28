@@ -366,7 +366,7 @@
     <div class="sect">Torrents</div>
     <div class="card">
       <label style="display:flex;gap:12px;align-items:center"><input type="checkbox" id="torrents" style="width:22px;height:22px"> <span>Ver por torrent</span></label>
-      <p class="note" style="margin:8px 2px 0">Vem desligado. Com torrents, a TV também envia partes do vídeo a outras pessoas.</p>
+      <p class="note" style="margin:8px 2px 0">Vem desligado. Num torrent, quem vê também envia partes desse vídeo a outras pessoas.</p>
       <div id="serverBox" class="hidden">
         <label class="lb">Servidor de streaming</label>
         <input class="field" id="server" autocapitalize="off" spellcheck="false" style="width:100%">
@@ -1009,7 +1009,7 @@ $("aiProv").onchange = () => { $("aiModel").value = ""; aiForm(); };
 // On only after being told what it means, as on the TV.
 $("torrents").onchange = async e => {
   const on = e.target.checked;
-  if (on && !confirm("Ativar torrents?\n\nEnquanto vês um vídeo por torrent, a TV também envia partes dele a outras pessoas, e o endereço da tua ligação à internet fica visível para elas.\n\nPartilhar filmes, séries ou outros vídeos sem autorização dos donos dos direitos é ilegal em Portugal e em quase todos os países. Ativa só para vídeos que tens o direito de partilhar: teus, do domínio público ou com licença livre.")) { e.target.checked = false; return; }
+  if (on && !confirm("Ativar torrents?\n\nOs torrents funcionam entre pessoas: enquanto vês um vídeo, a TV recebe partes dele de outras pessoas e envia-lhes partes desse mesmo vídeo. Nada mais teu é enviado, mas elas veem o endereço da tua ligação à internet (IP).\n\nPartilhar filmes, séries ou outros vídeos sem autorização dos donos dos direitos é ilegal em Portugal e em quase todos os países. Ativa só para vídeos que tens o direito de partilhar: teus, do domínio público ou com licença livre.")) { e.target.checked = false; return; }
   const r = await api("/api/config", { torrentsOn: on }).catch(() => null);
   if (!r || !r.ok) { e.target.checked = !on; return toast("A TV não respondeu"); }
   $("serverBox").classList.toggle("hidden", !on);

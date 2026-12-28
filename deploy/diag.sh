@@ -15,6 +15,7 @@ echo; echo "== modo atual (kernel)"
 cat /sys/kernel/debug/dri/*/state 2>/dev/null | grep -E "crtc|mode|plane\[|fb=|active|enable" | head -40
 echo; echo "== configuração"; cat /etc/privatv/kms.json /etc/privatv/env 2>&1
 echo; echo "== serviço"; systemctl show privatv -p NRestarts -p ActiveState -p ExecMainStartTimestamp
+echo "a correr como: $(ps -o user= -p "$(pgrep -x privatv | head -1)" 2>/dev/null)"; cat /var/lib/privatv/run-state 2>/dev/null
 echo; echo "== outros programas a usar o ecrã"; fuser -v /dev/dri/* 2>&1
 echo; echo "== kernel (drm/hdmi/gpu)"; dmesg 2>/dev/null | grep -iE "drm|hdmi|panfrost|sun4i|sun8i|mali|edid" | tail -40
 echo; echo "== registos da app"; journalctl -u privatv -n 60 --no-pager

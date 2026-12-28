@@ -14,7 +14,12 @@
 #include <QTimer>
 #include <QDir>
 #include <QStorageInfo>
+#include <atomic>
 #include <clocale>
+#include <thread>
+#ifndef Q_OS_ANDROID
+#include <unistd.h>
+#endif
 #ifdef Q_OS_UNIX
 #include <sys/stat.h>
 #endif
@@ -58,6 +63,7 @@
 #include "diagnostics.h"
 #include "stallwatch.h"
 #include "layoutaudit.h"
+#include "net.h"
 
 namespace {
 // A TV app: the box's remote, a keyboard or the phone. No mouse pointer, and
@@ -178,7 +184,7 @@ int main(int argc, char *argv[])
 
     // One network manager for add-ons, TMDB and playlists, with a disk
     // cache so catalogs open instantly the second time.
-    auto *nam = new QNetworkAccessManager(&app);
+    auto *nam = new Net(&app);
     auto *apiCache = new QNetworkDiskCache(nam);
     apiCache->setCacheDirectory(Paths::cacheDir() + QStringLiteral("/http"));
     apiCache->setMaximumCacheSize(50 * 1024 * 1024);
@@ -287,6 +293,25 @@ int main(int argc, char *argv[])
     for (QObject *o : engine.rootObjects())
         if (auto *w = qobject_cast<QQuickWindow *>(o))
             w->installEventFilter(swipeBack), StallWatch::watchDrawing(w);
+#ifndef Q_OS_ANDROID
+    // On the box, as a user of its own (deploy/run.sh, which looks for the
+    // name JIMMY-OWN-USER in here): if that keeps it from drawing, it ends,
+    // and is opened as root. Not from Qt's own clock, which may be what waits.
+    if (qEnvironmentVariableIsSet("PRIVATV_OWN_USER")) {
+        qInfo("JIMMY-OWN-USER: uid %d", int(::getuid()));
+        static std::atomic<bool> drew{false};
+        for (QObject *o : engine.rootObjects())
+            if (auto *w = qobject_cast<QQuickWindow *>(o))
+                QObject::connect(w, &QQuickWindow::frameSwapped, w, [] { drew = true; }, Qt::DirectConnection);
+        std::thread([] {
+            std::this_thread::sleep_for(std::chrono::seconds(90));
+            if (!drew) {
+                std::fputs("a app não desenhou nada\n", stderr);
+                ::_exit(70);
+            }
+        }).detach();
+    }
+#endif
     if (!shots.isEmpty())
         runShots(engine, shots, qEnvironmentVariable("PRIVATV_SHOTDIR", QStringLiteral("/tmp/shots")));
 

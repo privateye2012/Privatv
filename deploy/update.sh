@@ -3,7 +3,8 @@
 #   sudo ./deploy/update.sh
 # The app also runs it by itself when you choose "Atualizar agora"
 # (as its own systemd unit, so it survives the app being restarted).
-# Progress for the app: /var/tmp/jimmy-update.{state,step,log}
+# Progress for the app: /var/lib/privatv/update.{state,step,log} (an app from
+# before it had its own user reads /var/tmp/jimmy-update.*)
 # The commit that is really installed: /var/lib/privatv/installed-commit
 # (the folder can be ahead of it when an update stopped half way).
 set -uo pipefail
@@ -17,9 +18,13 @@ main() {
     fi
 
     SRC="$(cd "$(dirname "$0")/.." && pwd)"
-    STATE=/var/tmp/jimmy-update.state
-    STEP=/var/tmp/jimmy-update.step
-    LOG=/var/tmp/jimmy-update.log
+    HELPERS=/usr/local/lib/privatv
+    mkdir -p /var/lib/privatv
+    NOTES=/var/lib/privatv/update
+    [ -x "$HELPERS/run.sh" ] || NOTES=/var/tmp/jimmy-update
+    STATE=$NOTES.state
+    STEP=$NOTES.step
+    LOG=$NOTES.log
 
     INSTALLED_FILE=/var/lib/privatv/installed-commit
 
@@ -28,8 +33,17 @@ main() {
     exec > >(tee -a "$LOG") 2>&1
     # Stopped from outside (systemctl stop, the app's watchdog): never leave
     # "running" behind, or the app would wait for it forever.
-    trap 'grep -qx running "$STATE" 2>/dev/null && echo failed > "$STATE"' EXIT
-    trap 'echo "ERRO: a atualização foi interrompida"; exit 1' TERM INT HUP
+    WATCHING=""
+    trap '[ -n "$WATCHING" ] && kill "$WATCHING" 2>/dev/null; grep -qx running "$STATE" 2>/dev/null && echo failed > "$STATE"' EXIT
+    trap 'echo failed > "$STATE"; echo "ERRO: a atualização foi interrompida"; exit 1' TERM INT HUP
+
+    # Nothing new for a long time: it is stuck, and nobody else may stop it.
+    (
+        while sleep 60; do
+            [ $(($(date +%s) - $(stat -c %Y "$LOG"))) -gt 2400 ] && kill -TERM 0
+        done
+    ) > /dev/null 2>&1 &
+    WATCHING=$!
 
     step() { echo "$1" > "$STEP"; echo "==> $1"; }
     OLD=""
@@ -66,13 +80,14 @@ main() {
     OLD="$BASE"
 
     export PRIVATV_NO_RESTART=1
-    if ! git_src diff --quiet "$BASE" HEAD -- deploy/install.sh; then
+    if ! git_src diff --quiet "$BASE" HEAD -- deploy/install.sh deploy/run.sh; then
         # New packages or a new service: the full installer.
         step "A instalar o que a versão nova precisa"
         "$SRC/deploy/install.sh" || fail "o instalador falhou"
     else
         step "A descarregar a app"
         bash "$SRC/deploy/app.sh" || fail "a versão nova não foi instalada"
+        [ -x "$HELPERS/run.sh" ] && install -m 755 "$SRC/deploy/app.sh" "$HELPERS/app.sh"
     fi
     mkdir -p "$(dirname "$INSTALLED_FILE")"
     git_src rev-parse HEAD > "$INSTALLED_FILE"

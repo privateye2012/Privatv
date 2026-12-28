@@ -473,6 +473,7 @@ public:
 
     // --- from any thread
     std::atomic<bool> hot{false}, playing{false};
+    int uploadLimit() const { return (playing ? 256 : 32) * 1024; }     // bytes a second
     void applyLimits() { QMetaObject::invokeMethod(this, [this] { limits(); }); }
     // What was last known of it; asked again for the next time.
     QVariantMap told(const QString &hash)
@@ -809,7 +810,7 @@ void TorrentCore::limits()
     if (!m_session)
         return;
     lt::settings_pack sp;
-    sp.set_int(lt::settings_pack::upload_rate_limit, playing ? 256 * 1024 : 0);
+    sp.set_int(lt::settings_pack::upload_rate_limit, uploadLimit());
     sp.set_int(lt::settings_pack::connections_limit, hot ? 50 : 120);
     m_session->apply_settings(std::move(sp));
 }
@@ -838,8 +839,9 @@ void TorrentCore::ensureSession()
     sp.set_int(lt::settings_pack::torrent_connect_boost, 40);
     // Sending to other peers is kept modest while a film plays: on most
     // home connections a full upload slows the download down (and so the
-    // film), and it costs the box CPU.
-    sp.set_int(lt::settings_pack::upload_rate_limit, playing ? 256 * 1024 : 0);
+    // film), and it costs the box CPU. With nothing playing, next to nothing
+    // (0 would be "as much as it can").
+    sp.set_int(lt::settings_pack::upload_rate_limit, uploadLimit());
     m_session = std::make_unique<lt::session>(lt::session_params(sp));
 }
 

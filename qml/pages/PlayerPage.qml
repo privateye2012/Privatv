@@ -2641,6 +2641,8 @@ FocusScope {
                     Text {
                         textFormat: Text.PlainText
                         anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, titleBox.width - (spinner.visible ? spinner.width + parent.spacing : 0))
+                        wrapMode: Text.WordWrap; maximumLineCount: 4; elide: Text.ElideRight
                         text: page.loadingText()
                         color: page.errorText !== "" ? Theme.danger : "white"
                         font.pixelSize: Theme.fontNormal
