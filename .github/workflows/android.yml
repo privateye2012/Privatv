@@ -2,11 +2,12 @@
 # Linux box, built as an APK for each processor type on every push, and
 # published as the newest GitHub release (tag android-<n>). The app checks
 # that release and updates itself (Settings → About → Check for updates).
+# On work branches it is only made, and nothing is published.
 name: Android
 
 on:
   push:
-    branches: [claude/zealous-meitner-0g8ohq, main]
+    branches: [claude/zealous-meitner-0g8ohq, main, claude/keen-hypatia-lkclwd]
     paths-ignore: ['**.md', 'deploy/**', 'config/firestore.rules']
   workflow_dispatch:
 
@@ -168,6 +169,7 @@ jobs:
 
   release:
     needs: apk
+    if: ${{ github.ref == 'refs/heads/claude/zealous-meitner-0g8ohq' || github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/download-artifact@v4
