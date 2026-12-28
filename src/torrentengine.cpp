@@ -499,12 +499,14 @@ public:
 
 private:
     void limits();
+    bool watching() const;      // is a video being watched by torrent?
     void ensureSession();
     void housekeeping();
     QVariantMap tell(const QString &hash);
 
     QString m_dir;
     std::unique_ptr<lt::session> m_session;
+    bool m_sending = false;
     QHash<QString, std::shared_ptr<Torrent>> m_torrents;
     QMutex m_mutex;
     QHash<QString, QVariantMap> m_told;
@@ -805,6 +807,11 @@ void TorrentCore::letGo(const QString &hash)
         m_torrents[hash]->keepUntil = 0;
 }
 
+bool TorrentCore::watching() const
+{
+    return std::any_of(m_torrents.cbegin(), m_torrents.cend(), [](const auto &t) { return t->streams > 0; });
+}
+
 void TorrentCore::limits()
 {
     if (!m_session)
@@ -812,6 +819,11 @@ void TorrentCore::limits()
     lt::settings_pack sp;
     sp.set_int(lt::settings_pack::upload_rate_limit, uploadLimit());
     sp.set_int(lt::settings_pack::connections_limit, hot ? 50 : 120);
+    // Nothing is sent to anyone but while a video is being watched. (The
+    // others are not hung up on: libtorrent would wait a minute before
+    // calling them again, and so would a film closed and opened again.)
+    m_sending = watching();
+    sp.set_int(lt::settings_pack::unchoke_slots_limit, m_sending ? 8 : 0);
     m_session->apply_settings(std::move(sp));
 }
 
@@ -842,6 +854,9 @@ void TorrentCore::ensureSession()
     // film), and it costs the box CPU. With nothing playing, next to nothing
     // (0 would be "as much as it can").
     sp.set_int(lt::settings_pack::upload_rate_limit, uploadLimit());
+    sp.set_int(lt::settings_pack::unchoke_slots_limit, 0);      // (see limits())
+    sp.set_int(lt::settings_pack::allowed_fast_set_size, 0);    // (nor a few parts "for free")
+    m_sending = false;
     m_session = std::make_unique<lt::session>(lt::session_params(sp));
 }
 
@@ -901,7 +916,9 @@ void TorrentCore::housekeeping()
     std::vector<lt::alert *> alerts;
     m_session->pop_alerts(&alerts); // only drained; the streams poll the state
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    const bool streaming = std::any_of(m_torrents.cbegin(), m_torrents.cend(), [](const auto &t) { return t->streams > 0; });
+    const bool streaming = watching();
+    if (streaming != m_sending)
+        limits();
     for (auto it = m_torrents.begin(); it != m_torrents.end();) {
         // During a film, other torrents (sources warmed up or tried before)
         // go at once: the one playing gets the whole connection. (With none

@@ -423,7 +423,7 @@ O Firestore não avisa sozinho, por isso a app vai ver as novidades de 2 em 2 mi
 ## Motor de torrents
 
 O JIMMY tem um motor de streaming de torrents integrado (porta 11470, compatível com o do Stremio), desligado de origem:
-descarrega só a parte que estás a ver e apaga tudo uns minutos depois de parares. Só abre o que a própria app lhe pede (cada endereço leva uma chave deste aparelho): nem uma página da internet nem outro aparelho da casa o podem pôr a descarregar outra coisa. Enquanto o vídeo está a dar, também envia a outras pessoas as partes que já descarregou (é assim que os torrents funcionam).
+descarrega só a parte que estás a ver e apaga tudo uns minutos depois de parares. Só abre o que a própria app lhe pede (cada endereço leva uma chave deste aparelho): nem uma página da internet nem outro aparelho da casa o podem pôr a descarregar outra coisa. Enquanto o vídeo está a dar, também envia a outras pessoas partes desse vídeo que já descarregou (é assim que os torrents funcionam), até 256 KB por segundo; uns segundos depois de o fechares deixa de enviar, e o que descarregou é apagado.
 
 ## Apoiar o JIMMY
 
