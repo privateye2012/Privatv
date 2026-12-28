@@ -22,10 +22,11 @@ echo; echo "== registos da app"; journalctl -u privatv -n 60 --no-pager
 echo; echo "== arranque de teste com detalhes do ecrã (10 s)"
 systemctl stop privatv
 set -a; . /etc/privatv/env 2>/dev/null; set +a
+RUN=/usr/local/lib/privatv/run.sh; [ -x "$RUN" ] || RUN=/usr/local/bin/privatv
 QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_INTEGRATION=eglfs_kms \
 QT_QPA_EGLFS_KMS_CONFIG=/etc/privatv/kms.json QT_QPA_EGLFS_DEBUG=1 \
 QT_LOGGING_RULES="qt.qpa.*=true;qt.scenegraph.general=true" QT_QUICK_CONTROLS_STYLE=Basic \
-    timeout 10 /usr/local/bin/privatv 2>&1 | grep -vE "qt.qpa.input" | head -120
+    timeout 10 "$RUN" 2>&1 | grep -vE "qt.qpa.input" | head -120
 systemctl start privatv
 } > "$OUT" 2>&1
 echo "Feito: $OUT"

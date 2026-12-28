@@ -879,7 +879,7 @@ FocusScope {
                 }
                 ActionRow {
                     text: I18n.s.licences
-                    onClicked: notice.show({ title: I18n.s.licences, body: page.esc(System.licences()).replace(/\n/g, "<br>"),
+                    onClicked: notice.show({ title: I18n.s.licences, body: page.esc(System.licences()).replace(/(\S.{60,})\n(?=[^\s])/g, "$1 ").replace(/\n/g, "<br>"),
                                              qrUrl: page.sourceUrl, qrCaption: I18n.s.licencesSource,
                                              openUrl: page.sourceUrl, openLabel: I18n.s.licencesSource })
                 }
