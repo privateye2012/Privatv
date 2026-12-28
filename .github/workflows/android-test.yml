@@ -134,5 +134,6 @@ jobs:
           cores: 4
           ram-size: 3072M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # (Not swiftshader_indirect: it draws only half of each picture.)
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash android/test/run.sh
